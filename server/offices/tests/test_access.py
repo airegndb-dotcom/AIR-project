@@ -2,7 +2,7 @@ import re
 import secrets
 from io import BytesIO, StringIO
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from docx import Document
@@ -218,6 +218,27 @@ class AdminPortalTests(Base):
             reverse("home"),
             fetch_redirect_response=False,
         )
+
+
+class DemoTests(TestCase):
+    def test_demo_logins_are_refused_on_a_real_server(self):
+        with self.assertRaises(CommandError):
+            call_command("create_demo", stdout=StringIO())
+        self.assertFalse(User.objects.exists())
+
+    @override_settings(DEBUG=True)
+    def test_demo_logins_work_and_can_be_created_twice(self):
+        call_command("create_demo", stdout=StringIO())
+        call_command("create_demo", stdout=StringIO())
+        self.assertEqual(LeaseCase.objects.count(), 1)
+        for name in ("admin", "officer", "staff", "viewer"):
+            data = {"username": name, "password": f"demo-{name}"}
+            self.client.post(reverse("login"), data)
+            page = self.client.get(reverse("home"), follow=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertNotContains(page, "Choose a new password")
+            self.assertContains(page, "Sign out")
+            self.client.logout()
 
 
 class CaseTests(Base):

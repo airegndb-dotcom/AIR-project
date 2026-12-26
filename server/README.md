@@ -19,7 +19,9 @@ Staff sign in with logins that an administrator creates in the admin portal.
 
 ## Try it on one computer
 
-On Windows, double-click `start-windows.bat`. By hand, on any computer:
+On Windows, download `OfficeServer.bat` and double-click it. That one file
+downloads the program and Python into `%LOCALAPPDATA%\AirOfficeServer`, or uses
+the folder it is in when `manage.py` is beside it. By hand, on any computer:
 
 You need Python 3.12 or newer. On Windows type `py` instead of `python3`, and
 `.venv\Scripts\python` instead of `.venv/bin/python`.
@@ -40,6 +42,11 @@ export APP_DEV=1            # Windows Command Prompt: set APP_DEV=1
 ```
 
 Open <http://localhost:8000> and sign in with the temporary password it printed.
+
+For demo logins instead, run `manage.py create_demo`. It creates `admin`, `officer`,
+`staff` and `viewer`, each with the password `demo-` plus the username. It refuses
+to run outside development mode. `OfficeServer.bat` does this for you.
+
 Running `create_admin admin` again resets a forgotten administrator password.
 
 ## Settings for a real installation
