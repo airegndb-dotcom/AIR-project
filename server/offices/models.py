@@ -82,6 +82,26 @@ class LeaseCase(models.Model):
         ]
 
 
+class WorkItem(models.Model):
+    """One row of the sheet's work list. Deleted rows are kept, but not shown."""
+
+    office = models.ForeignKey(Office, on_delete=models.PROTECT)
+    key = models.UUIDField()  # chosen by the page, so a repeated save adds no copy
+    data = models.JSONField()
+    version = models.PositiveIntegerField(default=1)
+    deleted = models.BooleanField(default=False)
+    updated_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["office", "key"], name="work_item_key_per_office"
+            )
+        ]
+
+
 class HistoryEntry(models.Model):
     """A record of who did what. The application only ever adds to it."""
 

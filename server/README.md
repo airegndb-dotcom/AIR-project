@@ -51,12 +51,34 @@ Running `create_admin admin` again resets a forgotten administrator password.
 
 ## The full sheet
 
-Office staff also get a **Full sheet** page, which shows the original one-file
-sheet exactly as it is. It opens first after signing in. Save it as `server/private/sheet.html`. That folder is
-ignored by Git, because the office version can hold real records.
+Office logins also get a **Full sheet** page, which shows the original one-file
+sheet. It opens first after signing in. Save it as `server/private/sheet.html`.
+That folder is ignored by Git, because the office version can hold real records.
 
-What people type there stays in their own browser, not in the server's database.
+Apart from the work list, what people type stays in their own browser.
 It is shared by everyone who uses that browser, whichever login they use.
+
+### Reading documents
+
+Officers and staff also see an **Upload file** column in Present less Document →
+Work List. It reads a PDF, photo, scan, Word or text file (15 MB, 30 pages) and
+fills in the empty fields of that row. A field that already has a different value
+is never changed without asking, and neither is a row with another TP No.
+
+The reading happens on this server with `pypdfium2` and `rapidocr`. No outside
+service sees the file and it is not kept. The rules are in `offices/reader.py`.
+Scans are read in English and Tamil, and every value should be checked by a person.
+PDF pages with Tamil text are read as pictures, because PDFs often store Tamil
+letters out of order. The Tamil reader is one 8 MB file. `manage.py get_reader`
+downloads it once from modelscope.cn; after that no internet is needed.
+
+### The saved work list
+
+The first officer or staff member to open the sheet moves its work list rows into
+the database for their office. After that, every added, changed or deleted row is
+saved automatically and is there after a refresh, for everyone in the office. If
+two people change one row, the second is asked which version to keep. Deleted rows
+are hidden, not erased. The rest of the sheet is not saved on the server.
 
 ## Settings for a real installation
 

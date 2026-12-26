@@ -8,15 +8,19 @@ from django.contrib import messages
 from django.contrib.auth.views import LoginView, PasswordChangeView
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Q
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
+from django.templatetags.static import static
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.html import format_html
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
-from . import report
+from . import reader, report, worklist
 from .forms import (
     CaseForm,
     LeaseInputsForm,
@@ -271,7 +275,7 @@ def history(request):
     return render(request, "history.html", {"page": page(request, entries, 50)})
 
 
-# ---- The full sheet, unchanged ----
+# ---- The full sheet ----
 
 # The sheet is one file with its scripts inside it. It also uses Google Fonts, and
 # Google Translate when someone clicks it. Nothing else may be loaded or contacted.
@@ -280,11 +284,11 @@ GOOGLE = (
     "https://translate-pa.googleapis.com https://www.gstatic.com"
 )
 SHEET_CSP = (
-    f"default-src 'none'; script-src 'unsafe-inline' {GOOGLE}; "
+    f"default-src 'none'; script-src 'self' 'unsafe-inline' {GOOGLE}; "
     f"style-src 'unsafe-inline' https://fonts.googleapis.com {GOOGLE}; "
     "font-src data: https://fonts.gstatic.com; "
     f"img-src data: blob: https://fonts.gstatic.com https://www.google.com {GOOGLE}; "
-    f"connect-src {GOOGLE}; frame-src 'self'; frame-ancestors 'self'; "
+    f"connect-src 'self' {GOOGLE}; frame-src 'self'; frame-ancestors 'self'; "
     "form-action 'none'; base-uri 'none'; object-src 'none'"
 )
 
@@ -302,9 +306,54 @@ def sheet_file(request):
         file = settings.SHEET_FILE.open("rb")
     except FileNotFoundError:
         raise Http404 from None
-    response = FileResponse(file, content_type="text/html; charset=utf-8")
+    # The file stays as it is; the saved rows and our script are added on the way out.
+    with file:
+        page = file.read()
+    page, saving = worklist.fill(page, request.user)
+    if request.user.can_edit:
+        start, end, rest = page.rpartition(b"</body>")
+        script = format_html(
+            '<script src="{}" data-url="{}" data-save="{}" data-token="{}"></script>',
+            static("doc-reader.js"),
+            reverse("sheet_read"),
+            reverse("work_list_save") if saving else "",
+            get_token(request),
+        )
+        page = start + script.encode() + end + rest
+    response = HttpResponse(page)
     response["Content-Security-Policy"] = SHEET_CSP
     return response
+
+
+@editor
+@require_POST
+def work_list_save(request):
+    """Saves or deletes one row of the work list."""
+    try:
+        item = worklist.parse(request.body)
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    answer, status = worklist.save(request.user, *item)
+    return JsonResponse(answer, status=status)
+
+
+# Reading a scan is slow, so it must not hold a database transaction open.
+@transaction.non_atomic_requests
+@editor
+@require_POST
+def sheet_read(request):
+    """Reads one document and returns what it found. The file is not kept."""
+    file = request.FILES.get("file")
+    try:
+        if not file:
+            raise reader.ReadError("Choose a file first.")
+        if file.size > reader.MAX_BYTES:
+            raise reader.ReadError("This file is larger than 15 MB.")
+        text, notes = reader.read_text(file.name, file.read())
+    except reader.ReadError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    fields, more = reader.find_details(text)
+    return JsonResponse({"fields": fields, "notes": notes + more, "text": text[:50000]})
 
 
 # ---- Admin portal: offices and logins ----

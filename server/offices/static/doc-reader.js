@@ -1,0 +1,241 @@
+// Adds the "Upload file" column to the sheet's work list, and saves its rows. The sheet file itself is not
+// changed: this works through the same buttons and boxes a person would use.
+(() => {
+  const script = document.currentScript, $ = id => document.getElementById(id);
+  const body = $('dcBody'), editor = $('dcEditor'), add = $('dcAdd');
+  if (!body || !editor || !add || !window.__dcRows) return;
+  const box = name => editor.querySelector(`[data-f="${name}"]`);
+  const label = name => box(name).closest('.field').querySelector('label').textContent.replace(/\s*\(required\)/, '');
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+  const button = (text, onclick) => el('button', { type: 'button', className: 'btn-reset', textContent: text, onclick });
+  const rows = window.__dcRows(); // the sheet's own list, changed by the sheet itself
+  let busy = false;
+
+  document.head.append(el('style', { textContent:
+    '#upState{align-self:center;font-size:13px}#upState.up-bad{color:var(--red);font-weight:600}.up-cell{white-space:nowrap}.up-cell small{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;margin-top:3px}' +
+    '#upPanel{border:2px solid var(--navy);border-radius:8px;padding:10px 14px;margin:0 0 14px;font-size:13px}' +
+    '#upPanel section+section{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}#upPanel p{margin:4px 0}' +
+    '#upPanel .up-warn{color:var(--red);font-weight:600}#upPanel ul{margin:4px 0;padding-left:20px}#upPanel li{margin:4px 0;overflow-wrap:anywhere}' +
+    '#upPanel pre{white-space:pre-wrap;max-height:260px;overflow:auto;background:#fff;border:1px solid var(--line);padding:8px}' }));
+  const picker = el('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.docx,.txt,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp' });
+  const panel = el('div', { id: 'upPanel', hidden: true });
+  panel.setAttribute('role', 'status');
+  document.body.append(picker);
+  editor.querySelector('.dc-grid').before(panel);
+
+  // ---- The column ----
+  const heading = body.closest('table').querySelector('thead tr');
+  heading.insertBefore(el('th', { textContent: 'Upload file' }), heading.children[2]);
+  const decorate = () => {
+    for (const row of body.rows) {
+      if (!row.matches('.dc-row')) { row.cells[0].colSpan = 11; continue; }
+      if (row.querySelector('.up-cell')) continue;
+      const names = rows[row.dataset.i].files || [];
+      const cell = el('td', { className: 'up-cell' }, button(names.length ? 'Upload more' : 'Upload', event => {
+        event.stopPropagation();
+        choose(() => body.querySelector(`tr[data-i="${row.dataset.i}"]`)?.click());
+      }));
+      if (names.length) cell.append(el('small', { textContent: '✓ ' + names.join(', '), title: names.join('\n') }));
+      row.insertBefore(cell, row.children[2]);
+    }
+  };
+  new MutationObserver(decorate).observe(body, { childList: true });
+  decorate();
+  const fresh = button('Upload to new row', () => choose(() => add.click()));
+  add.after(fresh);
+
+  // ---- Reading ----
+  function choose(openRow) {
+    if (busy) return;
+    picker.value = '';
+    picker.onchange = async () => {
+      const chosen = [...picker.files];
+      if (!chosen.length) return;
+      openRow();
+      busy = true;
+      panel.replaceChildren();
+      panel.hidden = false;
+      editor.inert = body.inert = fresh.disabled = add.disabled = true; // keeps the row open until it is filled
+      try {
+        for (const file of chosen) await read(file);
+      } finally {
+        busy = false;
+        editor.inert = body.inert = fresh.disabled = add.disabled = false;
+      }
+    };
+    picker.click();
+  }
+
+  async function read(file) {
+    const part = el('section', {}, el('p', {}, el('b', { textContent: file.name })), el('p', { textContent: 'Reading… a scan can take a minute.' }));
+    panel.append(part);
+    const say = (text, className = '') => part.append(el('p', { textContent: text, className }));
+    let answer;
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const reply = await fetch(script.dataset.url, { method: 'POST', body: form, redirect: 'error', headers: { 'X-CSRFToken': script.dataset.token } });
+      answer = await reply.json();
+      if (!reply.ok) throw new Error(answer.error);
+    } catch (error) {
+      part.lastChild.remove();
+      say(error instanceof TypeError || error instanceof SyntaxError || !error.message ? 'Could not read the file. Check the connection, or sign in again.' : error.message, 'up-warn');
+      return;
+    }
+    part.lastChild.remove();
+    answer.notes.forEach(note => say(note));
+    const { fields } = answer, tp = box('tp').value.trim();
+    const other = tp && fields.tp && fields.tp.toUpperCase() !== tp.toUpperCase();
+    if (other) {
+      say(`This file is for ${fields.tp}, but this row is ${tp}. Nothing was filled in.`, 'up-warn');
+      const anyway = button('Fill in anyway', () => { anyway.remove(); delete fields.tp; fill(part, fields, file.name); });
+      part.append(anyway);
+    } else fill(part, fields, file.name);
+    part.append(el('details', {}, el('summary', { textContent: 'Show the text that was read' }), el('pre', { textContent: answer.text })));
+  }
+
+  // ---- Filling in ----
+  const set = (name, value) => {
+    box(name).value = value;
+    box(name).dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const same = (a, b) => a.replace(/\W/g, '').toLowerCase() === b.replace(/\W/g, '').toLowerCase();
+
+  function fill(part, fields, fileName) {
+    const filled = [], differ = [], title = () => $('dcEdTitle').textContent.split(' — ').pop();
+    for (const [name, value] of Object.entries(fields)) {
+      if (!box(name)) continue;
+      const now = box(name).value.trim();
+      if (!now) { set(name, value); filled.push([name, value]); }
+      else if (!same(now, value)) differ.push([name, value, now]);
+    }
+    const item = rows[parseInt(title(), 10) - 1];
+    item.files = [...new Set([...(item.files || []), fileName])];
+    body.querySelectorAll('.up-cell').forEach(cell => cell.remove());
+    decorate();
+    changed();
+    const row = title(), here = () => title() === row || (alert('Open the same row first.'), false);
+    if (filled.length) {
+      const list = el('ul', {}, ...filled.map(([name, value]) => el('li', {}, el('b', { textContent: label(name) + ': ' }), value)));
+      const undo = button('Undo', () => {
+        if (!here()) return;
+        filled.forEach(([name, value]) => { if (box(name).value === value) set(name, ''); });
+        list.remove();
+        undo.replaceWith('Undone.');
+      });
+      part.append(el('p', { textContent: `Filled in ${filled.length} field${filled.length > 1 ? 's' : ''}. Please check them:` }), list, undo);
+    }
+    if (differ.length) {
+      part.append(el('p', { textContent: 'Different from what is already in the row, so not changed:' }), el('ul', {}, ...differ.map(([name, value, now]) => {
+        const use = button('Use this', () => { if (here()) { set(name, value); use.replaceWith('✓ used'); } });
+        return el('li', {}, el('b', { textContent: label(name) + ': ' }), `row has “${now}”, file has “${value}” `, use);
+      })));
+    }
+    if (!filled.length && !differ.length) part.append(el('p', { textContent: Object.keys(fields).length ? 'Everything found is already in the row.' : 'No work list details were found in this file.' }));
+  }
+
+  // ---- Saving ----
+  const known = new Map(); // row -> what the server has
+  const state = el('span', { id: 'upState' });
+  state.setAttribute('role', 'status');
+  let timer, saving = false;
+
+  const content = row => JSON.stringify({ ...row, _key: undefined, _version: undefined });
+  const blank = row => !Object.values(row).some(value => typeof value === 'string' && value.trim());
+  const pending = () => [
+    ...rows.filter(row => known.has(row) ? known.get(row).text !== content(row) : !blank(row)).map(row => [row, false]),
+    ...[...known.keys()].filter(row => !rows.includes(row)).map(row => [row, true]),
+  ].filter(([row]) => !known.get(row)?.stuck);
+  const stuck = () => [...known.values()].some(item => item.stuck);
+  const show = (text, bad) => { state.textContent = text; state.className = bad ? 'up-bad' : ''; };
+
+  function changed() {
+    clearTimeout(timer);
+    if (!pending().length) return;
+    show('Saving…');
+    timer = setTimeout(save, 700);
+  }
+
+  async function send(row, gone) {
+    const item = known.get(row) || { key: crypto.randomUUID(), version: 0, text: '' };
+    known.set(row, item);
+    const text = content(row);
+    const reply = await fetch(script.dataset.save, {
+      method: 'POST', redirect: 'error', keepalive: true,
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': script.dataset.token },
+      body: JSON.stringify({ key: item.key, version: item.version, delete: gone, row: JSON.parse(text) }),
+    });
+    const answer = await reply.json();
+    if (reply.status === 409) return clash(row, item, gone, answer);
+    if (!reply.ok) throw new Error(answer.error);
+    item.version = answer.version;
+    item.text = text;
+    if (gone) known.delete(row);
+  }
+
+  async function save() {
+    if (saving) return;
+    saving = true;
+    clearTimeout(timer);
+    try {
+      for (let list = pending(); list.length; list = pending()) for (const [row, gone] of list) await send(row, gone);
+      if (!stuck()) show('✓ All changes saved');
+    } catch (error) {
+      const reason = error instanceof TypeError || error instanceof SyntaxError ? 'Check the connection, or sign in again in another tab.' : error.message;
+      show('Not saved. ' + reason + ' ', true);
+      state.append(button('Try again', save));
+    } finally {
+      saving = false;
+    }
+  }
+
+  // Two people changed one row: nothing is lost until this person has chosen.
+  function clash(row, item, gone, theirs) {
+    item.stuck = true;
+    show(`${theirs.who} also changed ${row.tp || 'this row'}${theirs.row ? '' : ' (deleted it)'}. Your version is not saved. `, true);
+    const done = () => { item.version = theirs.version; item.stuck = false; };
+    state.append(
+      button('Keep mine', () => { done(); save(); }),
+      ' ',
+      button('Use theirs', () => {
+        done();
+        if (theirs.row) {
+          delete row.files;
+          Object.assign(row, theirs.row);
+          item.text = content(row);
+          if (gone) rows.push(row);
+        } else {
+          known.delete(row);
+          if (!gone) rows.splice(rows.indexOf(row), 1);
+        }
+        $('dcClose').click(); // redraws the list
+        show('✓ All changes saved');
+        save();
+      }),
+    );
+  }
+
+  if (script.dataset.save) {
+    for (const row of rows) {
+      if (row._key) known.set(row, { key: row._key, version: row._version, text: content(row) });
+    }
+    fresh.after(state);
+    const hint = [...body.closest('.card').querySelectorAll('.dc-hint')].pop();
+    if (hint) hint.textContent = 'Click a row to view and edit it below. Changes are saved automatically for your office.';
+    new MutationObserver(changed).observe(body, { childList: true });
+    addEventListener('pagehide', () => { if (pending().length) save(); });
+    addEventListener('beforeunload', event => { if (pending().length || stuck()) { save(); event.preventDefault(); } });
+  }
+
+  // The result belongs to one row, so it goes away when another row is opened.
+  let shown = '';
+  new MutationObserver(() => {
+    const row = $('dcEdTitle').textContent.split(' — ').pop();
+    if (row !== shown && !busy) panel.hidden = true;
+    shown = row;
+  }).observe($('dcEdTitle'), { childList: true });
+})();

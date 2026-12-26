@@ -43,6 +43,8 @@ echo [3 of 3] Installing. This can take a few minutes...
 if errorlevel 1 goto nodownload
 "%PY%" manage.py migrate -v0
 if errorlevel 1 goto failed
+rem Optional: without it, scans are read in English only until it can be downloaded.
+"%PY%" manage.py get_reader
 echo ready> ready.txt
 
 :run

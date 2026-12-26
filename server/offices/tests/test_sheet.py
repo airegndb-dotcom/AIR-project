@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from .test_access import Base
 
-SHEET = b"<!doctype html>\r\n<title>Sample</title><script>1</script>"
+SHEET = b"<!doctype html>\r\n<title>Sample</title><body><script>1</script></body>"
 
 
 class SheetTests(Base):
@@ -19,13 +19,21 @@ class SheetTests(Base):
         settings.enable()
         self.addCleanup(settings.disable)
 
-    def test_office_logins_get_the_file_unchanged(self):
+    def test_office_logins_get_the_sheet(self):
         for name in ["officer", "staff", "viewer"]:
             self.sign_in(name)
             self.assertContains(self.client.get(reverse("sheet")), "<iframe")
             answer = self.client.get(reverse("sheet_file"))
-            self.assertEqual(b"".join(answer.streaming_content), SHEET)
             self.assertEqual(answer["X-Frame-Options"], "SAMEORIGIN")
+            page = answer.content
+            if name == "viewer":
+                self.assertEqual(page, SHEET)
+            else:  # only the document reader is added
+                start, end = SHEET.split(b"</body>")
+                self.assertTrue(page.startswith(start))
+                self.assertIn(b"doc-reader.js", page)
+                self.assertTrue(page.endswith(b"</body>" + end))
+        self.assertEqual(self.path.read_bytes(), SHEET)
 
     def test_others_are_refused(self):
         for url in [reverse("sheet"), reverse("sheet_file")]:
@@ -41,7 +49,6 @@ class SheetTests(Base):
             self.assertEqual(
                 "unsafe-inline" in answer["Content-Security-Policy"], loose
             )
-            answer.close()
 
     def test_first_page_after_sign_in(self):
         for name, first in [("staff", "sheet"), ("boss", "admin_home")]:
