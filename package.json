@@ -1,0 +1,11 @@
+{
+  "name": "lease-calculation-sheet",
+  "private": true,
+  "scripts": {
+    "build": "python3 build.py",
+    "test": "node tests/run.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}

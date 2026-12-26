@@ -4,6 +4,7 @@ repos:
     hooks:
       - id: no-commit-to-branch # blocks commits straight to main
       - id: check-added-large-files
+        args: [--maxkb=800] # src/sheet.html is one large file
       - id: check-case-conflict
       - id: check-merge-conflict
       - id: check-json
