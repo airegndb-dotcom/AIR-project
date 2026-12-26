@@ -1,0 +1,58 @@
+import tempfile
+from pathlib import Path
+
+from django.test import override_settings
+from django.urls import reverse
+
+from .test_access import Base
+
+SHEET = b"<!doctype html>\r\n<title>Sample</title><script>1</script>"
+
+
+class SheetTests(Base):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "sheet.html"
+        self.path.write_bytes(SHEET)
+        settings = override_settings(SHEET_FILE=self.path)
+        settings.enable()
+        self.addCleanup(settings.disable)
+
+    def test_office_logins_get_the_file_unchanged(self):
+        for name in ["officer", "staff", "viewer"]:
+            self.sign_in(name)
+            self.assertContains(self.client.get(reverse("sheet")), "<iframe")
+            answer = self.client.get(reverse("sheet_file"))
+            self.assertEqual(b"".join(answer.streaming_content), SHEET)
+            self.assertEqual(answer["X-Frame-Options"], "SAMEORIGIN")
+
+    def test_others_are_refused(self):
+        for url in [reverse("sheet"), reverse("sheet_file")]:
+            self.client.logout()
+            self.assertEqual(self.client.get(url).status_code, 302)
+            self.sign_in("boss")
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_only_the_sheet_has_the_looser_policy(self):
+        self.sign_in("staff")
+        for name, loose in [("sheet_file", True), ("sheet", False)]:
+            answer = self.client.get(reverse(name))
+            self.assertEqual(
+                "unsafe-inline" in answer["Content-Security-Policy"], loose
+            )
+            answer.close()
+
+    def test_first_page_after_sign_in(self):
+        for name, first in [("staff", "sheet"), ("boss", "admin_home")]:
+            self.sign_in(name)
+            self.assertRedirects(self.client.get(reverse("home")), reverse(first))
+        self.path.unlink()
+        self.sign_in("staff")
+        self.assertRedirects(self.client.get(reverse("home")), reverse("case_list"))
+
+    def test_missing_file_is_explained(self):
+        self.path.unlink()
+        self.sign_in("staff")
+        self.assertContains(self.client.get(reverse("sheet")), "not been added")
+        self.assertEqual(self.client.get(reverse("sheet_file")).status_code, 404)

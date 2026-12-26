@@ -49,6 +49,15 @@ to run outside development mode. `OfficeServer.bat` does this for you.
 
 Running `create_admin admin` again resets a forgotten administrator password.
 
+## The full sheet
+
+Office staff also get a **Full sheet** page, which shows the original one-file
+sheet exactly as it is. It opens first after signing in. Save it as `server/private/sheet.html`. That folder is
+ignored by Git, because the office version can hold real records.
+
+What people type there stays in their own browser, not in the server's database.
+It is shared by everyone who uses that browser, whichever login they use.
+
 ## Settings for a real installation
 
 | Variable | Meaning |

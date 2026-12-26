@@ -3,15 +3,17 @@ from datetime import date
 from functools import wraps
 
 from axes.utils import reset
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import LoginView, PasswordChangeView
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
 from . import report
@@ -86,7 +88,9 @@ class ChangePassword(PasswordChangeView):
 
 
 def home(request):
-    return redirect("admin_home" if request.user.is_admin else "case_list")
+    if request.user.is_admin:
+        return redirect("admin_home")
+    return redirect("sheet" if settings.SHEET_FILE.is_file() else "case_list")
 
 
 # ---- Lease calculations ----
@@ -265,6 +269,42 @@ def history(request):
     entries = HistoryEntry.objects.filter(office_id=request.user.office_id)
     entries = entries.select_related("case")
     return render(request, "history.html", {"page": page(request, entries, 50)})
+
+
+# ---- The full sheet, unchanged ----
+
+# The sheet is one file with its scripts inside it. It also uses Google Fonts, and
+# Google Translate when someone clicks it. Nothing else may be loaded or contacted.
+GOOGLE = (
+    "https://translate.google.com https://translate.googleapis.com "
+    "https://translate-pa.googleapis.com https://www.gstatic.com"
+)
+SHEET_CSP = (
+    f"default-src 'none'; script-src 'unsafe-inline' {GOOGLE}; "
+    f"style-src 'unsafe-inline' https://fonts.googleapis.com {GOOGLE}; "
+    "font-src data: https://fonts.gstatic.com; "
+    f"img-src data: blob: https://fonts.gstatic.com https://www.google.com {GOOGLE}; "
+    f"connect-src {GOOGLE}; frame-src 'self'; frame-ancestors 'self'; "
+    "form-action 'none'; base-uri 'none'; object-src 'none'"
+)
+
+
+@member
+def sheet(request):
+    return render(request, "sheet.html", {"ready": settings.SHEET_FILE.is_file()})
+
+
+@member
+@require_GET
+@xframe_options_sameorigin
+def sheet_file(request):
+    try:
+        file = settings.SHEET_FILE.open("rb")
+    except FileNotFoundError:
+        raise Http404 from None
+    response = FileResponse(file, content_type="text/html; charset=utf-8")
+    response["Content-Security-Policy"] = SHEET_CSP
+    return response
 
 
 # ---- Admin portal: offices and logins ----

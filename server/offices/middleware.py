@@ -18,7 +18,8 @@ class OfficeAccessMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
-        response["Content-Security-Policy"] = CSP
+        # Only the full sheet sets its own, looser policy.
+        response.headers.setdefault("Content-Security-Policy", CSP)
         if request.user.is_authenticated:
             response["Cache-Control"] = "no-store"
         return response

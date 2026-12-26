@@ -123,3 +123,6 @@ TIME_ZONE = "Asia/Kolkata"
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# The office's own sheet, shown unchanged to signed-in office staff. Never commit it.
+SHEET_FILE = BASE_DIR / "private" / "sheet.html"

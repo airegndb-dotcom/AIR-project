@@ -32,3 +32,6 @@ staticfiles/
 .venv/
 server/python/
 server/ready.txt
+
+# The office sheet can hold real records and this repository is public
+server/private/
