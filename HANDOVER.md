@@ -62,8 +62,12 @@ inside `#saveBackupAddon`.
    leave the rule unchanged. Do not change it without their confirmation.
 3. A spouse or parent marked both "Surviving" and deceased still gets a share.
    The report warns about it.
-4. **The inspection password is not security.** It is readable in the page source.
-   Online use needs a real login on a server.
+4. **The sheet has no login.** The inspection page skips its password when it is
+   opened inside the sheet, so the password never appears there. A code comment
+   says the sheet has its own login, but it does not. The password only shows if
+   the page is opened by itself, and it is readable in the page source. Anyone
+   who can open the file can see everything in it. Online use needs a real login
+   on a server.
 5. Two open windows can overwrite each other. The sheet warns, but the last
    change wins.
 6. The "Check" worksheet in Building Inspection is not saved.
