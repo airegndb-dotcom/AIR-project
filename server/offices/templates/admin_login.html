@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block width %}narrow{% endblock %}
+{% block content %}<div class="card"><h1>Login ready</h1><p>Give these to {{ person.display_name }} privately. <b>The password is shown only once.</b></p>
+<dl><dt>Username</dt><dd><code>{{ person.username }}</code></dd><dt>Temporary password</dt><dd><code id="temp-password">{{ password }}</code></dd></dl>
+<p class="hint">They must choose their own password when they first sign in.</p>
+<p><a class="btn" href="{% url 'admin_office' person.office_id %}">Done</a></p></div>{% endblock %}

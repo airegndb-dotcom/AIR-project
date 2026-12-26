@@ -1,0 +1,36 @@
+from django.contrib.auth import logout
+from django.shortcuts import redirect
+
+# Everything comes from this server: no outside scripts, styles or images.
+CSP = (
+    "default-src 'self'; frame-ancestors 'none'; form-action 'self'; "
+    "base-uri 'none'; object-src 'none'"
+)
+
+
+class OfficeAccessMiddleware:
+    """Blocks closed offices and makes people replace a temporary password."""
+
+    ALWAYS_ALLOWED = {"login", "logout", "password_change"}
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        response["Content-Security-Policy"] = CSP
+        if request.user.is_authenticated:
+            response["Cache-Control"] = "no-store"
+        return response
+
+    def process_view(self, request, view, args, kwargs):
+        user = request.user
+        if not user.is_authenticated:
+            return None
+        if user.office and not user.office.active:
+            logout(request)
+            return redirect("login")
+        name = request.resolver_match.url_name
+        if user.must_change_password and name not in self.ALWAYS_ALLOWED:
+            return redirect("password_change")
+        return None

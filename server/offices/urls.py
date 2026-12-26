@@ -1,0 +1,27 @@
+from django.contrib.auth.views import LogoutView
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("login/", views.SignIn.as_view(), name="login"),
+    path("logout/", LogoutView.as_view(), name="logout"),
+    path("password/", views.ChangePassword.as_view(), name="password_change"),
+    path("lease/", views.case_list, name="case_list"),
+    path("lease/new/", views.case_edit, name="case_new"),
+    path("lease/preview/", views.preview, name="preview"),
+    path("lease/<int:pk>/", views.case_detail, name="case_detail"),
+    path("lease/<int:pk>/edit/", views.case_edit, name="case_edit"),
+    path("lease/<int:pk>/status/", views.case_status, name="case_status"),
+    path("lease/<int:pk>/report/", views.case_report, name="case_report"),
+    path("history/", views.history, name="history"),
+    path("admin/", views.admin_home, name="admin_home"),
+    path("admin/office/<int:pk>/", views.admin_office, name="admin_office"),
+    path(
+        "admin/office/<int:pk>/status/",
+        views.admin_office_status,
+        name="admin_office_status",
+    ),
+    path("admin/user/<int:pk>/", views.admin_user, name="admin_user"),
+]

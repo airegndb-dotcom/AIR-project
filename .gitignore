@@ -24,3 +24,9 @@ __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# server
+__pycache__/
+*.sqlite3
+staticfiles/
+.venv/

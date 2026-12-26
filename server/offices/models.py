@@ -1,0 +1,114 @@
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+
+class Office(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.name
+
+
+class User(AbstractUser):
+    ADMIN, OFFICER, STAFF, VIEWER = "admin", "officer", "staff", "viewer"
+    # Administrators belong to no office. They manage logins and cannot open cases.
+    ROLES = [(ADMIN, "Administrator")]
+    OFFICE_ROLES = [
+        (OFFICER, "Officer: create, edit and approve; see the history"),
+        (STAFF, "Staff: create and edit calculations"),
+        (VIEWER, "Viewer: read only"),
+    ]
+    ROLES += OFFICE_ROLES
+    office = models.ForeignKey(Office, on_delete=models.PROTECT, null=True)
+    role = models.CharField(max_length=10, choices=ROLES, default=VIEWER)
+    must_change_password = models.BooleanField(default=True)
+
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(role="admin", office__isnull=True)
+                | (~models.Q(role="admin") & models.Q(office__isnull=False)),
+                name="admin_or_office_member",
+            )
+        ]
+
+    @property
+    def is_admin(self):
+        return self.role == self.ADMIN
+
+    @property
+    def is_officer(self):
+        return self.role == self.OFFICER
+
+    @property
+    def can_edit(self):
+        return self.role in (self.OFFICER, self.STAFF)
+
+    @property
+    def display_name(self):
+        return self.get_full_name() or self.username
+
+
+class LeaseCase(models.Model):
+    DRAFT, APPROVED = "draft", "approved"
+    STATUSES = [(DRAFT, "Draft"), (APPROVED, "Approved")]
+
+    office = models.ForeignKey(Office, on_delete=models.PROTECT)
+    number = models.CharField(max_length=20)
+    document_ref = models.CharField("Document / TP number", max_length=60, blank=True)
+    lessor = models.CharField(max_length=200)
+    lessee = models.CharField(max_length=200)
+    property_details = models.TextField(max_length=1000, blank=True)
+    inputs = models.JSONField()
+    # Stored, so a later change of rates never alters an earlier calculation.
+    result = models.JSONField()
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    approved_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    approved_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["office", "number"], name="case_number_per_office"
+            )
+        ]
+
+
+class HistoryEntry(models.Model):
+    """A record of who did what. The application only ever adds to it."""
+
+    office = models.ForeignKey(Office, on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+    who = models.CharField(max_length=200)
+    action = models.CharField(max_length=60)
+    case = models.ForeignKey(LeaseCase, on_delete=models.PROTECT, null=True)
+    detail = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("History entries cannot be changed.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("History entries cannot be deleted.")
+
+
+def record(user, action, case=None, detail="", office=None):
+    HistoryEntry.objects.create(
+        office=office or user.office,
+        who=f"{user.display_name} ({user.username})",
+        action=action,
+        case=case,
+        detail=detail,
+    )

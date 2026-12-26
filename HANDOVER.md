@@ -78,6 +78,10 @@ the 4% slab; parking and maintenance ignore leftover days; a lease starting on
 
 Tested in Chromium only. Not tested in Firefox, Safari or Microsoft Word.
 
+## Office server
+
+The multi-user version has begun in `server/`. See [server/README.md](server/README.md).
+
 ## Next steps
 
 1. New building rate schedule (waiting for the owner).
