@@ -1,0 +1,27 @@
+const path=require('path'),SHEET='file://'+path.join(__dirname,'../dist/Lease_Calculation_Sheet.html'),OUT=path.join(__dirname,'../dist/test-output')+path.sep;
+const {chromium}=require('playwright'),{execFileSync}=require('child_process');let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c?'':' '+JSON.stringify(x)))};
+const text=f=>execFileSync('python3',['-I','-c',`import zipfile,re,sys,html
+x=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode()
+print('\\n'.join(html.unescape(''.join(re.findall(r'<w:t[^>]*>([^<]*)',p))) for p in x.split('</w:p>')))`,f]).toString();
+const U=()=>SHEET;
+(async()=>{const b=await chromium.launch();const p=await(await b.newContext({acceptDownloads:true,viewport:{width:1300,height:1000}})).newPage();p.setDefaultTimeout(6000);const errs=[];p.on('pageerror',e=>errs.push(e.message));
+const dl=async(l,n)=>{const [d]=await Promise.all([p.waitForEvent('download'),l.click()]);await d.saveAs(OUT+'inspection-report_'+n+'.docx');return d.suggestedFilename();};
+await p.goto(U());
+await p.click('.tab-btn[data-tab="buildInsp"]');await p.waitForTimeout(1000);let f=p.frames()[1];await f.evaluate(()=>{document.getElementById('biLogin').remove()});
+const set=o=>f.evaluate(o=>{doReset();setDoc(o.doc||'');for(const k in o.f)$('#f_'+k).value=o.f[k];if(o.share){$('#f_share').checked=true;$('#shareBox').hidden=false;}$('#f_street').dataset.cls=o.cls||'';rows=o.rows.map(r=>({...newRow(),...r}));render();},o);
+const run=async n=>{const fn=await dl(f.locator('#wordBtn'),n);const t=text(OUT+'inspection-report_'+n+'.docx'),L=t.split('\n').join(' ').replace(/\s+/g,' ');
+ const parts=await f.evaluate(()=>{buildReport();const o=[],w=document.createTreeWalker($('#report'),NodeFilter.SHOW_TEXT);while(w.nextNode()){const x=w.currentNode.textContent.replace(/\s+/g,' ').trim();if(x&&w.currentNode.parentNode.tagName!=='SUP')o.push(x);}return o;});
+ const miss=parts.filter(x=>!L.includes(x));ok(n+': every text on the printed report ('+parts.length+') is in Word',!miss.length,miss);return {t,fn,m:await f.textContent('#saveMsg')};};
+const base={date:'2026-05-10',village:'PADI',street:'டெஸ்ட் ST & <Rd>',gv:'7,100',extent:'1200',nature:'sale',loc:'0'};
+const R=[{desc:'G',area:'850',age:'10'},{desc:'1',area:'400.5',age:'5'}];
+await set({doc:'7415',f:{...base,dland:'80,00,000',dbldg:'5,00,000'},cls:'Residential Class I',rows:R});let r=await run('b_short');
+ok('file name',r.fn==='Building_Inspection_Report_7415_2026.docx',r.fn);ok('shortfall: fee shown, no points to check',/Compounding fee/.test(r.t)&&!/Points to check/.test(r.t),r.m);ok('nothing saved by Word button',await f.evaluate(()=>entries.length===0));
+await set({doc:'1',f:{...base,dland:'99,00,00,000',dbldg:'99,00,00,000'},rows:R});r=await run('b_ok');ok('correct document says return it',/Calculation is correct\. Return/.test(r.t));
+await set({doc:'2',f:{...base,sn:'2',sd:'6',btype:'apartment',nature:'setfam',dland:'100'},share:1,rows:[{type:'lig',desc:'2',area:'1400',basis:'carpet',age:'3'},{type:'hig',desc:'3',area:'900',age:''}]});r=await run('b_share');
+ok('share, LIG, age and missing building value flagged',/LIG type above/.test(r.t)&&/Component 2 .*age is not entered/.test(r.t)&&/building value is not entered/.test(r.t),r.t.slice(0,1500));
+await set({doc:'3',f:{...base,sn:'7',sd:'6'},share:1,rows:R});r=await run('b_badshare');ok('bad share flagged',/fraction is missing or not valid/.test(r.t));ok('no document values: said so',/valuation check is not included/.test(r.t));
+for(const [d,w] of [['2025-08-15',1],['2025-08-16',0],['2026-08-15',0],['2026-08-16',1]]){await set({doc:'4',f:{...base,date:d},rows:R});r=await run('b_date');ok('rate period '+d+(w?' flagged':' fine'),/outside the rate period/.test(r.t)===!!w);}
+await set({f:{date:''},rows:[]});r=await run('b_empty');ok('empty form flagged',/Not entered: document no., village, street/.test(r.t)&&/No building component/.test(r.t),r.t.slice(0,900));
+await set({doc:'9999',f:{...base,extent:'123456',dland:'1',dbldg:'1'},rows:Array.from({length:22},(_,i)=>({desc:'Block name '+i,area:'12345.67',age:'1'}))});r=await run('b_long');
+await f.locator('#wordBtn').scrollIntoViewIfNeeded();await p.screenshot({path:OUT+'inspection-report_bibtn.png'});
+ok('no page errors',!errs.length,errs);if(bad)process.exitCode=1;await b.close();})().catch(e=>{console.error(e);process.exit(1)});
