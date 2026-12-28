@@ -7,7 +7,7 @@ const U=()=>SHEET;
 (async()=>{const b=await chromium.launch();const p=await(await b.newContext({acceptDownloads:true,viewport:{width:1300,height:1000}})).newPage();p.setDefaultTimeout(6000);const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const dl=async(l,n)=>{const [d]=await Promise.all([p.waitForEvent('download'),l.click()]);await d.saveAs(OUT+'inspection-report_'+n+'.docx');return d.suggestedFilename();};
 await p.goto(U());
-await p.click('.tab-btn[data-tab="buildInsp"]');await p.waitForTimeout(1000);let f=p.frames()[1];await f.evaluate(()=>{document.getElementById('biLogin').remove()});
+await p.click('.tab-btn[data-tab="buildInsp"]');await p.waitForFunction(()=>{const w=document.getElementById('biFrame').contentWindow;return w&&w.__biSave&&w.document.readyState==='complete';});await p.waitForTimeout(1000);let f=p.frames()[1];await f.evaluate(()=>{document.getElementById('biLogin').remove()});
 const set=o=>f.evaluate(o=>{doReset();setDoc(o.doc||'');for(const k in o.f)$('#f_'+k).value=o.f[k];if(o.share){$('#f_share').checked=true;$('#shareBox').hidden=false;}$('#f_street').dataset.cls=o.cls||'';rows=o.rows.map(r=>({...newRow(),...r}));render();},o);
 const run=async n=>{const fn=await dl(f.locator('#wordBtn'),n);const t=text(OUT+'inspection-report_'+n+'.docx'),L=t.split('\n').join(' ').replace(/\s+/g,' ');
  const parts=await f.evaluate(()=>{buildReport();const o=[],w=document.createTreeWalker($('#report'),NodeFilter.SHOW_TEXT);while(w.nextNode()){const x=w.currentNode.textContent.replace(/\s+/g,' ').trim();if(x&&w.currentNode.parentNode.tagName!=='SUP')o.push(x);}return o;});
@@ -20,7 +20,8 @@ await set({doc:'1',f:{...base,dland:'99,00,00,000',dbldg:'99,00,00,000'},rows:R}
 await set({doc:'2',f:{...base,sn:'2',sd:'6',btype:'apartment',nature:'setfam',dland:'100'},share:1,rows:[{type:'lig',desc:'2',area:'1400',basis:'carpet',age:'3'},{type:'hig',desc:'3',area:'900',age:''}]});r=await run('b_share');
 ok('share, LIG, age and missing building value flagged',/LIG type above/.test(r.t)&&/Component 2 .*age is not entered/.test(r.t)&&/building value is not entered/.test(r.t),r.t.slice(0,1500));
 await set({doc:'3',f:{...base,sn:'7',sd:'6'},share:1,rows:R});r=await run('b_badshare');ok('bad share flagged',/fraction is missing or not valid/.test(r.t));ok('no document values: said so',/valuation check is not included/.test(r.t));
-for(const [d,w] of [['2025-08-15',1],['2025-08-16',0],['2026-08-15',0],['2026-08-16',1]]){await set({doc:'4',f:{...base,date:d},rows:R});r=await run('b_date');ok('rate period '+d+(w?' flagged':' fine'),/outside the rate period/.test(r.t)===!!w);}
+for(const [d,w] of [['2025-08-15',1],['2025-08-16',0],['2026-08-15',0],['2026-08-16',1]]){await set({doc:'4',f:{...base,date:d},rows:R});r=await run('b_date');ok('rate period '+d+(w?' flagged':' fine'),/outside the rate period/.test(r.t)===!!w);
+ const n=f.locator('#rateNote');await f.fill('#f_date','');const off=await n.isHidden();await f.fill('#f_date',d);ok('rate period '+d+(w?' warned':' not warned')+' on screen',off&&await n.isVisible()===!!w,[off,await n.textContent()]);}
 await set({f:{date:''},rows:[]});r=await run('b_empty');ok('empty form flagged',/Not entered: document no., village, street/.test(r.t)&&/No building component/.test(r.t),r.t.slice(0,900));
 await set({doc:'9999',f:{...base,extent:'123456',dland:'1',dbldg:'1'},rows:Array.from({length:22},(_,i)=>({desc:'Block name '+i,area:'12345.67',age:'1'}))});r=await run('b_long');
 await f.locator('#wordBtn').scrollIntoViewIfNeeded();await p.screenshot({path:OUT+'inspection-report_bibtn.png'});

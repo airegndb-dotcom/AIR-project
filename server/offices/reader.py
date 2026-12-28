@@ -6,6 +6,7 @@ not kept. The rules only report what is written; they never guess a value.
 
 import logging
 import re
+import time
 import zipfile
 from io import BytesIO
 from threading import Lock
@@ -20,6 +21,8 @@ TYPES = (".pdf", ".docx", ".txt", *IMAGES)
 logger = logging.getLogger(__name__)
 _lock = Lock()
 _engines = {}
+_retry_at = 0  # when a missing Tamil reader may be looked for again
+RETRY_AFTER = 600  # seconds, so a server without internet stays quick
 TAMIL = re.compile(r"[\u0b80-\u0bff]")
 
 
@@ -34,19 +37,30 @@ def load_engines():
     """An English and a Tamil recogniser. The Tamil one is downloaded only once."""
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
+    global _retry_at
+
+    def ready(params):
+        # The library loads (and downloads) its files on first use. Doing it here
+        # shows a problem now, and not in the middle of reading a scan.
+        engine = RapidOCR(params=params)
+        engine._load_det_model()
+        engine._load_rec_model()
+        return engine
+
     # Without "cls", which sometimes turned a Tamil line upside down.
     common = {"Global.log_level": "error", "Global.use_cls": False}
     if "english" not in _engines:
-        _engines["english"] = RapidOCR(params=common)
-    if "tamil" not in _engines:
+        _engines["english"] = ready(common)
+    if "tamil" not in _engines and time.monotonic() >= _retry_at:
         tamil = {
             "Rec.lang_type": LangRec.TA,
             "Rec.ocr_version": OCRVersion.PPOCRV5,
             "Rec.model_type": ModelType.MOBILE,
         }
         try:
-            _engines["tamil"] = RapidOCR(params=common | tamil)
+            _engines["tamil"] = ready(common | tamil)
         except Exception:  # no internet: English still works, and it tries again
+            _retry_at = time.monotonic() + RETRY_AFTER
             logger.warning("The Tamil text reader is not available.", exc_info=True)
     return _engines
 

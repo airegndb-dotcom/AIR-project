@@ -14,7 +14,12 @@ FIELDS = (
     "remark refusal statusOv"
 ).split()
 START = re.compile(r"\bvar dcRows\s*=\s*(?=\[)")
+# The sheet also keeps its rows in the browser and puts them back when it opens. Here the
+# server has the right rows, so that copy is dropped first. It could be out of date, or
+# belong to another office on a shared computer.
+FORGET = ';try{localStorage.removeItem("sheetSave.worklist")}catch(e){}'
 MAX_TEXT = 5000
+UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")  # PostgreSQL refuses these
 QUIET = timedelta(minutes=10)
 
 
@@ -28,6 +33,8 @@ def _clean(row):
         raise ValueError("This row has too many files.")
     if not all(isinstance(v, str) for v in [*data.values(), *files]):
         raise ValueError("This row could not be understood.")
+    data = {name: UNSTORABLE.sub("", value) for name, value in data.items()}
+    files = [UNSTORABLE.sub("", name) for name in files]
     if any(len(v) > MAX_TEXT for v in [*data.values(), *files]):
         raise ValueError(f"A field is longer than {MAX_TEXT} characters.")
     return data | {"files": files}
@@ -52,6 +59,8 @@ def fill(page, user):
     start = START.search(text)
     try:
         rows, end = json.JSONDecoder().raw_decode(text, start.end())
+        if not text[end:].lstrip().startswith(";"):
+            return page, False
         items = WorkItem.objects.filter(office_id=user.office_id)
         if user.can_edit and not items.exists():
             _import(user, rows)
@@ -64,7 +73,7 @@ def fill(page, user):
         ]
     # "<" could otherwise end the script early.
     saved = json.dumps(rows).replace("<", "\\u003c")
-    return (text[: start.end()] + saved + text[end:]).encode(), True
+    return (text[: start.end()] + saved + FORGET + text[end:]).encode(), True
 
 
 def parse(body):
@@ -73,7 +82,7 @@ def parse(body):
         key, version = uuid.UUID(sent["key"]), int(sent["version"])
         delete = sent.get("delete") is True
         row = sent.get("row")
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise ValueError("This row could not be understood.") from None
     return key, version, None if delete else _clean(row)
 

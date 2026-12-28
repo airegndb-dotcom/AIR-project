@@ -55,6 +55,30 @@ officer = allow(lambda u: u.office_id is not None and u.is_officer)
 admin = allow(lambda u: u.is_admin)
 
 
+def same_person(view):
+    """Refuses a page that was opened by another login in the same browser.
+
+    Signing in again in another tab lets an open sheet carry on saving. Without this
+    check, its rows could then be saved for the wrong person, or the wrong office.
+    """
+
+    @wraps(view)
+    def checked(request, *args, **kwargs):
+        if request.headers.get("X-Sheet-User", str(request.user.pk)) != str(
+            request.user.pk
+        ):
+            return JsonResponse({"error": SIGNED_IN_AS_OTHER}, status=403)
+        return view(request, *args, **kwargs)
+
+    return checked
+
+
+SIGNED_IN_AS_OTHER = (
+    "Someone else has signed in on this browser since this page was opened. "
+    "Sign in again with the login that opened it."
+)
+
+
 def cases_for(user):
     """The only way cases are read: always limited to the person's own office."""
     return LeaseCase.objects.filter(office_id=user.office_id)
@@ -151,11 +175,14 @@ def case_edit(request, pk=None):
     old = {f: getattr(case, f) for f in CaseForm.Meta.fields} | initial
     # The version the person started from, kept as posted if the form is shown again.
     version = request.POST.get("version", str(case.version))
+    opened_by = request.POST.get("opened_by", str(request.user.pk))
     if request.method == "POST":
         case_form = CaseForm(request.POST, instance=case)
         inputs = LeaseInputsForm(request.POST)
         valid = case_form.is_valid() & inputs.is_valid()
-        if pk and version != str(case.version):
+        if opened_by != str(request.user.pk):
+            case_form.add_error(None, SIGNED_IN_AS_OTHER)
+        elif pk and version != str(case.version):
             case_form.add_error(
                 None,
                 "Someone else changed this calculation while you were editing. Nothing "
@@ -190,6 +217,7 @@ def case_edit(request, pk=None):
             "case_form": case_form,
             "inputs": inputs,
             "version": version,
+            "opened_by": opened_by,
             "payment_types": PAYMENT_TYPES,
             "r": case.result if pk else None,
         },
@@ -313,11 +341,13 @@ def sheet_file(request):
     if request.user.can_edit:
         start, end, rest = page.rpartition(b"</body>")
         script = format_html(
-            '<script src="{}" data-url="{}" data-save="{}" data-token="{}"></script>',
+            '<script src="{}" data-url="{}" data-save="{}" data-token="{}" '
+            'data-user="{}"></script>',
             static("doc-reader.js"),
             reverse("sheet_read"),
             reverse("work_list_save") if saving else "",
             get_token(request),
+            request.user.pk,
         )
         page = start + script.encode() + end + rest
     response = HttpResponse(page)
@@ -325,6 +355,7 @@ def sheet_file(request):
     return response
 
 
+@same_person
 @editor
 @require_POST
 def work_list_save(request):
@@ -339,6 +370,7 @@ def work_list_save(request):
 
 # Reading a scan is slow, so it must not hold a database transaction open.
 @transaction.non_atomic_requests
+@same_person
 @editor
 @require_POST
 def sheet_read(request):

@@ -6,7 +6,8 @@ from pathlib import Path
 from django.test import override_settings
 from django.urls import reverse
 
-from offices.models import HistoryEntry, WorkItem
+from offices import worklist
+from offices.models import HistoryEntry, User, WorkItem
 
 from .test_access import Base
 
@@ -64,6 +65,15 @@ class WorkListTests(Base):
         self.assertEqual(rows[1]["remark"], "தமிழ்")
         self.assertEqual(rows[1]["files"], ["a.pdf"])
 
+    def test_the_copy_kept_in_the_browser_is_dropped(self):
+        # The sheet would otherwise put it back over the rows of the server: old rows,
+        # or those of another office on a shared computer.
+        for name in ["staff", "viewer"]:
+            self.rows(name)
+            page = self.client.get(reverse("sheet_file")).content.decode()
+            after = json.JSONDecoder().raw_decode(page, len(START))[1]
+            self.assertTrue(page[after:].startswith(worklist.FORGET + ";\n"))
+
     def test_deleting_every_row_does_not_import_them_again(self):
         for row in self.rows("staff"):
             self.save(row["_key"], 1, delete=True)
@@ -99,6 +109,30 @@ class WorkListTests(Base):
         for row in [None, {"tp": 5}, {"tp": "x" * 5001}, {"files": "x"}]:
             self.assertEqual(self.save(uuid.uuid4(), 0, row).status_code, 400)
         self.assertEqual(self.save("no", 0, {}).status_code, 400)
+        self.assertEqual(self.save(uuid.uuid4(), float("inf"), {}).status_code, 400)
+
+    def test_characters_the_database_refuses_are_left_out(self):
+        self.rows("staff")
+        answer = self.save(uuid.uuid4(), 0, {"tp": "T\x00P\ud800", "files": ["a\x00"]})
+        self.assertEqual(answer.status_code, 200)
+        row = self.rows("staff")[-1]
+        self.assertEqual((row["tp"], row["files"]), ("TP", ["a"]))
+
+    def test_a_page_opened_by_another_login_cannot_save(self):
+        row = self.rows("staff")[0]
+        me = str(User.objects.get(username="staff").pk)
+        page = self.client.get(reverse("sheet_file")).content.decode()
+        self.assertIn(f'data-user="{me}"', page)
+        for name, status in [("other", 403), ("officer", 403), ("staff", 200)]:
+            self.sign_in(name)
+            answer = self.client.post(
+                reverse("work_list_save"),
+                json.dumps({"key": row["_key"], "version": 1, "row": row}),
+                content_type="application/json",
+                headers={"X-Sheet-User": me},
+            )
+            self.assertEqual(answer.status_code, status)
+            self.assertEqual("error" in answer.json(), status == 403)
 
     def test_history_has_one_line_for_a_spell_of_typing(self):
         row = self.rows("staff")[0]

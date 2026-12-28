@@ -18,7 +18,9 @@ DEBUG = flag("APP_DEV")
 SECRET_KEY = os.environ.get("APP_SECRET_KEY") or ("dev-only" if DEBUG else "")
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set APP_SECRET_KEY (or APP_DEV=1 for development).")
-ALLOWED_HOSTS = [h for h in os.environ.get("APP_HOSTS", "").split(",") if h]
+ALLOWED_HOSTS = [
+    h.strip() for h in os.environ.get("APP_HOSTS", "").split(",") if h.strip()
+]
 CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS]
 
 INSTALLED_APPS = [
