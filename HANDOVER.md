@@ -1,6 +1,7 @@
 # Handover
 
-State of the Lease Calculation Sheet at version 0.6, for the next developer.
+State of the Lease Calculation Sheet (version 0.6) and the office server, for the
+next developer. Read "Start here" near the end first.
 
 ## This copy has no real data
 
@@ -84,8 +85,22 @@ Tested in Chromium only. Not tested in Firefox, Safari or Microsoft Word.
 
 The multi-user version has begun in `server/`. See [server/README.md](server/README.md).
 
+## Start here
+
+1. Clone the `feature/office-server` branch. It holds everything.
+2. Follow [server/README.md](server/README.md) to run it with the demo logins.
+3. Run `manage.py get_reader` once, then the server tests, then `npm test`.
+4. Review pull request 1 (the sheet), then 3 (the office server). Merge them in
+   that order. Pull request 2 (Record Room page) is separate.
+
+Ask the owner privately for the office version of the sheet if you need it.
+
 ## Next steps
 
-1. New building rate schedule (waiting for the owner).
-2. Target and daily Word reports.
-3. Private online access with a real login, after the office approves it.
+1. Show the real cause when the Tamil reader is missing. Scans are now refused
+   as "damaged".
+2. New building rate schedule (waiting for the owner), with a screen where the
+   administrator can change rates.
+3. Building inspection and legal heirs as server pages, like lease calculation.
+4. Target and daily Word reports.
+5. An independent security test and real hosting, before any real data is used.
