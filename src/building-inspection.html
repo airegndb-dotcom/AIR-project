@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building Inspection</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1B3350; --ink2:#35506F; --paper:#F7F9FB; --card:#FFFFFF;
+  --line:#D5DDE5; --muted:#6B7886; --steel:#EAF0F5; --amber:#C98A00; --amberbg:#FFF6DC; --red:#B3261E;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+header{border-bottom:3px solid var(--ink);padding-bottom:14px;margin-bottom:22px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+h1{font-family:"IBM Plex Serif",Georgia,serif;font-size:34px;margin:0;font-weight:600;letter-spacing:-.3px}
+header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.period{font-size:13px;text-align:right;color:var(--ink2)}
+.period b{display:block;font-size:15px;color:var(--ink)}
+h2{font-size:17px;margin:0 0 12px;font-weight:600}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px}
+label{display:block;font-size:13px;color:var(--ink2);margin-bottom:4px;font-weight:500}
+input,select,textarea{width:100%;font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:7px 9px;background:#fff}
+textarea{resize:vertical;min-height:38px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--ink2);outline-offset:1px}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+#items th,#ckItems th{font-size:12.5px;text-align:left;color:var(--ink2);font-weight:600;background:var(--steel);padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+#items td,#ckItems td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+#items td.num,#ckItems td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#items input,#items select,#ckItems input,#ckItems select{padding:6px 7px;font-size:13.5px}
+.w-desc{min-width:110px}.w-type{min-width:150px}.w-cls{min-width:150px}.w-area{min-width:90px}.w-age{width:64px}
+.sub{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
+.warn{color:var(--red)}
+.value{font-weight:600}
+.rm{border:none;background:none;color:var(--muted);cursor:pointer;font-size:18px;line-height:1;padding:4px 6px}
+.rm:hover{color:var(--red)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+button.btn{font:inherit;font-size:14px;font-weight:500;border-radius:4px;padding:8px 16px;cursor:pointer;border:1px solid var(--ink);background:#fff;color:var(--ink)}
+button.btn.primary{background:var(--ink);color:#fff}
+button.btn:hover{filter:brightness(1.08)}
+.total{display:grid;grid-template-columns:1fr auto;gap:6px 20px;align-items:baseline}
+.total .k{color:var(--ink2);font-size:14px}
+.total .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+.grand{border-top:2px solid var(--ink);margin-top:8px;padding-top:10px}
+.v.grand{font-family:"IBM Plex Serif",Georgia,serif;font-size:28px;font-weight:600}
+.words{background:var(--amberbg);border-left:4px solid var(--amber);padding:10px 14px;margin-top:12px;font-size:14px}
+.deficit{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px}
+.cmp{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
+.cmp th,.cmp td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+.cmp th{background:var(--steel);font-size:12.5px;color:var(--ink2);font-weight:600}
+.cmp td:first-child,.cmp th:first-child{text-align:left;color:var(--ink2)}
+.cmp .tot td{font-weight:600;color:var(--ink)}
+.cmp.fee{margin-top:12px}
+.cmp td.low{color:var(--red);font-weight:700;background:#FDECEA}
+.warnbox{background:#FDECEA;border:1px solid #F3B8B3;border-left:4px solid var(--red);color:#7A1712;padding:10px 14px;margin-bottom:10px;font-size:14px}
+input.low-in{border-color:var(--red);color:var(--red);font-weight:600;background:#FFF6F5}
+.deficit .ok{background:#E7F5EC;border-left:4px solid #1E7B45;color:#14532D;padding:10px 14px;margin-top:10px;font-weight:600}
+.deficit .due{background:#FDECEA;border-left:4px solid var(--red);color:#7A1712;padding:10px 14px;margin-top:10px;font-weight:600}
+.formula{font-size:13px;color:var(--muted);margin-top:10px}
+details summary{cursor:pointer;font-weight:600;font-size:16px}
+.ref table{font-size:12.5px;margin-top:12px}
+.ref th,.ref td{border:1px solid var(--line);padding:5px 7px;text-align:right;white-space:nowrap}
+.ref th:first-child,.ref td:first-child{text-align:left}
+.ref th{background:var(--steel);font-weight:600}
+.ref h3{font-size:14px;margin:18px 0 0}
+.sign{display:none}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tab{font:inherit;font-size:15px;font-weight:500;background:none;border:none;border-bottom:3px solid transparent;padding:8px 16px;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.tab.active{color:var(--ink);border-bottom-color:var(--ink)}
+.tab span{display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--steel);font-size:12px;color:var(--ink)}
+.combo{position:relative}
+.combo-list{position:absolute;left:0;right:0;top:calc(100% + 3px);z-index:20;background:#fff;border:1px solid var(--line);border-radius:4px;box-shadow:0 8px 22px rgba(27,51,80,.14)}
+.combo-list{list-style:none;margin:0;padding:4px 0;max-height:300px;overflow-y:auto}
+.combo-list li{padding:7px 12px;cursor:pointer;font-size:13.5px}
+.combo-list li b{font-weight:600;display:block}
+.combo-list li span{font-size:12px;color:var(--muted)}
+.combo-list li.act,.combo-list li[data-i]:hover{background:var(--steel)}
+.combo-list li.none{color:var(--muted);cursor:default}
+#f_doc.done{font-weight:700;font-size:17px}
+.span2{grid-column:span 2}
+@media (max-width:520px){.span2{grid-column:auto}}
+.outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px;margin-top:16px;overflow:hidden}
+.outs div{background:var(--steel);padding:10px 12px}
+.outs span{display:block;font-size:12.5px;color:var(--ink2)}
+.outs b{display:block;font-size:16px;font-variant-numeric:tabular-nums;margin-top:2px}
+input.ro{background:#f3f5f8;color:#1a2b49;font-weight:700}
+.outs small{display:block;font-size:11.5px;color:var(--muted)}
+#entries th{font-size:12.5px;text-align:left;color:var(--ink2);font-weight:600;background:var(--steel);padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+#entries td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+#entries td.num{text-align:right;font-variant-numeric:tabular-nums}
+#entries .lnk{font:inherit;font-size:13px;background:none;border:none;color:var(--ink2);text-decoration:underline;cursor:pointer;padding:2px 6px}
+#entries .lnk.del{color:var(--red)}
+.empty{color:var(--muted);margin:10px 0 0}
+@media (max-width:640px){h1{font-size:27px}.period{text-align:left}}
+/* Printed report */
+.report{display:none}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:6px;font-size:14px;box-shadow:0 4px 14px rgba(27,51,80,.25);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+@page{size:A4;margin:12mm}
+@media print{
+  body{background:#fff}
+  .wrap{display:none!important}
+  .toast{display:none}
+  .report{display:block;font-family:"IBM Plex Sans",Arial,sans-serif;color:#000;font-size:10.5px;line-height:1.4}
+  .report h1{font-family:"IBM Plex Serif",Georgia,serif;font-size:20px;margin:0}
+  .report .basis{font-size:10px;margin:2px 0 10px;color:#333}
+  .report .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px}
+  .report .docno{text-align:right;font-size:10px}
+  .report .docno b{display:block;font-size:20px;letter-spacing:.3px}
+  .report .meta{display:grid;grid-template-columns:120px 1fr 120px 1fr;gap:3px 10px;margin-bottom:12px}
+  .report .meta .k{color:#444}
+  .report table{width:100%;border-collapse:collapse;table-layout:fixed}
+  .report th,.report td{border:1px solid #777;padding:4px 5px;vertical-align:top;word-wrap:break-word}
+  .report th{background:#eee;font-weight:600;text-align:left}
+  .report .n{text-align:right;font-variant-numeric:tabular-nums}
+  .report tfoot td{font-weight:700;background:#f5f5f5}
+  .report .words{background:none;border:1px solid #777;border-left:4px solid #000;margin-top:8px;font-size:11px}
+  .report .formula{font-size:9.5px;color:#333;margin-top:6px}
+  .report .signed{margin-top:60px;display:flex;justify-content:flex-end}
+  .report .signed div{text-align:center;min-width:220px}
+  .report .signed .line{border-top:1px solid #000;margin-bottom:4px}
+  .report .signed b{font-size:12px}
+  .report tr{page-break-inside:avoid}
+  .report table.val{margin-bottom:12px}
+  .report table.val th{text-align:right}
+  .report .rh{font-size:12px;margin:0 0 6px}
+  .report table.chk{margin-top:8px;width:75%}
+  .report td.low{color:#B3261E;font-weight:700;background:#FDECEA;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .report .warnbox{width:75%;font-size:10.5px;padding:6px 10px;margin:6px 0 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input.gv-locked{background:#eef1f5;color:#1a2b49;font-weight:700;cursor:not-allowed}
+@media (min-width:1100px){
+.wrap{max-width:none;padding-left:24px;padding-right:24px}
+#tab-inspection:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:20px;align-items:start}
+#tab-inspection>section{grid-column:1}
+#tab-inspection>section:nth-of-type(4){grid-column:2;grid-row:1 / span 3;position:sticky;top:10px}
+#tab-inspection>details{grid-column:1}
+}
+@media (min-width:1800px){
+#tab-inspection:not([hidden]){grid-template-columns:minmax(0,1fr) 480px;column-gap:28px}
+.grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+}
+body.bi-locked>*:not(#biLogin):not(script):not(style){display:none!important}
+#biLogin{display:none;position:fixed;inset:0;z-index:9999;background:#f5f6f8;align-items:center;justify-content:center;padding:16px}
+body.bi-locked #biLogin{display:flex}
+#biLogin .c{width:100%;max-width:380px;background:#fff;border:1px solid #dfe3e8;border-radius:12px;padding:26px 24px;box-shadow:0 6px 24px rgba(20,30,50,.08)}
+#biLogin h1{margin:0 0 4px;font-size:22px}#biLogin p{margin:0 0 14px;font-size:13px;color:#667}
+#biLogin label{display:block;font-size:12px;font-weight:600;margin:10px 0 4px}
+#biLogin input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfd5dd;border-radius:8px;font-size:14px}
+#biLogin button{width:100%;margin-top:16px;padding:10px;border:0;border-radius:8px;background:#1a2b49;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+#biLogin .m{min-height:18px;margin-top:10px;font-size:13px;color:#b42318}
+#biBar{position:fixed;top:8px;right:12px;z-index:50;display:flex;gap:8px;align-items:center;font-size:12px;background:#fff;border:1px solid #cfd5dd;border-radius:14px;padding:3px 6px 3px 12px}
+#biBar button{border:1px solid #cfd5dd;background:#f3f5f8;border-radius:10px;padding:2px 10px;font-size:12px;cursor:pointer}
+#biBar[hidden]{display:none}
+@media print{#biBar{display:none}}
+@media (min-width:1100px){
+#tab-check:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:20px;align-items:start}
+#tab-check>section:nth-of-type(1){grid-column:1}
+#tab-check>section:nth-of-type(2){grid-column:2;grid-row:1;position:sticky;top:10px}
+#ckItems .w-desc{min-width:90px}#ckItems .w-type{min-width:140px}#ckItems .w-cls{min-width:150px}#ckItems .w-area{min-width:90px}#ckItems .w-age{width:64px}#ckItems th,#ckItems td{padding:6px 5px}
+}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+.hrow h2{margin:0}
+.hrow .hloc{min-width:260px}
+.hrow .hloc label{display:block;font-size:12px;font-weight:600;margin-bottom:3px}
+</style>
+</head>
+<body>
+<div id="biLogin"><form class="c" id="biForm" autocomplete="on"><h1>Building Inspection</h1><p>Sign in to continue</p>
+<label for="biPass">Password</label><input id="biPass" type="password" autocomplete="current-password">
+<button type="submit">Login</button><div class="m" id="biMsg"></div></form></div>
+<div id="biBar" hidden><b>User: Officer</b><button id="biOut" type="button">Log out</button></div>
+
+<div class="wrap">
+<header>
+  <div>
+    <h1>Building Inspection</h1>
+    <p>Valuation of buildings as per the Common Schedule of Plinth Area Rates, approved by TNPWD vide Proc. No. HDO(B)/65325/2001 dated 07.08.2025</p>
+  </div>
+  <div class="period"><b>16.08.2025 to 15.08.2026</b>Rate period</div>
+</header>
+
+<nav class="tabs noprint" role="tablist">
+  <button class="tab active" data-tab="inspection" role="tab">Inspection</button>
+  <button class="tab" data-tab="check" role="tab">Check</button>
+  <button class="tab" data-tab="entries" role="tab">Entries <span id="entryCount">0</span></button>
+</nav>
+
+<div id="tab-check" class="tabpane" hidden>
+<section>
+  <div class="hrow"><h2>Check &mdash; Building components</h2><div class="hloc"><label for="ck_loc">Location of property</label><select id="ck_loc">
+        <option value="0">Chennai and other Corporations</option>
+        <option value="1">Within all Municipal Limits</option>
+        <option value="2">Other locations</option>
+      </select></div></div>
+  <p class="sub" style="margin-top:-4px">A separate worksheet to quickly check a building value. It does not change the Inspection tab or any saved entry.</p>
+  <div class="grid" style="margin-bottom:12px">
+    <div><label for="ck_btype">Building type</label>
+      <select id="ck_btype"><option value="house">Independent house</option><option value="apartment">Apartment</option><option value="godown">Godown</option></select></div>
+    <div><label for="ck_gv">Guideline value (&#8377; / sq.ft)</label><input id="ck_gv" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    <div><label for="ck_ext">Extent (sq.ft)</label><input id="ck_ext" type="number" min="0" step="0.01" placeholder="0"></div>
+    <div><label for="ck_dland">Consideration &mdash; land value (&#8377;)</label><input id="ck_dland" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    <div><label for="ck_doc">Consideration &mdash; building value (&#8377;)</label><input id="ck_doc" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+  </div>
+  <div class="tbl-wrap">
+  <table id="ckItems">
+    <thead><tr>
+      <th>Description</th><th>Building type</th><th>Class</th><th>Area (sq.ft)</th><th>Age (yrs)</th>
+      <th style="text-align:right">Rate / sq.ft</th><th style="text-align:right">Depreciated rate</th><th style="text-align:right">Value (₹)</th><th class="noprint"></th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+  </div>
+  <div class="actions"><button class="btn" id="ckAdd">Add component</button><button class="btn" id="ckReset">Clear</button></div>
+</section>
+
+<section>
+  <h2>Valuation summary</h2>
+  <div class="total">
+    <div class="k">Total area considered</div><div class="v" id="ck_area">0.00 sq.ft</div>
+    <div class="k">Number of floors</div><div class="v" id="ck_cnt">0</div>
+    <div class="k">Building value</div><div class="v" id="ck_bv">₹ 0</div>
+    <div class="k">Land value</div><div class="v" id="ck_land">₹ 0</div>
+    <div class="k grand">Total value (land + building)</div><div class="v grand" id="ck_val">₹ 0</div>
+  </div>
+  <div class="words" id="ck_words">Rupees Zero Only</div>
+  <div id="ck_cmp" style="margin-top:10px"></div>
+</section>
+</div>
+
+<div id="tab-entries" class="tabpane" hidden>
+<section>
+  <h2>Saved entries</h2>
+  <div class="tbl-wrap">
+  <table id="entries">
+    <thead><tr><th>Document no.</th><th>Date</th><th>Village</th><th>Street</th><th style="text-align:right">Extent</th><th style="text-align:right">Built-up area</th><th style="text-align:right">Land value (₹)</th><th style="text-align:right">Building value (₹)</th><th style="text-align:right">Total (₹)</th><th style="text-align:right">Compounding fee (₹)</th><th></th></tr></thead>
+    <tbody></tbody>
+  </table>
+  </div>
+  <p class="empty" id="noEntries">No entries yet. Fill in an inspection and select Save entry.</p>
+</section>
+</div>
+
+<div id="tab-inspection" class="tabpane">
+<section>
+  <div class="hrow"><h2>Inspection details</h2><div class="hloc"><label for="f_loc">Location of property</label><select id="f_loc">
+        <option value="0">Chennai and other Corporations</option>
+        <option value="1">Within all Municipal Limits</option>
+        <option value="2">Other locations</option>
+      </select></div></div>
+  <div class="grid">
+    <div><label for="f_doc">Document no.</label>
+      <input id="f_doc" inputmode="numeric" placeholder="e.g. 422" autocomplete="off"></div>
+    <div><label for="f_date">Date of inspection</label><input id="f_date" type="date"></div>
+    <div><label for="f_nature">Nature of document</label>
+      <select id="f_nature">
+        <option value="sale">Sale deed</option>
+        <option value="setfam">Settlement – Family member</option>
+        <option value="setnon">Settlement – Non family member</option>
+        <option value="relfam">Release – Family member</option>
+        <option value="relnon">Release – Non family member</option>
+        <option value="partfam">Partition – Family member</option>
+        <option value="partnon">Partition – Non family member</option>
+        <option value="poanon">Power of attorney – Non family member</option>
+      </select>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600;cursor:pointer"><input type="checkbox" id="f_share" style="width:auto"> Share (this document is for a share)</label></div>
+    <div id="shareBox" hidden><label>Share (e.g. 2 / 6)</label><div style="display:flex;gap:6px;align-items:center"><input id="f_sn" type="number" min="1" step="1" placeholder="1" style="min-width:0"><span>/</span><input id="f_sd" type="number" min="1" step="1" placeholder="1" style="min-width:0"></div><div class="sub warn" id="shareNote"></div></div>
+  </div>
+  <div class="grid" style="grid-template-columns:1fr 2.6fr 1fr .9fr;margin-top:14px">
+    <div><label for="f_village">Village name</label>
+      <select id="f_village"><option value="">Select village</option></select></div>
+    <div><label for="f_street">Street name</label>
+      <div class="combo"><input id="f_street" placeholder="Type to search, e.g. jj" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="streetList">
+      <ul id="streetList" class="combo-list" role="listbox" hidden></ul></div>
+      <div class="sub" id="streetNote"></div></div>
+    <div><label for="f_gv">Guideline value (₹ / sq.ft)</label><input id="f_gv" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    <div><label for="f_extent">Extent (sq.ft)</label><input id="f_extent" type="number" min="0" step="0.01" placeholder="0"></div>
+  </div>
+</section>
+
+<section>
+  <h2>Land details</h2>
+  <div class="grid">
+    <div><label for="o_extent">Extent (sq.ft)</label><input id="o_extent" class="ro" readonly tabindex="-1" placeholder="0"></div>
+    <div><label for="o_gv">Guideline value (₹ / sq.ft)</label><input id="o_gv" class="ro" readonly tabindex="-1" placeholder="0"></div>
+  </div>
+  <div class="outs">
+    <div><span>Land value</span><b id="o_land">₹ 0</b><small>Extent × guideline value</small></div>
+    <div id="o_slandBox" hidden><span>Share land value</span><b id="o_sland">₹ 0</b><small id="o_sTxt1">Land value × share</small></div>
+  </div>
+</section>
+
+<section>
+  <div class="hrow"><h2>Building details</h2><div class="hloc"><label for="f_btype">Building type</label>
+      <select id="f_btype">
+        <option value="house">Independent house</option>
+        <option value="apartment">Apartment</option>
+        <option value="godown">Godown</option>
+      </select></div></div>
+  <div hidden>
+    <div><label for="f_bua">Built-up area (sq.ft)</label><input id="f_bua" type="number" min="0" step="0.01" placeholder="0"><div class="sub" id="buaNote"></div></div>
+    <div><label for="f_age">Age of building (years)</label><input id="f_age" type="number" min="0" step="1" placeholder="0"><div class="sub" id="ageNote"></div></div>
+  </div>
+  <div class="tbl-wrap">
+  <table id="items">
+    <thead><tr>
+      <th>Description</th><th>Building type</th><th>Class</th><th>Area (sq.ft)</th><th>Age (yrs)</th>
+      <th style="text-align:right">Rate / sq.ft</th><th style="text-align:right">Depreciated rate</th><th style="text-align:right">Value (₹)</th><th class="noprint"></th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+  </div>
+  <div class="grid" style="margin:14px 0 10px">
+    <div><label for="f_dland">As per document land value (₹)</label><input id="f_dland" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><div class="sub warn" id="dlandNote"></div></div>
+    <div><label for="f_dbldg">As per document building value (₹)</label><input id="f_dbldg" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><div class="sub warn" id="dbldgNote"></div></div>
+  </div>
+  <div class="actions">
+    <button class="btn" id="addRow">Add component</button>
+    <button class="btn" id="resetBtn">Clear all</button>
+    <button class="btn primary" id="saveBtn">Save &amp; Print</button><button class="btn" id="wordBtn">Word report (.docx)</button><span id="saveMsg" class="sub"></span>
+  </div>
+  <p class="formula">Depreciated rate = Rate × (1 − r/100)<sup>n</sup>, where n is the age of the building in years and r is the rate of depreciation in %.</p>
+  <div class="outs">
+    <div><span>Building value</span><b id="o_bldg">₹ 0</b><small>Total of all components</small></div>
+    <div id="o_sbldgBox" hidden><span>Share building value</span><b id="o_sbldg">₹ 0</b><small id="o_sTxt2">Building value × share</small></div>
+  </div>
+</section>
+
+<section>
+  <h2>Valuation summary</h2>
+  <div class="total">
+    <div class="k">Total area considered</div><div class="v" id="t_area">0.00 sq.ft</div>
+    <div class="k">Number of floors</div><div class="v" id="t_cnt">0</div>
+    <div class="k">Building value</div><div class="v" id="t_val">₹ 0</div>
+    <div class="k">Land value</div><div class="v" id="t_land">₹ 0</div>
+    <div class="k grand">Total value (land + building)</div><div class="v grand" id="t_total">₹ 0</div>
+  </div>
+  <div class="words" id="t_words">Rupees Zero Only</div>
+  <div class="total" style="margin-top:12px">
+    <div class="k">Share</div><div class="v" id="sh_frac">Full (1/1)</div>
+    <div class="k">Full land value</div><div class="v" id="sh_land">₹ 0</div>
+    <div class="k">Share land value</div><div class="v" id="sh_sland">₹ 0</div>
+    <div class="k">Full building value</div><div class="v" id="sh_bldg">₹ 0</div>
+    <div class="k">Share building value</div><div class="v" id="sh_sbldg">₹ 0</div>
+    <div class="k grand">Full total value</div><div class="v grand" id="sh_total">₹ 0</div>
+  </div>
+  <div class="total" style="margin-top:12px">
+    <div class="k">Nature of document</div><div class="v" id="n_name">Sale deed</div>
+    <div class="k">Stamp duty (<span id="n_sp">7</span>%)</div><div class="v" id="n_stamp">₹ 0</div>
+    <div class="k">Registration fee (<span id="n_rp">2</span>%)</div><div class="v" id="n_reg">₹ 0</div>
+    <div class="k grand">Stamp duty + Registration fee</div><div class="v grand" id="n_sum">₹ 0</div>
+  </div>
+  <div id="deficit" class="deficit"></div>
+</section>
+
+<details class="noprint">
+  <summary>Rate reference (Annexure II to V)</summary>
+  <div class="ref" id="ref"></div>
+</details>
+</div>
+</div>
+<div id="report" class="report"></div>
+<div id="toast" class="toast" role="status"></div>
+
+<script>
+const LOCS=["Chennai & other Corporations","Within all Municipal Limits","Other locations"];
+const LB=[["A","Load bearing – TW",1],["A1","Load bearing – CW",1],["B","Load bearing Pt mud mortar – TW",1.5],["B1","Load bearing Pt mud mortar – CW",2],["C","Load bearing mud mortar – CW",2],["D","Load bearing Pt wood – Pt steel",1.5],["D1","Load bearing – steel",1]];
+const mk=(defs,cols)=>defs.map((d,i)=>({code:d[0],desc:d[1],r:d[2],rates:[cols[0][i],cols[1][i],cols[2][i]]}));
+
+const TYPES={
+  rcc:{name:"Independent – RCC roof",ann:"II (A)",classes:mk(LB.concat([["E","RCC framed – TW",1],["E1","RCC framed – CW",1],["E2","RCC framed – steel",1],["E3","RCC framed Pt wood Pt steel",1]]),[
+    [2130,1920,1780,1620,1340,1440,1480,2380,2160,1730,1690],
+    [1890,1710,1570,1450,1200,1290,1330,2110,1920,1540,1510],
+    [1810,1640,1510,1390,1160,1240,1280,2020,1840,1480,1450]])},
+  madras:{name:"Independent – Madras terrace roof",ann:"II (B)",classes:mk(LB,[
+    [1970,1760,1610,1470,1310,1330,1380],[1760,1570,1440,1320,1180,1190,1240],[1690,1510,1380,1260,1140,1150,1190]])},
+  mangalore:{name:"Independent – Mangalore tiled roof",ann:"II (C)",classes:mk(LB,[
+    [1640,1490,1370,1260,1140,1160,1210],[1480,1350,1240,1150,1040,1060,1100],[1430,1300,1200,1110,1010,1030,1070]])},
+  acsheet:{name:"Independent – AC sheet roof",ann:"II (D)",classes:mk(LB,[
+    [1360,1280,1180,1130,1050,1080,1120],[1230,1170,1080,1030,970,990,1030],[1190,1130,1040,1000,940,960,990]])},
+  metal:{name:"Independent – Metal sheet roof",ann:"II (E)",classes:mk(LB,[
+    [1380,1320,1210,1070,1080,1110,1150],[1260,1200,1100,980,990,1010,1050],[1210,1160,1070,950,960,980,1020]])},
+  lig:{name:"Flat – LIG / MIG apartment",ann:"III",flat:true,mult:1.2,classes:mk([["—","Super built-up area",1]],[[2180],[1920],[1840]])},
+  hig:{name:"Flat – HIG / Elite / Luxury apartment",ann:"IV",flat:true,mult:1.4,classes:mk([["—","Super built-up area",1]],[[3230],[2840],[2710]])},
+  godown:{name:"Godown",ann:"V",classes:mk([["AC-F","AC sheet – frame str with steel truss",1],["AC-L","AC sheet – load bearing with steel truss",1],["MS-F","Metal sheet – frame str with steel truss",1],["MS-L","Metal sheet – load bearing with steel truss",1]],[[1460,1350,1510,1380],[1280,1190,1320,1210],[1220,1130,1260,1150]])}
+};
+
+let rows=[];let uid=0;
+const $=s=>document.querySelector(s);
+const inr=(n,d=2)=>Number(n).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
+const ar=n=>inr(n,Math.round(Number(n)*100)%100?2:0); /* area: no ".00" for whole numbers */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const CATS={house:{name:"Independent house",types:["rcc","madras","mangalore","acsheet","metal"]},apartment:{name:"Apartment",types:["lig","hig"]},godown:{name:"Godown",types:["godown"]}};
+const cat=()=>CATS[$("#f_btype").value]||CATS.house;
+function defCls(t){const i=TYPES[t].classes.findIndex(c=>c.code==="E");return t==="rcc"&&i>=0?i:0;}
+function newRow(){const a=$("#f_age").value;return{id:++uid,desc:"",type:cat().types[0],cls:defCls(cat().types[0]),area:"",basis:"sba",age:a||""};}
+
+function rowHTML(r){
+  const t=TYPES[r.type];
+  const typeOpts=Object.entries(TYPES).filter(([k])=>cat().types.includes(k)).map(([k,v])=>`<option value="${k}"${k===r.type?" selected":""}>${v.name}</option>`).join("");
+  const clsOpts=t.classes.map((c,i)=>`<option value="${i}"${i==r.cls?" selected":""}>${c.code==="—"?c.desc:c.code+" · "+c.desc}</option>`).join("");
+  const basis=t.flat?`<select data-f="basis" style="margin-top:6px"><option value="sba"${r.basis==="sba"?" selected":""}>Super built-up</option><option value="carpet"${r.basis==="carpet"?" selected":""}>Carpet area</option></select>`:"";
+  return `<tr data-id="${r.id}">
+    <td class="w-desc"><input data-f="desc" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
+    <td class="w-type"><select data-f="type">${typeOpts}</select><div class="sub">Annexure ${t.ann}</div></td>
+    <td class="w-cls"><select data-f="cls"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
+    <td class="w-area"><input data-f="area" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
+    <td class="w-age"><input data-f="age" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
+    <td class="num" data-o="rate"></td>
+    <td class="num" data-o="dep"></td>
+    <td class="num value" data-o="val"></td>
+    <td class="noprint"><button class="rm" title="Remove component" aria-label="Remove component">×</button></td>
+  </tr>`;
+}
+
+function calc(r){
+  const t=TYPES[r.type],c=t.classes[r.cls]||t.classes[0],loc=+$("#f_loc").value;
+  const base=c.rates[loc],n=Math.max(0,parseFloat(r.age)||0),a=Math.max(0,parseFloat(r.area)||0);
+  const factor=Math.pow(1-c.r/100,n),dep=base*factor;
+  const area=t.flat&&r.basis==="carpet"?a*t.mult:a;
+  return{t,c,base,n,factor,dep,area,val:area*dep};
+}
+
+const NATURE={sale:["Sale deed",7,2],setfam:["Settlement – Family member",1,1],setnon:["Settlement – Non family member",7,2],relfam:["Release – Family member",1,1],relnon:["Release – Non family member",7,1],partfam:["Partition – Family member",1,1],partnon:["Partition – Non family member",4,1],poanon:["Power of attorney – Non family member",1,1]};
+function shareInfo(){
+  const n=parseInt($("#f_sn").value)||0,d=parseInt($("#f_sd").value)||0;
+  if(!$("#f_share").checked||(!n&&!d))return{n:1,d:1,f:1,ok:true,txt:"Full (1/1)"};
+  if(!n||!d||n>d)return{n:1,d:1,f:1,ok:false,txt:"Full (1/1)"};
+  return{n,d,f:n/d,ok:true,txt:n+"/"+d+" share"};
+}
+function shareVals(S){return{h:shareInfo(),land:S.landFull,bldg:S.bldgFull,total:S.landFull+S.bldgFull};}
+function natureCalc(total){const n=NATURE[$("#f_nature").value]||NATURE.sale;const st=Math.floor(total*n[1]/100+1e-9),rg=Math.floor(total*n[2]/100+1e-9);return{name:n[0],sp:n[1],rp:n[2],stamp:st,reg:rg,sum:st+rg};}
+
+function update(){
+  let tA=0,tV=0;
+  rows.forEach(r=>{
+    const tr=document.querySelector(`#items tr[data-id="${r.id}"]`);if(!tr)return;
+    const k=calc(r);tA+=k.area;tV+=Math.round(k.val);
+    tr.querySelector('[data-o="r"]').textContent=`Depreciation r = ${k.c.r}%`;
+    tr.querySelector('[data-o="rate"]').textContent=`₹ ${inr(k.base)}`;
+    tr.querySelector('[data-o="dep"]').innerHTML=`₹ ${inr(k.dep)}<div class="sub">× ${k.factor.toFixed(4)} (n = ${k.n})</div>`;
+    tr.querySelector('[data-o="val"]').textContent=`₹ ${inr(Math.round(k.val),0)}`;
+    let note="";
+    if(k.t.flat&&r.basis==="carpet"&&k.area)note=`SBA = ${ar(k.area)} (${Math.round((k.t.mult-1)*100)}% added)`;
+    if(r.type==="lig"&&k.area>1500)note+=`<span class="warn">${note?"<br>":""}Above 1500 sq.ft – consider HIG</span>`;
+    tr.querySelector('[data-o="areaNote"]').innerHTML=note;
+  });
+  $("#t_area").textContent=ar(tA)+" sq.ft";
+  $("#t_cnt").textContent=rows.length;
+  const S=summary();
+  $("#t_val").textContent="₹ "+inr(S.bldg,0);
+  $("#t_land").textContent="₹ "+inr(S.land,0);
+  $("#t_total").textContent="₹ "+inr(S.total,0);
+  $("#t_words").textContent="Rupees "+words(S.total)+" Only";
+  const SH=shareVals(S);
+  $("#sh_frac").textContent=SH.h.txt;$("#sh_land").textContent="₹ "+inr(SH.land,0);$("#sh_sland").textContent="₹ "+inr(S.land,0);$("#sh_sbldg").textContent="₹ "+inr(S.bldg,0);$("#sh_bldg").textContent="₹ "+inr(SH.bldg,0);$("#sh_total").textContent="₹ "+inr(SH.total,0);
+  $("#shareNote").textContent=SH.h.ok?"":"Share: numerator must not exceed denominator.";
+  const N=natureCalc(S.total);
+  $("#n_name").textContent=N.name;$("#n_sp").textContent=N.sp;$("#n_rp").textContent=N.rp;
+  $("#n_stamp").textContent="₹ "+inr(N.stamp,0);$("#n_reg").textContent="₹ "+inr(N.reg,0);$("#n_sum").textContent="₹ "+inr(N.sum,0);
+  $("#deficit").innerHTML=deficitHTML(S);
+  const lf=lowFlags(S);
+  $("#f_dland").classList.toggle("low-in",lf.land);$("#f_dbldg").classList.toggle("low-in",lf.bldg);
+  $("#dlandNote").textContent=lf.land?`Less than calculation (₹ ${inr(S.land,0)})`:"";
+  $("#dbldgNote").textContent=lf.bldg?`Less than calculation (₹ ${inr(S.bldg,0)})`:"";
+  syncDetails();
+  const shOn=$("#f_share").checked&&shareInfo().ok&&shareInfo().f<1;
+  $("#o_land").textContent="₹ "+inr(S.landFull,0);$("#o_bldg").textContent="₹ "+inr(S.bldgFull,0);
+  $("#o_slandBox").hidden=!shOn;$("#o_sbldgBox").hidden=!shOn;
+  $("#o_sland").textContent="₹ "+inr(S.land,0);$("#o_sbldg").textContent="₹ "+inr(S.bldg,0);
+  $("#o_sTxt1").textContent="Land value × "+shareInfo().txt;$("#o_sTxt2").textContent="Building value × "+shareInfo().txt;
+  $("#o_gv").value=S.gv?inr(S.gv):"";
+  $("#o_extent").value=$("#f_extent").value;
+
+}
+
+/* Document value check: stamp 7%, registration 2%, compounding fee rounded up to next ₹500 */
+function lowFlags(S){return{land:S.hasDoc&&S.dl<S.land,bldg:S.hasDoc&&S.db<S.bldg,tot:S.hasDoc&&S.doc<S.total};}
+function warnHTML(S){
+  const f=lowFlags(S),w=[];
+  if(f.land)w.push(`As per document land value is less than as per calculation by ₹ ${inr(S.land-S.dl,0)}`);
+  if(f.bldg)w.push(`As per document building value is less than as per calculation by ₹ ${inr(S.bldg-S.db,0)}`);
+  return w.length?`<div class="warnbox"><b>⚠ Warning:</b> ${w.join("<br>")}</div>`:"";
+}
+function cmpTable(S){
+  const f=lowFlags(S),c=x=>x?' class="low"':"";
+  return warnHTML(S)+`<table class="cmp"><thead><tr><th></th><th>As per calculation (₹)</th><th>As per document (₹)</th></tr></thead><tbody>
+    <tr><td>Land value</td><td>${inr(S.land,0)}</td><td${c(f.land)}>${inr(S.dl,0)}</td></tr>
+    <tr><td>Building value</td><td>${inr(S.bldg,0)}</td><td${c(f.bldg)}>${inr(S.db,0)}</td></tr>
+    <tr class="tot"><td>Total</td><td>${inr(S.total,0)}</td><td${c(f.tot)}>${inr(S.doc,0)}</td></tr></tbody></table>`;
+}
+function feeRows(S){
+  const rowsD=[];
+  if(S.diffL>0)rowsD.push(["Land value short (share land value − document)",inr(S.land,0)+" − "+inr(S.dl,0)+" = "+inr(S.diffL,0)]);
+  if(S.diffB>0)rowsD.push(["Building value short (share building value − document)",inr(S.bldg,0)+" − "+inr(S.db,0)+" = "+inr(S.diffB,0)]);
+  if(S.diffL>0&&S.diffB>0)rowsD.push(["Total value short",inr(S.diff,0)]);
+  return[...rowsD,
+    [`Stamp duty @ ${S.sp}%`,inr(S.stamp,0)],[`Registration fee @ ${S.rp}%`,inr(S.reg,0)],
+    ["Stamp duty + registration fee",inr(S.sub,0)],["Rounded to next ₹500",inr(S.next,0)],
+    [`<b>Compounding fee</b> (${inr(S.next,0)} − ${inr(S.sub,0)}${S.next-S.sub<200?" + 500, as less than 200":""})`,`<b>${inr(S.comp,0)}</b>`],
+    ["<b>Total payable</b> (stamp + registration + compounding)",`<b>${inr(S.pay,0)}</b>`]];
+}
+function deficitHTML(S){
+  if(!S.hasDoc)return`<p class="sub">Enter the as per document land and building values to check the document.</p>`;
+  if(!S.short)return cmpTable(S)+`<div class="ok">Calculation is correct. Return the document to the party.</div>`;
+  return cmpTable(S)+`<table class="cmp fee">${feeRows(S).map(r=>`<tr><td>${r[0]}</td><td>₹ ${r[1]}</td></tr>`).join("")}</table>
+    <div class="due">Compounding fee: ₹ ${inr(S.comp,0)} · Total payable: ₹ ${inr(S.pay,0)} (Rupees ${words(S.pay)} Only)</div>`;
+}
+
+/* Land + building summary */
+function summary(){
+  let area=0,bldg=0;const types=[],ages=[];
+  rows.forEach(r=>{const k=calc(r);area+=k.area;bldg+=Math.round(k.val);
+    const n=k.t.name.replace("Independent – ","");if(!types.includes(n))types.push(n);
+    if(r.age!==""&&!isNaN(parseFloat(r.age)))ages.push(parseFloat(r.age));});
+  const mn=Math.min(...ages),mx=Math.max(...ages);
+  const age=!ages.length?"—":mn===mx?`${mn} years`:`${mn} – ${mx} years`;
+  const ext=parseFloat($("#f_extent").value)||0,g=parseFloat($("#f_gv").value)||0;
+  const landFull=Math.round(ext*g),bldgFull=bldg,fS=shareInfo().f;
+  const land=Math.round(landFull*fS);bldg=Math.round(bldgFull*fS);
+  const dl=parseFloat($("#f_dland").value)||0,db=parseFloat($("#f_dbldg").value)||0,doc=dl+db;
+  const hasDoc=$("#f_dbldg").value!==""||$("#f_dland").value!=="";
+  const landGiven=$("#f_dland").value!=="",bldgGiven=$("#f_dbldg").value!=="";
+  const diffL=landGiven?Math.max(0,land-dl):0,diffB=bldgGiven?Math.max(0,bldg-db):0;
+  const diff=diffL+diffB,short=hasDoc&&diff>0;
+  /* stamp % and registration % come from the nature of document (paise dropped); compounding fee = gap to next ₹500, +500 if gap < 200 */
+  const NT=NATURE[$("#f_nature").value]||NATURE.sale,sp=NT[1],rp=NT[2];
+  const stamp=short?Math.floor(diff*sp/100+1e-9):0,reg=short?Math.floor(diff*rp/100+1e-9):0,sub=stamp+reg;
+  const next=short?(Math.floor(sub/500)+1)*500:0;
+  let comp=short?next-sub:0;if(short&&comp<200)comp+=500;
+  const pay=sub+comp;
+  return{diffL,diffB,landFull,bldgFull,sp,rp,hasDoc,dl,db,doc,diff,short,stamp,reg,sub,next,comp,pay,area,bldg,types:cat().name+(types.length?` (${types.join(", ")})`:""),age,ext,gv:g,land,total:land+bldg,
+    village:$("#f_village").value,street:$("#f_street").value.split(" | ")[0].trim(),cls:$("#f_street").dataset.cls||""};
+}
+
+function render(){
+  $("#items tbody").innerHTML=rows.map(rowHTML).join("");
+  update();
+}
+
+$("#items tbody").addEventListener("input",e=>{
+  const f=e.target.dataset.f;if(!f)return;
+  const r=rows.find(x=>x.id==e.target.closest("tr").dataset.id);
+  r[f]=e.target.value;
+  if(f==="type"){r.cls=defCls(r.type);r.basis="sba";const tr=e.target.closest("tr");tr.outerHTML=rowHTML(r);}
+  update();
+});
+/* Description shortcuts: G → Ground floor, 1 → First floor … */
+const FLOORS=["Ground","First","Second","Third","Fourth","Fifth","Sixth","Seventh","Eighth","Ninth","Tenth"];
+function expandDesc(v){
+  const t=v.trim();
+  if(/^g$/i.test(t))return"Ground floor";
+  if(/^([1-9]|10)$/.test(t))return FLOORS[+t]+" floor";
+  return v;
+}
+$("#items tbody").addEventListener("keydown",e=>{
+  if(e.target.dataset.f==="desc"&&e.key==="Enter"){e.preventDefault();e.target.blur();}
+});
+$("#items tbody").addEventListener("focusout",e=>{
+  if(e.target.dataset.f!=="desc")return;
+  const v=expandDesc(e.target.value);
+  if(v!==e.target.value){e.target.value=v;rows.find(x=>x.id==e.target.closest("tr").dataset.id).desc=v;}
+});
+$("#items tbody").addEventListener("click",e=>{
+  if(!e.target.classList.contains("rm"))return;
+  const id=e.target.closest("tr").dataset.id;
+  rows=rows.filter(x=>x.id!=id);render();
+});
+$("#addRow").onclick=()=>{rows.push(newRow());render();};
+window.addEventListener("beforeprint",buildReport);
+
+/* Printed report */
+const SIGNED={name:"Officer Name",title:"Sub Registrar",office:"Villivakkam"};
+function buildReport(){
+  const loc=+$("#f_loc").value,d=$("#f_date").value,S=summary();
+  let tA=0,tV=0;
+  const body=rows.map((r,i)=>{
+    const k=calc(r);tA+=k.area;const v=Math.round(k.val);tV+=v;
+    const areaTxt=ar(k.area)+(k.t.flat&&r.basis==="carpet"?`<br><small>(carpet ${ar(parseFloat(r.area)||0)})</small>`:"");
+    return `<tr><td class="n">${i+1}</td><td>${esc(expandDesc(r.desc))||"—"}</td><td>${k.t.name}<br><small>Annex. ${k.t.ann}</small></td>
+      <td>${k.c.code==="—"?k.c.desc:k.c.code+" · "+k.c.desc}</td><td class="n">${areaTxt}</td><td class="n">${k.n}</td>
+      <td class="n">${inr(k.base)}</td><td class="n">${k.c.r}%</td><td class="n">${inr(k.dep)}</td><td class="n">${inr(v,0)}</td></tr>`;
+  }).join("");
+  $("#report").innerHTML=`
+  <div class="top">
+    <div><h1>Building Inspection Report</h1>
+      <div class="basis">Valuation as per Common Schedule of Plinth Area Rates, TNPWD Proc. No. HDO(B)/65325/2001 dt. 07.08.2025, for the period 16.08.2025 to 15.08.2026</div></div>
+    <div class="docno">Document No.<b>${esc(docFull())||"—"}</b></div>
+  </div>
+  <div class="meta">
+    <div class="k">Date of inspection</div><div>${d?d.split("-").reverse().join("-"):"—"}</div>
+    <div class="k">Nature of document</div><div>${natureCalc(S.total).name}</div>
+    <div class="k">Share</div><div>${shareInfo().txt}</div>
+    <div class="k">Location</div><div>${LOCS[loc]}</div>
+    <div class="k">Village name</div><div>${esc(S.village)||"—"}</div>
+    <div class="k">Street name</div><div>${esc(S.street)||"—"}${S.cls?`<br><small>${esc(S.cls)}</small>`:""}</div>
+    <div class="k">Building type</div><div>${esc(S.types)||"—"}</div>
+    <div class="k">Built-up area</div><div>${ar(S.area)} sq.ft</div>
+    <div class="k">Age of building</div><div>${S.age}</div>
+  </div>
+  <table class="val">
+    <tr><th>Extent (sq.ft)</th><th>Guideline value (₹/sq.ft)</th><th>Land value (₹)</th><th>Built-up area (sq.ft)</th><th>Building value (₹)</th><th>Total value (₹)</th></tr>
+    <tr><td class="n">${ar(S.ext)}</td><td class="n">${inr(S.gv)}</td><td class="n">${inr(S.land,0)}</td><td class="n">${ar(S.area)}</td><td class="n">${inr(S.bldg,0)}</td><td class="n"><b>${inr(S.total,0)}</b></td></tr>
+  </table>
+  <h3 class="rh">Building components</h3>
+  <table>
+    <colgroup><col style="width:4%"><col style="width:12%"><col style="width:16%"><col style="width:17%"><col style="width:9%"><col style="width:5%"><col style="width:9%"><col style="width:5%"><col style="width:10%"><col style="width:13%"></colgroup>
+    <thead><tr><th>Sl.</th><th>Description</th><th>Building type</th><th>Class</th><th class="n">Area (sq.ft)</th><th class="n">Age</th><th class="n">Rate / sq.ft (₹)</th><th class="n">r</th><th class="n">Depr. rate (₹)</th><th class="n">Value (₹)</th></tr></thead>
+    <tbody>${body}</tbody>
+    <tfoot><tr><td colspan="4">Total</td><td class="n">${ar(tA)}</td><td colspan="4"></td><td class="n">${inr(tV,0)}</td></tr></tfoot>
+  </table>
+  <div class="words">${shareInfo().f<1?`Full value ₹ ${inr(S.landFull+S.bldgFull,0)} × share ${shareInfo().txt} → Land ₹ ${inr(S.land,0)} + Building ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b><br>`:""}Stamp duty (${natureCalc(S.total).sp}%) ₹ ${inr(natureCalc(S.total).stamp,0)} + Registration fee (${natureCalc(S.total).rp}%) ₹ ${inr(natureCalc(S.total).reg,0)} = <b>₹ ${inr(natureCalc(S.total).sum,0)}</b></div>
+  <div class="words">Land value ₹ ${inr(S.land,0)} + Building value ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b> (Rupees ${words(S.total)} Only)</div>
+  ${S.hasDoc?`<h3 class="rh" style="margin-top:14px">Valuation check</h3>
+  ${warnHTML(S)}
+  <table class="chk"><tr><th></th><th class="n">As per calculation (₹)</th><th class="n">As per document (₹)</th></tr>
+  <tr><td>Land value</td><td class="n">${inr(S.land,0)}</td><td class="n${lowFlags(S).land?" low":""}">${inr(S.dl,0)}</td></tr>
+  <tr><td>Building value</td><td class="n">${inr(S.bldg,0)}</td><td class="n${lowFlags(S).bldg?" low":""}">${inr(S.db,0)}</td></tr>
+  <tr><td><b>Total</b></td><td class="n"><b>${inr(S.total,0)}</b></td><td class="n${lowFlags(S).tot?" low":""}"><b>${inr(S.doc,0)}</b></td></tr></table>
+  ${S.short?`<table class="chk">${feeRows(S).map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join("")}
+  <tr><td colspan="2">Rupees ${words(S.pay)} Only</td></tr></table>`:`<table class="chk"><tr><td><b>Calculation is correct. Return the document to the party.</b></td></tr></table>`}`:""}
+  <div class="formula">Depreciated rate = Rate × (1 − r/100)<sup>n</sup>, where n is the age of the building in years and r is the rate of depreciation in %.</div>
+  <div class="signed"><div><div class="line"></div>Signed by<br><b>${SIGNED.name}</b><br>${SIGNED.title}<br>${SIGNED.office}</div></div>`;
+}
+
+let toastT;
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2600);}
+function doReset(){
+  document.querySelectorAll("section input,section textarea").forEach(i=>i.value="");
+  $("#f_loc").value="0";$("#f_nature").value="sale";$("#f_share").checked=false;$("#shareBox").hidden=true;$("#f_date").valueAsDate=new Date();
+  setDoc("");$("#f_village").value="";$("#f_btype").value="house";fillStreets();$("#streetNote").textContent="";$("#f_street").dataset.cls="";
+  rows=[newRow()];render();$("#saveMsg").textContent="";update();
+}
+$("#resetBtn").onclick=()=>{
+  if(!confirm("Clear all inspection details and components?"))return;
+  doReset();
+};
+$("#f_loc").addEventListener("change",update);
+
+/* Indian number to words */
+function words(num){
+  num=Math.round(num);if(num===0)return"Zero";
+  const a=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+  const b=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+  const two=n=>n<20?a[n]:b[Math.floor(n/10)]+(n%10?" "+a[n%10]:"");
+  const three=n=>(n>=100?a[Math.floor(n/100)]+" Hundred"+(n%100?" ":""):"")+(n%100?two(n%100):"");
+  let s="";const cr=Math.floor(num/1e7);num%=1e7;
+  if(cr)s+=(cr>=100?words(cr):two(cr))+" Crore ";
+  const l=Math.floor(num/1e5);num%=1e5;if(l)s+=two(l)+" Lakh ";
+  const th=Math.floor(num/1e3);num%=1e3;if(th)s+=two(th)+" Thousand ";
+  if(num)s+=three(num);
+  return s.trim();
+}
+
+/* Reference tables */
+(function(){
+  let h="";
+  Object.values(TYPES).forEach(t=>{
+    h+=`<h3>Annexure ${t.ann} – ${t.name}${t.flat?` (SBA = ${t.mult*100}% of carpet)`:""}</h3><div class="tbl-wrap"><table><tr><th>Location</th>${t.classes.map(c=>`<th title="${c.desc}">${c.code==="—"?"Rate":c.code}</th>`).join("")}</tr>`;
+    LOCS.forEach((l,i)=>h+=`<tr><td>${l}</td>${t.classes.map(c=>`<td>${inr(c.rates[i])}</td>`).join("")}</tr>`);
+    h+=`<tr><td>Depreciation (r)</td>${t.classes.map(c=>`<td>${c.r}%</td>`).join("")}</tr></table></div>`;
+  });
+  $("#ref").innerHTML=h;
+})();
+
+/* Document number → 1000/2026 */
+function docYear(){const d=$("#f_date").value;return d?d.slice(0,4):String(new Date().getFullYear());}
+let docRaw="";
+function docFull(){return docRaw?`${docRaw}/${docYear()}`:"";}
+function showDoc(){const i=$("#f_doc");if(document.activeElement===i)return;i.value=docFull();i.classList.toggle("done",!!docRaw);}
+function setDoc(v){docRaw=String(v||"").replace(/\D/g,"");showDoc();}
+$("#f_doc").addEventListener("focus",e=>{e.target.value=docRaw;e.target.classList.remove("done");});
+$("#f_doc").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"");docRaw=e.target.value;});
+$("#f_doc").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();}});
+$("#f_doc").addEventListener("blur",showDoc);
+$("#f_date").addEventListener("change",showDoc);
+
+/* Guideline values (01.07.2024) */
+const GV={"V":["NOLAMBUR","KORATTUR","PADI","VILLIVAKKAM"],"C":["Commercial Class I Type - I","Commercial Class I Type - II","Commercial Class I Type - III","Commercial Special Type - III","Mixed Special Type - I","Mixed Type - I","Mixed Type - II","Residential Class I Type - I","Residential Class I Type - II","Residential Class I Type - III","Residential Class II Type - I","Residential Class II Type - II","Residential Class II Type - III","Residential Class II Type - IV","Residential Class III Type - I","Residential Class III Type - II","Residential Class III Type - III","Residential Class IV Type - I","Residential Class IV Type - II","Residential Class IV Type - III","Residential Class V Type - I","Residential Class V Type - II","Residential Class V Type - III","Residential Special Type - I","Residential Special Type - II","Residential Special Type - III"],"d":[[0,"ABINAYAM PHASE I & II",7100,23],[0,"ANNAMALAI AVENUE",7100,23],[0,"ATTRANGARAI STREET",3300,14],[0,"AURA NANDANANDANA",4355,25],[0,"CHINNANOLAMBUR & OTHER STREET",3300,14],[0,"CHURCH STREET",3300,14],[0,"CITILIGHTS MEADOWS",7100,23],[0,"DABC ABINAYAM PHASE III",4355,25],[0,"DABC MITHILAM",7100,23],[0,"DR.J.J.NAGAR PHASE II (NOLAMBUR HOUSING SCHEME, TNHB, LIG,MIG,HIG.ETC)",7100,23],[0,"DR.J.J.NAGAR PHASE II (NOLAMBUR HOUSING SCHEME, TNHB, LIG,MIG,HIG.ETC)",8800,0],[0,"DR.J.J.NAGAR PHASE I (JASWANTH NAGAR TO VEMBULIAMMAN KOIL ST)",7100,23],[0,"DR.J.J.NAGAR PHASE I (JASWANTH NAGAR TO VEMBULIAMMAN KOIL ST)",8800,0],[0,"E.V.P. SRIRAM NAGAR",7100,23],[0,"GAJALAKSHMI NAGAR EXTN",3700,10],[0,"GALAXY APARTMENTS (S.NO.327)",7100,23],[0,"GOKULAM PHASE I",7100,23],[0,"GOKULAM PHASE II",7100,23],[0,"GOKULAM PHASE III",7100,23],[0,"GOLDEN FORTUNE",7100,23],[0,"GURUSWAMY STREET [JAIN SUNDARBANS]",7100,23],[0,"INDIRA SPLENDER",7100,23],[0,"ISWARYAM PHASE II",7100,23],[0,"ISWARYA NAGAR",5500,7],[0,"JAIN NAKSHATHRA",7100,23],[0,"JAIN SUNDARBANS [GURUSWAMY STREET]",7100,23],[0,"JEYABARATH APARTMENTS",7100,23],[0,"J.V.R. AVENUE/NOW DABC AVENUE",7100,23],[0,"KASTHURI NAGAR",4355,25],[0,"KGEYES APOORVAA",7100,23],[0,"MADHA KOIL STREET",5500,7],[0,"MADHA KOIL STREET 1 TO 8",5500,7],[0,"MANI NAGAR",7100,23],[0,"M.C.K. LAYOUT",5500,7],[0,"MOGAPPAIR WEST GARDEN",7100,23],[0,"MOON ENCLAVE",7100,23],[0,"NOLAMBUR MAIN ROAD",7100,23],[0,"NOVA COLOURS",4355,25],[0,"NOVA MERIDIAN",4355,25],[0,"NOVA SPRINT",7100,23],[0,"PACIFIC CITY",7100,23],[0,"PADASALAI STREET",3300,14],[0,"PANJAMUGA SIVAN KOIL STREET",4355,25],[0,"PARKREST APARTMENTS",7100,23],[0,"PATCHAIAPPAN NAGAR",7100,23],[0,"PERIYANOLAMBUR",3300,14],[0,"PERUMAL KOIL STREET",3700,10],[0,"RAJA GARDEN",7100,23],[0,"SAKTHI NAGAR IIIRD AVENUE",4355,25],[0,"SAKTHI NAGAR & STREETS",7100,23],[0,"S & P GARDEN",7100,23],[0,"SRIGAJALAKSHMI NAGAR",3700,10],[0,"SRIRAM NAGAR MAIN ROAD",7100,23],[0,"S.R.R. NAGAR",7100,23],[0,"SUDSEN GEMS PARK",7100,23],[0,"THATTYA NAGAR",7100,23],[0,"TRIBUVAN FLATS",7100,23],[0,"TRISTAR APARTMENTS",7100,23],[0,"UNION SALAI",5500,7],[0,"VELLALAR STREET",5500,7],[0,"VEMBULIAMMAN KOIL STREET",3300,14],[0,"V.G.N.ASTER",7100,23],[0,"V.G.N AVENUE PHASE IV",7100,23],[0,"V.G.N ENCLAVE",7100,23],[0,"V.G.N GARDEN",7100,23],[0,"V.G.N LA PARISIENME",7100,23],[0,"V.G.N MINAURVA",7100,23],[0,"V.G.N.MINAURVA",7100,23],[0,"V.G.N. MONTE CARLO",7100,23],[0,"V.G.N NAGAR PHASE I",7100,23],[0,"V.G.N NAGAR PHASE I,II,III",7100,23],[0,"V.G.N.ZODIAC VILLE",7100,23],[0,"VIGNESH NAGAR",7100,23],[0,"VIGNESH NAGAR PHASE I & II",7100,23],[0,"VINOTH VINEKSHA",7100,23],[0,"VIVEKANANDHAR STREET",5500,7],[1,"ADITHYA AVENUE",1600,16],[1,"AGRAHARAM STREET",2900,11],[1,"ALLIANCE ORCHID SPRINGS",3800,10],[1,"AMMAN KOIL STREET @ NAGATHAMMAN KOIL STREET (THANTHANKUPPAM)",1600,16],[1,"ANAND GARDEN",1600,16],[1,"ANANTHALAKSHMI NAGAR",1600,16],[1,"ANANTHALAKSHMI NAGAR EXTENSION",1600,16],[1,"ANBU NAGAR",2100,14],[1,"ANDAL KOIL STREET (MADANANKUPPAM)",1600,16],[1,"ANDAL NAGAR",1300,17],[1,"ANNAI AVENUE",2100,14],[1,"ANNAI AVENUE (KALLIKUPPAM)",1600,16],[1,"ANNAI MARIYA NAGAR",1300,17],[1,"ANNAI MOOKAMBIKAI NAGAR (KALLIKUPPAM)",1300,17],[1,"ANNAI NAGAR ANNEXE",2700,9],[1,"ANNAI NAGAR CHOCKANATHAN ST",2700,9],[1,"ANNAI NAGAR EXTENSION",2700,9],[1,"ANNAI NAGAR PART II, VEDHA AVENUE",2700,9],[1,"ANNAI NAGAR/STREETS",2700,9],[1,"ANNAI THERASA NAGAR",1300,17],[1,"ANTONY STREET",1300,17],[1,"ANUGRAHA APARTMENTS",2500,12],[1,"A.R.N. NAGAR",2700,9],[1,"A.R.N. NAGAR ANNEXE",2700,9],[1,"ASHOK NAGAR",1300,17],[1,"BAJANAI KOIL STREET (KORATTUR)",2500,12],[1,"BAJANAI KOIL STREET (KORATTUR) (KACHINAKUPPAM)",2500,12],[1,"BAJANAI KOIL STREET (MADHANAKUPPAM)",1300,17],[1,"BAJANAI KOIL STREET (THANTHANKUPPAM)",1600,16],[1,"BALAJI NAGAR EXTENSION (NEAR RAILWAY TRACK)",2700,9],[1,"BALAJI NAGAR MULLAI STREET",2700,9],[1,"BALAJI NAGAR (NEAR RAILWAY TRACK)",2700,9],[1,"BALAJI NAGAR NEAR RAILWAY TRACK 1,2,3 STREETS",2700,9],[1,"BALAN NAGAR",1600,16],[1,"BALAVINAYAGAR NAGAR EXTENTION",2010,13],[1,"BALAVINGAYAR KOIL STREET",1600,16],[1,"BALAVINGAYAR NAGAR (KALLIKUPPAM)",1600,16],[1,"BALIAMMAN STREET",1300,17],[1,"BARANI JOTHI NAGAR",2900,11],[1,"BHARATHI NAGAR",1600,16],[1,"BHARATHI NAGAR GANDHI STREET",2500,12],[1,"BHARATHI STREET",1300,17],[1,"BHARATH NAGAR",2500,12],[1,"BHARATH NAGAR EXTENSION",2500,12],[1,"BHARATHRATHNA RAJIGANDHI NAGAR (KALLIKUPPAM)",1600,16],[1,"BHAVANI NAGAR",1600,16],[1,"BHOOPATHI NAGAR",2900,11],[1,"BRAHMIN STREET",2700,9],[1,"BRINDAVAN NAGAR",2700,9],[1,"CHAVADI STREET",3300,25],[1,"CHENNAI - THIRUVALLUR HIGH ROAD (M.T.H ROAD)",8200,23],[1,"CHENNAI -THIRUVALLUR HIGH ROAD (M.T.H ROAD) (T.V.S. GROUP OF COMPANIES)",8200,23],[1,"CHETTY STREET",2700,9],[1,"CHOCKALINGAM STREET",1600,16],[1,"COLLECTOR NAGAR/STREETS (MADHANAKUPPAM)",1300,17],[1,"DEVI NGAR",2100,14],[1,"DHANALAKSHMI NAGAR",1300,17],[1,"ELLAIAMMAN NAGAR 1ST STREET",1600,16],[1,"ELLAIAMMAN NAGAR 2ND STREET",1600,16],[1,"ELLAIAMMAN NAGAR 3RD CROSS STREET",1600,16],[1,"ELLAIAMMAN NAGAR 3RD STREET",1600,16],[1,"ELLAIAMMAN NAGAR 4TH STREET",1600,16],[1,"ELLAIAMMAN NAGAR 5TH STREET",1600,16],[1,"ELLAIAMMAN NAGAR 6TH STREET",1600,16],[1,"ERIKARAI STREET",1600,16],[1,"GANAPATHI NAGAR @ SRI GANAPATHI NAGAR",2900,11],[1,"GANDHIMATHI-SREERAMULU KUDIYIRUPPU (T.V.S.NAGAR ANNEX)",1600,16],[1,"GANDHI NAGAR (KALLIKUPPAM) 1 TO 4 STREETS",1600,16],[1,"GANDHI NAGAR (KALLIKUPPAM) 5 TO 8TH CROSS STREETS",1600,16],[1,"GANDHI NAGAR (NEAR SRINIVASAPURAM )1ST STERRT",1300,17],[1,"GANDHI NAGAR (NEAR SRINIVASAPURAM )2ND STERRT",1300,17],[1,"GANDHI NAGAR (NEAR SRINIVASAPURAM ) 3RD STERRT",1300,17],[1,"GANESH NAGAR",2900,11],[1,"GANESH NAGAR EXTENSION",2900,11],[1,"GANGAI AMMAN KOIL STREET (KORATTUR)",1600,16],[1,"GANGAI AMMAN KOIL STREETS (KALLIKUPPAM)",2500,12],[1,"GANGAIAMMAN NAGAR",2500,12],[1,"GANGAI NAGAR (ALL INNER SIDE STREETS)",2500,12],[1,"GANGAI NAGAR ANNAI THEREA STREET",2500,12],[1,"GANGAI NAGAR ANNAMALAIYAR STREET",2500,12],[1,"GANGAI NAGAR ANNA STREET",2500,12],[1,"GANGAI NAGAR ARINGAR ANNA STREET",2500,12],[1,"GANGAI NAGAR ATHIYAMN STREET",2500,12],[1,"GANGAI NAGAR BHARATHI STREET",2500,12],[1,"GANGAI NAGAR BHUVANESWARI KOIL STREET",2500,12],[1,"GANGAI NAGAR CHAMUNDESWARI STREET",2500,12],[1,"GANGAI NAGAR CHANDRIAH STREET",2500,12],[1,"GANGAI NAGAR DR.RADHAKRISHNAN STREET",2500,12],[1,"GANGAI NAGAR DURGA STREET",2500,12],[1,"GANGAI NAGAR EXTENSION",2500,12],[1,"GANGAI NAGAR GANDHI STREET",2500,12],[1,"GANGAI NAGAR GOVIDNASAMY STREET",2500,12],[1,"GANGAI NAGAR INDRA STRRET",2500,12],[1,"GANGAI NAGAR JAYASURYA STREET",2500,12],[1,"GANGAI NAGAR JEEVARATHINAM STREET",2500,12],[1,"GANGAI NAGAR KABILAR STREET",2500,12],[1,"GANGAI NAGAR KAKKANJI STREET",2500,12],[1,"GANGAI NAGAR KAMARAJ STREET",2500,12],[1,"GANGAI NAGAR KAMBAR STREET",2500,12],[1,"GANGAI NAGAR KAVERI STREET",2500,12],[1,"GANGAI NAGAR KUMARAN STREET",2500,12],[1,"GANGAI NAGAR MADAM STREET",2500,12],[1,"GANGAI NAGAR MADURAI VEERAN STREET",2500,12],[1,"GANGAI NAGAR MAIN MAISTRY STREET",2500,12],[1,"GANGAI NAGAR MAIN ROAD",2500,12],[1,"GANGAI NAGAR NARMATHA STREET",2500,12],[1,"GANGAI NAGAR NEHRU STREET",2500,12],[1,"GANGAI NAGAR NEW RAJIV STREET",2700,9],[1,"GANGAI NAGAR N.S.K STREET",2500,12],[1,"GANGAI NAGAR PADAIACHI STREET",2500,12],[1,"GANGAI NAGAR PILLIYAR KOIL 1ST STREET",2500,12],[1,"GANGAI NAGAR PILLIYAR KOIL 2ND STERRT",2500,12],[1,"GANGAI NAGAR RAJAJI STREET",2500,12],[1,"GANGAI NAGAR RAJIV GANDHI STREET",2500,12],[1,"GANGAI NAGAR SAIBABA STREET",2500,12],[1,"GANGAI NAGAR SANJAIGANDHI STREET",2500,12],[1,"GANGAI NAGAR SARASWATHY STREET",2500,12],[1,"GANGAI NAGAR SAROJINI STREET",2500,12],[1,"GANGAI NAGAR SIVAPURI STREET",2500,12],[1,"GANGAI NAGAR SRINIVASAN STREET",2500,12],[1,"GANGAI NAGAR SUNDARI BAI STREET",2500,12],[1,"GANGAI NAGAR THAMIRABARANI STREET",2500,12],[1,"GANGAI NAGAR THILAGAVATHI CORSS STREET",2500,12],[1,"GANGAI NAGAR THILAGAVATHI STREET",2500,12],[1,"GANGAI NAGAR THIRUNAVUKARASU STREET",2500,12],[1,"GANGAI NAGAR THIRUVALLUR STREET",2500,12],[1,"GANGAI NAGAR VAIGAI STREET",2500,12],[1,"GANGAI NAGAR VALLIAMMAL STREET",2500,12],[1,"GANGAI NAGAR V.O.C STREET",2500,12],[1,"GANGAI NAGAR YAMUNA STREET",2500,12],[1,"GAYATHRI NAGAR",1300,17],[1,"GOLDEN NAGAR",2900,11],[1,"GOPALA KRISHNA NAGAR",2100,14],[1,"GOPALA KRISHNA NAGAR EXTENSION",2100,14],[1,"GOVINDRAJ NAGAR",1600,16],[1,"G.P.S NAGAR",1300,17],[1,"GRAMANI STREET (THANTHANKUPPAM)",1600,16],[1,"GURUSAMY NAGAR",1600,16],[1,"HAJI NAGAR",1600,16],[1,"HAJMIR KAJA NAGAR",1600,16],[1,"HINDUSTAN MOTOR\"S NAGAR",1600,16],[1,"HIWAYS NAGAR",1600,16],[1,"IMRAN NAGAR",1600,16],[1,"IYYAPPA NAGAR (NEAR VANASAKTHI NAGAR)",2700,9],[1,"JAGADEESWARI NAGAR",1300,17],[1,"JAI NAGAR",2900,11],[1,"JAMBUGESWARA NAGAR 1ST. STREET",1600,16],[1,"JAMBUGESWARA NAGAR 2ND STREET",1600,16],[1,"JAMBUGESWARA NAGAR 3RD STREET",1600,16],[1,"JAMBUGESWARA NAGAR 4TH STREET",1600,16],[1,"JAMBUGESWARA NAGAR 5TH STREET",1600,16],[1,"JAMBUGESWARA NAGAR 6TH STREET",1600,16],[1,"JAMBUGESWARA NAGAR 7TH STREET",1600,16],[1,"JAMBUGESWARA NAGAR 8TH STREET",1600,16],[1,"JAMBUGESWARA NAGAR 9TH STREET",1600,16],[1,"JAMBUGESWARA NAGAR HIGH ROAD",1300,17],[1,"JAMBUGESWARA NAGAR (KOVIL LAND)",1600,16],[1,"JANANI NAGAR",1600,16],[1,"JASMIN NAGAR",1300,17],[1,"JAYA NAGAR",2900,11],[1,"JAYA NAGAR ANNEXE",2900,11],[1,"JAYA NAGAR EXTENSION",2900,11],[1,"JAYA NAGAR (KALLIKUPPAM)",1300,17],[1,"JAYA NAGAR (MADANAKUPPAM)",1600,16],[1,"JAYANTHI NAGAR",1300,17],[1,"JEMI AVENUE",1300,17],[1,"KADAPPAH ROAD",2900,11],[1,"KAKKAI NAGAR (NORTH OF M.T.H ROAD)",2900,11],[1,"KALLIKUPPAM MURUGAMBEDU ROAD",1600,16],[1,"KALLIKUPPAM PADASALAI STREET (SCHOOL STREET)",2100,14],[1,"KALLIKUPPAM PERUMAL KOIL STREET",2100,14],[1,"KALLIKUPPAM PILLAIYAR KOIL STREET",2100,14],[1,"KALLIKUPPAM PILLIYAR KOIL STREET (NORTH)",2100,14],[1,"KAMALA NAGAR",1600,16],[1,"KAMARAJ NAGAR EXTENSION (ALL STREET'S)",3300,25],[1,"KAMARAJ NAGAR (KALLIKUPPAM)",1600,16],[1,"KAMARAJ NAGAR (KORATTUR) 1 TO 10 STREET",3300,25],[1,"KAMARAJ NAGAR (THANTHANKUPPAM)",1600,16],[1,"KAMMALAR STREET",1600,16],[1,"KANDIGAI STREET",2900,11],[1,"KANNAGI NAGAR 1ST STREET",2500,12],[1,"KANNAGI NAGAR 2ND STREET",2500,12],[1,"KANNAGI NAGAR 3RD STREET",2500,12],[1,"KANNAGI NAGAR 5TH STREET",2500,12],[1,"KANNAMMA NAGAR",1600,16],[1,"KANNIAMMAN KOIL STREET",1600,16],[1,"KARUMARIAMMAN NAGAR",2700,9],[1,"KASTHURI BAI NAGAR",1600,16],[1,"KASTHURI NAGAR",3300,25],[1,"KATTABOMMAN STREET (KALLIKUPPAM)",1100,18],[1,"KAVIYA NAGAR",1600,16],[1,"KAVIYA NAGAR 1ST STREET",1600,16],[1,"KAVIYA NAGAR 2ND STREET",1600,16],[1,"KAVIYA NAGAR 3RD STREET",1600,16],[1,"KESAVA AVENUE",2100,14],[1,"K.P.R. NAGAR",1300,17],[1,"KRISHNAMACHARI NAIDU STREET",1600,16],[1,"KRISHNAN NAGAR",1600,16],[1,"K.S.NAGAR",1600,16],[1,"KUMARAN NAGAR EXTN",2700,9],[1,"KUMARASAMY COLONY",2100,14],[1,"KUPPU REDDY NAGAR 'DEVADOSS STREET'",3300,25],[1,"KUPPU REDDY NAGAR 'GOVINDA REDDY STREET'",3300,25],[1,"KUPPU REDDY NAGAR 'GOVINDASAMY STREET'",3300,25],[1,"KUPPU REDDY NAGAR 'JANAKIRAMAN STREET'",3300,25],[1,"KUPPU REDDY NAGAR 'NAGAMMAL STREET'",3300,25],[1,"KUPPU REDDY NAGAR 'REDDY STREET'",3300,25],[1,"KUPPU REDDY NAGAR / STREETS (K.R NAGAR)",3300,25],[1,"K.V.R NAGAR",1300,17],[1,"LAKEVIEW GARDEN",2500,12],[1,"LAKEVIEW GARDEN EXTENSION",2500,12],[1,"LAKEVIEW NAGAR (KALLIKUPPPAM)",1600,16],[1,"LAKSHMI AMMAL STREET",1600,16],[1,"LAKSHMI NAGAR",1600,16],[1,"MAADA STREET",1600,16],[1,"MA.CHANDRAN NAGAR",1300,17],[1,"MADHANAKUPPAM ROAD",2100,14],[1,"MADHAVA NAGAR",1300,17],[1,"MADURAVOYAL SERVICE ROAD",2900,11],[1,"MAHALAKSHMI NAGAR",1600,16],[1,"MALAR NAGAR MGR.STREET",2500,12],[1,"MALLIGAI AVENUE",1600,16],[1,"MARIYAMMA NAGAR",2500,12],[1,"MARIYAMMAN KOIL STREET",1600,16],[1,"MARUTHI FLATS",2900,11],[1,"MEENAKSHI NAGAR",1600,16],[1,"MENABEDU ROAD (KANCHINAKUPPAM)",2500,12],[1,"METTU STREET",2500,12],[1,"M.M.NAGAR",1300,17],[1,"MURUGAMBEDU MAIN ROAD",2100,14],[1,"MUTHAMIL NAGAR 12TH CROSS STREET",2100,14],[1,"MUTHAMIL NAGAR (ALL STREETS)",2100,14],[1,"MUTHAMIL NAGAR EXTENSION",2100,14],[1,"NAGAMMAN NAGAR",1600,16],[1,"NAGATHAMMAN KOIL STREET",2900,11],[1,"NAGAVALLI NAGAR",2500,12],[1,"NAMMALVAR NAGAR",2100,14],[1,"N.A.S.AVENUE",2900,11],[1,"N.A.S.GARDEN",2900,11],[1,"NATIONAL HIGH WAYS ROAD",2900,11],[1,"NETHAJI NAGAR (MADANAKUPPAM)",1300,17],[1,"NETHAJI NAGAR (S.NO.213)",1600,16],[1,"NETHAJI NAGAR (S.NO.647, 654) (KALLIKUPPAM)",1600,16],[1,"NETHAJI NAGAR (S.S.GARDEN)",2900,11],[1,"NORTH PILLAYAR KOIL 3RD CROSS STREET",2100,14],[1,"NORTH RAILWAY STATION ROAD CHENNAI - 76",3800,10],[1,"OFFICERS AVENUE",2900,11],[1,"OLD POST OFFICE ROAD (NEW COLONY)",2100,14],[1,"OLYMPIC NAGAR",1600,16],[1,"OM SAKTHI NAGAR",1600,16],[1,"OM SAKTHI NAGAR (NEAR PDR NAGAR)",2700,9],[1,"ORAGADAM CO-OP. HOUSING COLONY",2100,14],[1,"PADAVATTAMMAN NAGAR",1600,16],[1,"PADMAVATHI NAGAR",2500,12],[1,"PADMAVATHI NAGAR (KALLIKUPPAM)",1600,16],[1,"PALANIAPPA NAGAR",2100,14],[1,"PALANIMALAI NAGAR",2700,9],[1,"PALLA STREET",2500,12],[1,"PALLA STREET S.NO.70/1A1",2500,12],[1,"PARTHASARATHI AVENUE",2100,14],[1,"PASUMPON NAGAR 1ST MAIN ROAD",2100,14],[1,"PASUMPON NAGAR EXTENSION",2100,14],[1,"PASUMPON NAGAR EXTENSION 3,4,5 AVENUE 4TH MAIN ROAD",2100,14],[1,"PASUMPON NAGAR /STREETS/ AVENUE",2100,14],[1,"PATTAMMAL NAGAR",2100,14],[1,"PATTARAVAKKAM SERVICE ROAD",2900,11],[1,"P.D.R NAGAR",2700,9],[1,"PERIYAR NAGAR (T.N.H.B) 10TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 11TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 12TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 13TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 14TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 15TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 16TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 17TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 18TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 19TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 1ST STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 20TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 21ST STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 22ND STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 23RD STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 24TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 25TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 26TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 27TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 28TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 29TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 2ND STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 30TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 31ST STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 32ND STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 33RD STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 34TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 35TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 36TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 37TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 38TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 39TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 3RD STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 40TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 41ST STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 42ND STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 43RD STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 44TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 45TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 46TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 47TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 48TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 49TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 4TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 50TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 51ST STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 52ND STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 53RD STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 54TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 55TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 56TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 57TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 58TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 59TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 5TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 60TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 61ST STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 62ND STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 63RD STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 64TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 65TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 66TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 67TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 68TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 69TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 6TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 70TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 71ST STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 72ND STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 7TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 8TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B) 9TH STREET",4400,6],[1,"PERIYAR NAGAR (T.N.H.B.COMMERCIAL PLOT.603A)",4400,6],[1,"PERIYAR STREET",1600,16],[1,"PERUMAL KOIL STREET",1600,16],[1,"PERUMAL KOIL STREET (AGRAHARAM)",2500,12],[1,"PERUMAL KOIL STREET (AGRAHARAM) 1ST STREET",2500,12],[1,"PERUMAL KOIL STREET (AGRAHARAM) 2ND STREET",2500,12],[1,"PERUMAL KOIL STREET (MADHANAKUPPAM)",1300,17],[1,"PERUMAL NAGAR",1600,16],[1,"PILLAIYAR KOIL STREET",2100,14],[1,"PILLAIYAR KOIL STREET (KANCHINAKUPPAM)",1600,16],[1,"P.M.A AVENUE",1600,16],[1,"POTHIYAMMAN KOIL STREET",1600,16],[1,"PUDU STREET (KALLIKUPPAM)",2100,14],[1,"PUDU STREET (THATHANKUPPAM)",1600,16],[1,"RAGAVENDERA NAGAR (VIVEKANANDA NAGAR)",2500,12],[1,"RAGAVENDRA NAGAR EXTENSION",2500,12],[1,"RAJA STREET",1600,16],[1,"RAJIV GANDHI NAGAR (THATANKUPPAM) 1ST STREET",2100,14],[1,"RAJIV GANDHI NAGAR (THATANKUPPAM) 2ND STREET",2100,14],[1,"RAJIV GANDHI NAGAR (THATANKUPPAM) 3RD STREET",2100,14],[1,"RAJIV GANDHI NAGAR (THATANKUPPAM) 4TH STREET",2100,14],[1,"RAJIV GANDHI NAGAR (THATANKUPPAM) 5TH STREET",2100,14],[1,"RAJIV GANDHI NAGAR (THATANKUPPAM) 6TH STREET",2100,14],[1,"RAJIV GANDHI NAGAR (THATANKUPPAM) 7TH STREET",2100,14],[1,"RAJIV NAGAR (KORATTUR) 1ST STREET",2100,14],[1,"RAJIV NAGAR (KORATTUR) 2ND STREET",2100,14],[1,"RAJIV NAGAR (NEAR BALAJI NAGAR)",2100,14],[1,"RAMASAMY NAGAR",2100,14],[1,"RAMASAMY NAGAR EXTENSION",2100,14],[1,"RANGANATHAN NAGAR",1600,16],[1,"RATHINAM NAGAR",1600,16],[1,"RED HILLS ROAD (KALLIKUPPAM)",2900,11],[1,"RESHMA GARDEN",1300,17],[1,"RING ROAD",5500,24],[1,"R.K.DHATCHAN NAGAR",1600,16],[1,"R.K.NAGAR (KALLIKUPPAM)",1600,16],[1,"R.K.NAGAR (NEAR SANTHOSH NAGAR)",2100,14],[1,"ROBINSON NAGAR",1300,17],[1,"R.S.AVENUE (SIVALINGAPURAM)",2100,14],[1,"SAKTHI NAGAR",2500,12],[1,"SAMINATHAN NAGAR",2900,11],[1,"SAMJIBAI NAGAR",1300,17],[1,"SAMPATH SALAI",1600,16],[1,"SANTHOSH NAGAR",2900,11],[1,"SANTHOSH NAGAR MURUGAN KOIL STREET",2900,11],[1,"SANTHOSH NAGAR PHASE II",2900,11],[1,"SARASWATHI NAGAR",2100,14],[1,"SARATHA NAGAR",1600,16],[1,"SARATHA NAGAR EXTENSION",1600,16],[1,"SASTHA NAGAR",2700,9],[1,"SASTHA NAGAR 1ST STREET",2700,9],[1,"SASTHA NAGAR 2ND STREET",2700,9],[1,"SASTHA NAGAR 3RD STREET",2700,9],[1,"SASTHA NAGAR 4TH STREET",2700,9],[1,"SASTHA NAGAR ANNEX",2700,9],[1,"SASTHIRI SQUARE",1600,16],[1,"SATHIYA NAGAR",2100,14],[1,"SATHIYA NAGAR EXTENSION",2100,14],[1,"SEETHARAM NAGAR",7100,7],[1,"SELVA GANAPATHI NAGAR",1600,16],[1,"SENAI THALAIVAR NAGAR",1600,16],[1,"SENAI THALAIVAR NAGAR EXTENSION",1300,17],[1,"SENBAGA NAGAR",1300,17],[1,"SENBAGA NAGAR (NEAR VIVEKANANTHA NAGAR)",2700,9],[1,"SENTHIL MURUGAN NAGAR",2100,14],[1,"SENTHIL NAGAR",2100,14],[1,"SHANTHI NAGAR",3800,10],[1,"SIDCO INDUSTRIAL ESTATE",3300,25],[1,"SIVAGAMI NAGAR",2700,9],[1,"SIVALINGAPURAM",2100,14],[1,"SIVALINGAPURAM VIVENKANANDA ST",2100,14],[1,"SIVANANDA COLONY",2500,12],[1,"SIVANARAYAN NAGAR",1600,16],[1,"SIVASAKTHI NAGAR 1ST STREET",2900,11],[1,"SIVASAKTHI NAGAR 2ND STREET",2900,11],[1,"SIVASAKTHI NAGAR 3RD STREET",2900,11],[1,"SIVASAKTHI NAGAR 4TH STREET",2900,11],[1,"SIVASAKTHI NAGAR 5TH STREET",2900,11],[1,"SIVASAKTHI NAGAR 6TH TO 10TH STREET",2900,11],[1,"SIVASAKTHI NAGAR EXTENSION",2900,11],[1,"SIVASAKTHI NAGAR (NEAR WATER CANAL ROAD)",2900,11],[1,"SIVASAKTHI NAGAR TAMIL STREET",2900,11],[1,"SIYATHAMMAN KOIL STREET",1600,16],[1,"SIYATHAMMAN NAGAR",2700,9],[1,"SIYATHAMMAN NAGAR ANNEX",2700,9],[1,"SOKAIKETHA NAGAR",1300,17],[1,"S.R.B.NAGAR 10TH STREET",3300,25],[1,"S.R.B.NAGAR 11TH STREET",3300,25],[1,"S.R.B.NAGAR 12TH STREET",3300,25],[1,"S.R.B.NAGAR 1ST STREET",3300,25],[1,"S.R.B.NAGAR 2ND STREET",3300,25],[1,"S.R.B.NAGAR 3RD STREET",3300,25],[1,"S.R.B.NAGAR 4TH STREET",3300,25],[1,"S.R.B.NAGAR 5TH STREET",3300,25],[1,"S.R.B.NAGAR 6TH STREET",3300,25],[1,"S.R.B.NAGAR 7TH STREET",3300,25],[1,"S.R.B.NAGAR 8TH STREET",3300,25],[1,"S.R.B.NAGAR 9TH STREET",3300,25],[1,"SRI AMMAN NAGAR",1300,17],[1,"SRI BALAJI NAGAR",2700,9],[1,"SRI BALAJI NAGAR EAST 1ST MAIN ROAD",2100,14],[1,"SRI BALAJI NAGAR EAST 2ND MAIN ROAD",2100,14],[1,"SRI BALAJI NAGAR EAST 3RD MAIN ROAD",2100,14],[1,"SRI BALAJI NAGAR EAST 8TH CROSS STREET(KALLIKUPPAM)",1809,15],[1,"SRI BALAJI NAGAR EAST (KALLIKUPPAM) 1ST STREET",2100,14],[1,"SRI BALAJI NAGAR EAST (KALLIKUPPAM) 2ND STREET",2100,14],[1,"SRI BALAJI NAGAR EAST (KALLIKUPPAM) 3RD STREET",2100,14],[1,"SRI BALAJI NAGAR EAST (KALLIKUPPAM) 4TH STREET",2100,14],[1,"SRI BALAJI NAGAR EAST (KALLIKUPPAM) 5,6,7 STREET",2100,14],[1,"SRI BALAJI NAGAR EAST (KALLIKUPPAM) NORTH KOVIL STREET",2100,14],[1,"SRI BALAJI NAGAR EXTENSION (KALLIKUPPAM)",2100,14],[1,"SRI BALAJI NAGAR (KALLIKUPPAM)",2100,14],[1,"SRI BALAJI NAGAR (KALLIKUPPAM) RAJAGOPALAN STREET",2100,14],[1,"SRI BALAJI NAGAR (NEAR VIVEKANANDA NAGAR)",2500,12],[1,"SRI BALAJI NAGAR WEST 1ST MAIN ROAD",2100,14],[1,"SRI BALAJI NAGAR WEST 2ND MAIN ROAD",2100,14],[1,"SRI BALAJI NAGAR WEST 3RD MAIN ROAD",2100,14],[1,"SRI BALAJI NAGAR WEST EXTENSION EDEN STREET",2100,14],[1,"SRI BALAJI NAGAR WEST (KALLIKUPPAM) 1ST CROSS STREET",2100,14],[1,"SRI BALAJI NAGAR WEST (KALLIKUPPAM) 2ND CROSS STREET",2100,14],[1,"SRI BALAJI NAGAR WEST (KALLIKUPPAM) 3RD CROSS STREET",2100,14],[1,"SRI BALAJI NAGAR WEST (KALLIKUPPAM) 4TH CROSS STREET",2100,14],[1,"SRI BALAJI NAGAR WEST (KALLIKUPPAM) 5TH CROSS STREET",2100,14],[1,"SRI BALAJI NAGAR WEST (KALLIKUPPAM) 6TH CROSS STREET",2100,14],[1,"SRI BALAJI NAGAR WEST PILLAIYAR KOIL STREET",2100,14],[1,"SRI CITY",2700,9],[1,"SRI DEVI KARUMARIAMMAN NAGAR (NEAR TO T.V.S.NAGAR)",3300,25],[1,"SRI DEVI NAGAR (KALLIKUPPAM)",1600,16],[1,"SRI DHARMASASTHA NAGAR",2500,12],[1,"SRI GANESH NAGAR (KALLIKUPPAM)",2100,14],[1,"SRI IYYAPPA NAGAR (RIGHT SIDE OF 200FEET ROAD) 1ST STREET",3300,25],[1,"SRI IYYAPPA NAGAR (RIGHT SIDE OF 200FEET ROAD) 2ND STREET",3300,25],[1,"SRI IYYAPPA NAGAR (RIGHT SIDE OF 200FEET ROAD) 3RD STREET",3300,25],[1,"SRI IYYAPPA NAGAR (RIGHT SIDE OF 200FEET ROAD) 4TH STREET",3300,25],[1,"SRI IYYAPPA NAGAR (RIGHT SIDE OF 200FEET ROAD) 5TH STREET",3300,25],[1,"SRI IYYAPPA NAGAR (RIGHT SIDE OF 200FEET ROAD) 6TH STREET",3300,25],[1,"SRI IYYAPPA NAGAR (RIGHT SIDE OF 200FEET ROAD) 7TH STREET",3300,25],[1,"SRI KANTHAKOTTAM 2ND STREET",1600,16],[1,"SRI KANTHAKOTTAM NAGAR / STREETS",1600,16],[1,"SRI KRISHNA NAGAR (NEAR SIVANANDA COLONY)",2500,12],[1,"SRI KUMARAN NAGAR",2700,9],[1,"SRI KUMARAN NAGAR EXTENSION",2700,9],[1,"SRI MOOGAMBIGAI NAGAR",1600,16],[1,"SRI MOOGAMBIGAI NAGAR ANNEX",1600,16],[1,"SRI MOOGAMBIKAI NAGAR",1300,17],[1,"SRINIVASA NAGAR",1300,17],[1,"SRINIVASAPURAM 1ST CROSS STREET",2500,12],[1,"SRINIVASAPURAM 1ST MAIN ROAD",2900,11],[1,"SRINIVASAPURAM 1ST STREET",2500,12],[1,"SRINIVASAPURAM 2ND CROSS STREET",2500,12],[1,"SRINIVASAPURAM 2ND MAIN ROAD",2900,11],[1,"SRINIVASAPURAM 2ND STREET",2500,12],[1,"SRINIVASAPURAM 3RD CROSS STREET",2500,12],[1,"SRINIVASAPURAM 3RD MAIN ROAD",3300,25],[1,"SRI RAGAVENDRA NAGAR",2100,14],[1,"SRI RAGAVENDRA NAGAR EXTENSION",2100,14],[1,"SRI RAMALU NAGAR",1600,16],[1,"SRI RANGA GARDEN",3300,25],[1,"SRI SABARI NAGAR",1600,16],[1,"SRI VATSA NAGAR",1600,16],[1,"SRI VATSA NAGAR ANNEX II, III",1600,16],[1,"SRI VEERA RAGHAVA NAGAR",2100,14],[1,"SRI VENKATESWARA NAGAR",3300,25],[1,"STATION ROAD (AVIN TO BUS STAND)",4900,0],[1,"STATION ROAD (FROM BRITANNIA TO AVAIN)",4400,6],[1,"STATION ROAD (KORATTUR BUS TERMINUS TO RAILWAY STATION)",4400,6],[1,"STATION ROAD (STATION TO NORTH TOWNSHIP SCHOOL)",3300,25],[1,"SUBASHINI AVENUE (KALLIKUPPAM)",1600,16],[1,"SUBBULAKSHMI NAGAR",2100,14],[1,"SUBBULAKSHMI NAGAR 1ST STREET",2100,14],[1,"SUBBULAKSHMI NAGAR 2ND STREET",2100,14],[1,"SUBBULAKSHMI NAGAR 3RD STREET",2100,14],[1,"SUBBULAKSHMI NAGAR 4TH STREET",2100,14],[1,"SUBBULAKSHMI NAGAR EXTENTION",2100,14],[1,"SUBRAMANI NAGAR",1600,16],[1,"SUNDARAMUDALIAR THOTTAM",1600,16],[1,"SURYA NAGAR",1600,16],[1,"THANTHAI PERIYAR NAGAR 'AMBEDKAR STREET'",1600,16],[1,"THANTHAI PERIYAR NAGAR 'ANNA STREET'",1600,16],[1,"THANTHAI PERIYAR NAGAR 'M.G.R.STREET'",1600,16],[1,"THANTHAI PERIYAR NAGAR 'NAGATHAMMAN KOIL STREET'",1600,16],[1,"THATHANKUPPAM MAIN ROAD",1600,16],[1,"THAYAMMA NAGAR",1300,17],[1,"THEEPANCHIAMMAN NAGAR/ EXTENSION",1300,17],[1,"THENDRAL NAGAR",1300,17],[1,"THENDRAL NAGAR EXTENSION",1300,17],[1,"THILLAI NAGAR 1ST STREET",3300,25],[1,"THILLAI NAGAR 2ND STREET",3300,25],[1,"THILLAI NAGAR 3RD STREET",3300,25],[1,"THILLAI NAGAR 4TH & 5TH STREET",3300,25],[1,"THILLAI NAGAR EXTENSION",2500,12],[1,"THIRUMALAI ANNEX",2500,12],[1,"THIRUMALAI NAGAR",2500,12],[1,"THIRUMALAI SQUARE (BALAJI NAGAR)",2100,14],[1,"THIRUMALAI SQUARE (RAJIV NAGAR KORATTUR)",2100,14],[1,"THIRUMAL NAGAR",1600,16],[1,"THIRUMULLAIVOYAL ROAD",2500,12],[1,"THIRUVALLUVAR STREET (VENKATRAMAN NAGAR)",2500,12],[1,"T.N.H.B.PERIYAR NAGAR CENTARL AVENUE",7100,7],[1,"T.N.H.B.PERIYAR NAGAR EAST AVENUE",7100,7],[1,"T.N.H.B.PERIYAR NAGAR NORTH AVENUE",6600,8],[1,"T.N.H.B.PERIYAR NAGAR SOUTH AVENUE",6600,8],[1,"T.V.S.NAGAR ANNEX",3300,25],[1,"T.V.S.NAGAR ANNEX 1 TO 3",3300,25],[1,"T.V.S.NAGAR ANNEX 2ND CROSS STREET",3300,25],[1,"T.V.S.NAGAR AVENUE",3300,25],[1,"T.V.S.NAGAR EAST ANNEX / STREETS",3300,25],[1,"T.V.S.NAGAR EXTENSION",3300,25],[1,"T.V.S.NAGAR PART (EAST NORTH)",3300,25],[1,"T.V.S.NAGAR / STREETS",3300,25],[1,"UMA NAGAR",2500,12],[1,"VAGAI NAGAR",2700,9],[1,"VALLALAR NAGAR",1100,18],[1,"VANASAKTHI NAGAR EXTENSION PART II",3300,25],[1,"VANASAKTHI NAGAR EXTENSION PART V",3300,25],[1,"VANASAKTHI NAGAR EXTENSION PART VI",3300,25],[1,"VANASAKTHI NAGAR EXTN / ANNEX",3300,25],[1,"VANASAKTHI NAGAR EXTN PHASE 1",3300,25],[1,"VANASAKTHI NAGAR EXTN PHASE III",3300,25],[1,"VANASAKTHI NAGAR EXTN PHASE IV",3300,25],[1,"VANASAKTHI NAGAR EXTN PHASE V",3300,25],[1,"VANASAKTHI NAGAR (MADHANAKUPPAM)",1300,17],[1,"VANASAKTHI NAGAR PHASE I",2900,11],[1,"VANASAKTHI NAGAR PHASE II",2900,11],[1,"VANASAKTHI NAGAR PHASE III",2900,11],[1,"VANASAKTHI NAGAR PHASE IV",2900,11],[1,"VANASAKTHI NAGAR PHASE V",2900,11],[1,"VANCHI NAGAR",2100,14],[1,"VANCHI NAGAR EXTENSION",2100,14],[1,"VANNIAR 1ST SOUTH STREET",2500,12],[1,"VANNIAR 1ST STREET",2500,12],[1,"VANNIAR 2ND STREET",2500,12],[1,"VASANTH NAGAR",1300,17],[1,"VEERAVANCHI NAGAR",1300,17],[1,"VELLALAR NAGAR",1600,16],[1,"VENKATARAMAN NAGAR \"ANNA STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"BHARATHI STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"DHANAPALCHETTY STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"DURAISAMY REDDY STREET\" (ALL STREET)",3300,25],[1,"VENKATARAMAN NAGAR \"GANAPATHI STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"GANDHI STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"KANNAGI STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"LAKSHMANAMUTHALIAR 1ST STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"LAKSHMANAMUTHALIAR 2ND STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"LAKSHMANAMUTHALIAR 3RD STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"PILLAIYAR KOIL STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"RAILWAY BORDER ROAD\"",4400,6],[1,"VENKATARAMAN NAGAR \"RAMALINGA ACHARI STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"RUKMANIAMMAL STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"SOUTH RAILWAY STATION ROAD\"",4400,6],[1,"VENKATARAMAN NAGAR \"SRI KRISHNASAMY STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"THIRU.VI.KA.STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"VENUGOPAL STREET\"",3300,25],[1,"VENKATARAMAN NAGAR \"V.O.C.STREET\"",3300,25],[1,"VENKATESA THIYAGARAJA NAGAR",2900,11],[1,"VENKATESWARA NAGAR",2700,9],[1,"VETRI NAGAR",2900,11],[1,"VIJAYALAKSHMI NAGAR",1600,16],[1,"VIJAY NAGAR",1600,16],[1,"VIMAL NAGAR",1600,16],[1,"VINAYAGAR KOIL STREET",1600,16],[1,"VINAYAGAR NAGAR",1600,16],[1,"VIVEKANANDA NAGAR ANNEX",3300,25],[1,"VIVEKANANDA NAGAR ANNEX III",3300,25],[1,"VIVEKANANTHA NAGAR",3300,25],[1,"VIVEKANANTHA NAGAR 1ST STREET",3300,25],[1,"VIVEKANANTHA NAGAR 2ND STREET",3300,25],[1,"VIVEKANANTHA NAGAR ANNEX II",3300,25],[1,"VIVEKANANTHA NAGAR EXTENSION",3300,25],[1,"VIVEKANANTHA NAGAR (MADHANAKUPPAM)",2100,14],[1,"VIVEKANANTHA NAGAR MAIN ROAD",3800,10],[1,"V.M.T.NAGAR",2900,11],[1,"V.P.C.NAGAR 1ST STREET",1600,16],[1,"V.P.C.NAGAR 2ND STREET",1600,16],[1,"WATER CANAL ROAD",3300,25],[1,"YASOTHA NAGAR",2500,12],[1,"YASOTHA NAGAR EXTENSION",2100,14],[1,"YES ESI LAKE FRONT",2700,9],[2,"AJANTHA FLATS (7TH AVENUE)",13100,23],[2,"AKSHAYA APARTMENTS (PARK ROAD)",9700,8],[2,"AMMAN KOIL STREET",2800,19],[2,"ANNAI FLATS (PADI KUPPAM ROAD)",6600,12],[2,"ANNA STREET (BACK OF BRITANNIA)",3400,18],[2,"ANNA STREET (PADI KUPPAM)",2200,21],[2,"APPADURAI CHETTY STREET",2500,20],[2,"APPAR STREET (BRITANNIA BACK SIDE)",2800,19],[2,"A.P.PLOTS 10TH STREET",7700,10],[2,"A.P.PLOTS 11TH STREET",7700,10],[2,"A.P.PLOTS 12TH STREET",7700,10],[2,"A.P.PLOTS 1ST STREET",7700,10],[2,"A.P.PLOTS 2ND STREET",7700,10],[2,"A.P.PLOTS 3RD STREET",7700,10],[2,"A.P.PLOTS 4TH STREET",7700,10],[2,"A.P.PLOTS 5TH STREET",7700,10],[2,"A.P.PLOTS 6TH STREET",7700,10],[2,"A.P.PLOTS 7TH STREET",7700,10],[2,"A.P.PLOTS 8TH STREET",7700,10],[2,"A.P.PLOTS 9TH STREET",7700,10],[2,"ASIAD COLONY (7TH AVENUE)",13100,23],[2,"AVVAI STREET",2500,20],[2,"AYYOTHIAMMAN KOIL STREET",2500,20],[2,"BAJANAI KOIL STREET",2800,19],[2,"BALAJI NAGAR (PADI)",4400,16],[2,"BASKAR NAGAR (S.NO.356/2)",2500,20],[2,"BHARATHIDASAN STREET",3400,18],[2,"CHENGAL CHOOLAI PALLAM (PADIKUPPAM ROAD)",5400,14],[2,"CHENNAI FLATS",6600,12],[2,"CHOLAHIL NAGAR (PILLAIYAR KOIL STREET)",5400,14],[2,"CLASSIC APARTMENTS (ESTATE ROAD)",9900,24],[2,"COLLECTOR NAGAR (BAZZAR ROAD)",9900,24],[2,"DR.AMBEDKAR NAGAR \"ANBU STREET\"",2500,20],[2,"DR.AMBEDKAR NAGAR \"BHARATHI STREET\"",2500,20],[2,"DR.AMBEDKAR NAGAR \"KAMBAR STREET\"",2500,20],[2,"DR.AMBEDKAR NAGAR \"KANNADHASAN STREET\"",2500,20],[2,"DR.AMBEDKAR NAGAR \"KOIL STREET\"",2500,20],[2,"DR.AMBEDKAR NAGAR \"NETHAJI STREET\"",2500,20],[2,"DR.AMBEDKAR NAGAR \"VALLUVAR STREET\"",2500,20],[2,"DR.AMBEDKAR NAGAR \"VIVEKANANDA STREET\"",2500,20],[2,"DR.AMBEDKAR NAGAR \"V.O.C.STREET\"",2500,20],[2,"DR.MOORTHY NAGAR 1ST MAIN ROAD",3400,18],[2,"DR.MOORTHY NAGAR 3RD MAIN ROAD",3400,18],[2,"DR.MOORTHY NAGAR EXTENSION",3400,18],[2,"DR.MOORTHY NAGAR \"RATHINAM STREET\"",3400,18],[2,"DR.MOOTHY NAGAR 2ND MAIN ROAD",3400,18],[2,"DWARAKA FLATS (ESTATE ROAD, MOGAPPAIR ROAD)",9900,24],[2,"EAST MAIN ROAD",12100,5],[2,"ELANGO NAGAR",4400,16],[2,"ELANGO NAGAR 1ST STREET",4400,16],[2,"ELANGO NAGAR 2ND STREET",4400,16],[2,"ELANGO NAGAR 3RD STREET",4400,16],[2,"ELANGO NAGAR 4TH STREET",4400,16],[2,"ELANGO NAGAR MAIN ROAD (MOORTHY NAGAR MAIN ROAD)",4400,16],[2,"ELUMALAI NAGAR",2500,20],[2,"EMERALD FLATS (ESTATE ROAD, MOGAPPAIR ROAD)",9900,24],[2,"FIVE STAR APPARTMENTS (PADIKUPPAM ROAD)",6600,12],[2,"GANDHI NAGAR",5400,14],[2,"GANDHI STREET",5400,14],[2,"GEETHANJALI FLATS (7TH AVENUE)",13100,23],[2,"GEM FLATS (MOGAPPAIR ROAD)",9900,24],[2,"GOLDEN JUBLIEE APPARTMENTS (PADIKUPPAM ROAD)",6600,12],[2,"GOODWILL APPARTMENTS (MOGAPPIR ROAD)",9900,24],[2,"GOPAL NAIDU NAGAR (G.N.NAGAR)",2800,19],[2,"I.C.C.PLOTS",8200,9],[2,"IMAYAM COLONY",8200,9],[2,"IMAYAM COLONY 1ST STREET",7100,11],[2,"IMAYAM COLONY 2ND STREET",7100,11],[2,"IMAYAM COLONY 3RD STREET",7100,11],[2,"INDIAN FLATS",9900,24],[2,"INDIAN RAILWAY WELFARE ASSOCIATION NAGAR (RAIL NAGAR)",5400,14],[2,"INNER RING ROAD",13200,4],[2,"JAGADAMBIKAI NAGAR 'APPAR STREET'",3400,18],[2,"JAGADAMBIKAI NAGAR 'EASWARAN KOIL STREET'",3400,18],[2,"JAGADAMBIKAI NAGAR 'MANIKAVASAKAR STREET'",3400,18],[2,"JAGADAMBIKAI NAGAR 'NAMMALVAR STREET'",3400,18],[2,"JAGADAMBIKAI NAGAR (PADI)",3400,18],[2,"JAGADAMBIKAI NAGAR 'SEKHIZHAR STREET'",3400,18],[2,"JAGADAMBIKAI STREET",3400,18],[2,"JAWAHARLAL NEHRU ROAD (7TH AVENUE)",13100,23],[2,"JEEVAN BHIMA NAGAR (LIC FLATS)",6600,12],[2,"KAILASANATHAR KOIL STREET (KOIL LAND)",5400,14],[2,"KAILASH COLONY (NORTH MAIN ROAD)",12000,7],[2,"KALAIVANAR COLONY",2200,21],[2,"KALAIVANAR COLONY 1ST STREET",2200,21],[2,"KALAIVANAR COLONY 2ND STREET",2200,21],[2,"KALAIVANAR COLONY 3RD STREET",2200,21],[2,"KALAIVANAR COLONY 4TH STREET",2200,21],[2,"KALAIVANAR COLONY 5TH STREET",2200,21],[2,"KALAIVANAR COLONY 6TH STREET",2200,21],[2,"KALAIVANAR COLONY 7TH STREET",2200,21],[2,"KALAIVANAR COLONY 'AMBEDKAR STREET'",2200,21],[2,"KALAIVANAR COLONY 'ANNA STREET'",2200,21],[2,"KALAIVANAR COLONY 'RAJAJI STREET'",2200,21],[2,"KALAIVANAR COLONY 'SITHAR STREET'",2200,21],[2,"KALAIVANAR NAGAR",2200,21],[2,"KALAIVANAR NAGAR \"ALLA STREET\"",2200,21],[2,"KALAIVANAR NAGAR \"DHARMARAJ STREET\"",2200,21],[2,"KALAIVANAR NAGAR \"EVAN STREET\"",2200,21],[2,"KALAIVANAR NAGAR \"KARUMARIAMMAN NAGAR\"",2200,21],[2,"KALAIVANAR NAGAR \"K.N.MAIN ROAD\"",2200,21],[2,"KALAIVANAR NAGAR \"KRISHNAN STREET\"",2200,21],[2,"KALAIVANAR NAGAR 'LAKSHMI NAGAR'",2200,21],[2,"KALAIVANAR NAGAR \"LAKSHMI NAGAR\"",2200,21],[2,"KALAIVANAR NAGAR 'LAKSHMI STREET'",2200,21],[2,"KALAIVANAR NAGAR \"MADURAIVEERAN STREET\"",2200,21],[2,"KALAIVANAR NAGAR 'MAHALAKSHMI STREET'",2200,21],[2,"KALAIVANAR NAGAR MAIN ROAD",2500,20],[2,"KALAIVANAR NAGAR 'MUNESWARAN KOVIL STREET'",2200,21],[2,"KALAIVANAR NAGAR \"MUNESWARAN KOVIL STREET\"",2200,21],[2,"KALAIVANAR NAGAR \"N.S.K.STREET\"",2200,21],[2,"KALAIVANAR NAGAR \"POONIAMMAN KOIL STREET\"",2200,21],[2,"KALAIVANAR NAGAR \"SARASWATHY STREET\"",2200,21],[2,"KALAIVANAR NAGAR 'SITHAR CROSS STREET'",2200,21],[2,"KALAIVANAR NAGAR 'SITHAR STREET'",2200,21],[2,"KALAIVANAR NAGAR 'SIVAN STREET'",2200,21],[2,"KALAIVANAR NAGAR \"THIRUMURUGAN STREET\"",2200,21],[2,"KALAIVANAR NAGAR \"VINAYAGAR KOIL STREET\"",2200,21],[2,"KALAIVANAR NAGAR 'YESUNATHAR STREET'",2200,21],[2,"KAMARAJ NAGAR LANE",4400,16],[2,"KAMARAJ NAGAR (PADIKUPPAM MAIN ROAD)",5400,14],[2,"KAMARAJ STREET (S.NO.239/1)",2500,20],[2,"KAMBAR STREET",3400,18],[2,"KANNIAPPAN STREET (U.R.NAGAR)",6600,12],[2,"KARUMARIAMMAN KOIL STREET (U.R.NAGAR)",6600,12],[2,"KARUNANITHI STREET (U.R.NAGAR)",6600,12],[2,"KAVITHA STREET (U.R.NAGAR)",6600,12],[2,"KUMARAN NAGAR",3800,17],[2,"KUMARAN NAGAR EXT - I",3800,17],[2,"KUMARAN NAGAR EXT - II \"KURUNJI STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - II \"MANICKAVASAGAR STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - II \"MARUTHAM STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - II \"MULLAI STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - II \"PILLAIYAR KOIL STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - II \"RAJENDRAPRASAD STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - II \"THENDRAL STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - II \"THIRU.VI.KA.STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - II \"VASANTHAM STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - I \"KAMARAJ STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - I \"KAMBAR STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - I \"NEHRU STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - I \"RADHAKRISHNAN STREET\"",3800,17],[2,"KUMARAN NAGAR EXT - I \"RAJAJI STREET\"",3800,17],[2,"KUMARAN NAGAR \"KAMBAR STREET\"",3800,17],[2,"KUMARAN NAGAR \"KATTAPOMMAN STREET\"",3800,17],[2,"KUMARAN NAGAR \"LOGAMANYA THILAGAR STREET\"",3800,17],[2,"KUMARAN NAGAR \"MAHATMA GANDHI ROAD\"",4900,15],[2,"KUMARAN NAGAR MAIN ROAD",4900,15],[2,"KUMARAN NAGAR \"NETHAJI STREET\"",3800,17],[2,"KUMARAN NAGAR \"N.S.C.BOSE ROAD\"",3800,17],[2,"KUMARAN NAGAR \"RAJA RAJAN STREET\"",4400,16],[2,"KUMARAN NAGAR \" SARDAR PATEL STREET\"",3800,17],[2,"KUMARAN NAGAR \"THILAGAR STREET\"",3800,17],[2,"KUMARAN NAGAR \"THIRUVALLUVAR STREET\"",3800,17],[2,"KUMARAN NAGAR \"V.O.C.STREET\"",3800,17],[2,"LAKSHMI APARTMENTS (BAZAAR ROAD)",9900,24],[2,"MATHIAZHAGAN NAGAR",2500,20],[2,"METTUKULAM (M.T.H.ROAD)",8200,9],[2,"M.G.R.NAGAR (NEAR CANAL-SLUMS)",2200,21],[2,"M.M.M.HOSPITAL ROAD (BAZAAR ROAD)",9900,24],[2,"MOGAPPAIR ROAD (ESTATE ROAD)",9900,24],[2,"MOSQUE STREET",4900,15],[2,"M.T.H.ROAD",8200,9],[2,"NARAYANA BAKTHAR COLONY 1ST STREET",2200,21],[2,"NARAYANA BAKTHAR COLONY 2ND STREET",2200,21],[2,"NARAYANA BAKTHAR COLONY 3RD STREET",2200,21],[2,"NARAYANA BAKTHAR COLONY 4TH STREET",2200,21],[2,"NARAYANA BAKTHAR COLONY 5TH STREET",2200,21],[2,"NARAYANAN STREET",2200,21],[2,"NEW BALAJI APPARTMENTS",5400,14],[2,"NORTH MADA STREET",3400,18],[2,"NORTH MAIN ROAD",12000,7],[2,"OFFICER'S COLONY",6600,12],[2,"OFFICER'S COLONY EXTENSION",6600,12],[2,"PADAVATTAMMAN KOIL 3RD STREET",3400,18],[2,"PADAVATTAMMAN KOIL STREET",3400,18],[2,"PADAVATTAMMAN NAGAR",3400,18],[2,"PADI BALAJI NAGAR 1ST STREET",5400,14],[2,"PADI BALAJI NAGAR 2ND STREET",5400,14],[2,"PADI BALAJI NAGAR 3RD STREET",5400,14],[2,"PADI BALAJI NAGAR \"KUPPUSAMY STREET\"",5400,14],[2,"PADI BALAJI NAGAR (OPP.TVS GROUP COMPANIES)",5400,14],[2,"PADI INDUSTRIAL EATATE (MOGAPPAIR EAST SCHEME)",5500,1],[2,"PADI KUPPAM \"ANGALAMMAN KOIL STREET\"",2200,21],[2,"PADI KUPPAM \"ANNA STREET\"",2200,21],[2,"PADI KUPPAM \"GANDHI STREET\"",2200,21],[2,"PADI KUPPAM \"KAMARAJ STREET\"",2200,21],[2,"PADI KUPPAM \"NEHRU STREET\"",2200,21],[2,"PADI KUPPAM \"PERIYAR STREET\"",2200,21],[2,"PADI KUPPAM ROAD",6600,12],[2,"PADI KUPPAM \"V.O.C.STREET\"",2200,21],[2,"PADI PUDU NAGAR 10TH STREET",2500,20],[2,"PADI PUDU NAGAR 11TH STREET",2500,20],[2,"PADI PUDU NAGAR 12TH STREET",2500,20],[2,"PADI PUDU NAGAR 13TH STREET",2500,20],[2,"PADI PUDU NAGAR 14TH STREET",2500,20],[2,"PADI PUDU NAGAR 15TH STREET",2500,20],[2,"PADI PUDU NAGAR 16TH STREET",2500,20],[2,"PADI PUDU NAGAR 17TH STREET",2500,20],[2,"PADI PUDU NAGAR 18TH STREET",2500,20],[2,"PADI PUDU NAGAR 19TH STREET",2500,20],[2,"PADI PUDU NAGAR 1ST STREET",2500,20],[2,"PADI PUDU NAGAR 2ND STREET",2500,20],[2,"PADI PUDU NAGAR 3RD STREET",2500,20],[2,"PADI PUDU NAGAR 4TH STREET",2500,20],[2,"PADI PUDU NAGAR 5TH STREET",2500,20],[2,"PADI PUDU NAGAR 6TH STREET",2500,20],[2,"PADI PUDU NAGAR 7TH STREET",2500,20],[2,"PADI PUDU NAGAR 8TH STREET",2500,20],[2,"PADI PUDU NAGAR 9TH STREET",2500,20],[2,"PADI PUDU NAGAR \"KOIL STREET\"",2500,20],[2,"PADI PUDU NAGAR MAIN ROAD",2900,2],[2,"PADI PUDU NAGAR \"MEDI MIX AVENUE\"",2500,20],[2,"PADI PUDU NAGAR \"M.G.R.NAGAR\"",2500,20],[2,"PANCHARATHNA FLATS",8200,9],[2,"PANDURANGAPURAM",2800,19],[2,"PANDURANGAPURAM 6TH STREET",2800,19],[2,"PARK ROAD",9700,8],[2,"PASUMPON DEVAR NAGAR 'AMBEDKAR STREET' (KOVIL LAND)",2500,20],[2,"PASUMPON DEVAR NAGAR 'AMMAN KOIL STREET' (KOVIL LAND)",2500,20],[2,"PASUMPON DEVAR NAGAR 'ANNA 1ST STREET' (KOVIL LAND)",2500,20],[2,"PASUMPON DEVAR NAGAR 'ANNA 2ND STREET' (KOVIL LAND)",2500,20],[2,"PASUMPON DEVAR NAGAR 'GANDHI STREET' (KOVIL LAND)",2500,20],[2,"PASUMPON DEVAR NAGAR 'JAWAHAR STREET' (KOVIL LAND)",2500,20],[2,"PASUMPON DEVAR NAGAR 'V.O.C.STREET' (KOVIL LAND)",2500,20],[2,"PASUMPON MUTHURAMALINGA THEVAR NAGAR",2500,20],[2,"PERIYAR NAGAR (NEAR CANAL-SLUMS) & PEARIYAR STREET",2200,21],[2,"PERIYAR NAGAR (PADIKUPPAM)",2200,21],[2,"PILLAIYAR KOIL STREET (AFTER COOVAM RIVER)",5400,14],[2,"PIONEER COLONY",13100,23],[2,"PLATINUM APARTMENTS (ESTATE ROAD)",9900,24],[2,"PONNIYAMMAN KOIL STREET",2500,20],[2,"PRASHANTHI APARTMENTS",8200,9],[2,"RADIAL HOUSE BLOCK 51 TO 55",8200,9],[2,"RADIAL HOUSE BLOCK NO.1 (PLOT NO'S.1 & 12 TO 16)",9900,24],[2,"RADIAL HOUSE BLOCK NO.2 (PLOT NO'S.1 & 12 TO 16)",9900,24],[2,"RADIAL HOUSE BLOCK NO.3 (PLOT NO'S.1 & 12 TO 16)",9900,24],[2,"RADIAL HOUSE BLOCK NO.4 (PLOT NO'S.1 & 12 TO 16)",9900,24],[2,"RADIAL HOUSE BLOCK NO.5 (PLOT NO'S.1 & 12 TO 16)",9900,24],[2,"RADIAL HOUSE BLOCK NO.6 (PLOT NO'S.1 & 12 TO 16)",9900,24],[2,"RADIAL HOUSE BLOCK NO.7 (PLOT NO'S.1 & 12 TO 16)",9900,24],[2,"RADIAL HOUSE BLOCK NO.8 (PLOT NO'S.1 & 12 TO 16)",9900,24],[2,"RADIAL HOUSE BLOCK NO.9 TO 50",3800,17],[2,"RAJA STREET",2800,19],[2,"RAM NAGAR",4900,15],[2,"ROHINI FLATS",13100,23],[2,"SAKTHI NAGAR",2500,20],[2,"SANTHAM COLONY",8700,25],[2,"SATHIYAMURTHY STREET",2500,20],[2,"SATHIYA NAGAR",2500,20],[2,"SATHYAMURTHY COLONY (NEAR THIRUVALLESWARAR NAGAR)",5400,14],[2,"SATHYAVATHY NAGAR",3400,18],[2,"SATHYAVATHY NAGAR 1ST STREET",3400,18],[2,"SATHYAVATHY NAGAR 2ND STREET",3400,18],[2,"SATHYAVATHY NAGAR 3RD STREET",3400,18],[2,"SCHOOL ROAD",9700,8],[2,"SEVENTH AVENUE (JAWAHARLAL NEHRU ROAD OR 200FEET ROAD)",13100,23],[2,"SHANKAR FLATS",2800,19],[2,"SHANTHI NAGAR",5400,14],[2,"SHANTHINEKETHAN COLONY",9900,24],[2,"SHEHAM AVENUE (PARK ROAD)",9700,8],[2,"SILVER PALMS",2500,20],[2,"SIVAN KOIL STREET (KOIL LAND)",2500,20],[2,"SOUNDARYA COLONY",8700,25],[2,"SOUTH MADA STREET",4400,16],[2,"SOUTH MADA STREET 'BHARATHI NAGAR'",4400,16],[2,"SOUTH MADA STREET 'MOORTHYSAMY COLONY 1ST STREET'",4400,16],[2,"SOUTH MADA STREET 'MOORTHYSAMY COLONY 2ND STREET'",4400,16],[2,"SOUTH MADA STREET 'MOORTHYSAMY COLONY 3RD STREET'",4400,16],[2,"SRI BALAJI NAGAR (S.NO.226)",5400,14],[2,"SRI KRISHNA APPARTMENTS (OFFICERS COLONY)",6600,12],[2,"SRI KRISHNA NAGAR",6600,12],[2,"SRINIVASA NAGAR 1ST STREET",3400,18],[2,"SRINIVASA NAGAR 2ND STREET",3400,18],[2,"SUNDARAR STREET (KOIL LAND)",2500,20],[2,"SURIYA APARTMENTS",8200,9],[2,"SYNDICATE BANK COLONY",8700,25],[2,"SYNDICATE BANK COLONY 10TH STREET",8700,25],[2,"SYNDICATE BANK COLONY 11TH STREET",8700,25],[2,"SYNDICATE BANK COLONY 12TH STREET",8700,25],[2,"SYNDICATE BANK COLONY 9TH STREET",8700,25],[2,"THAMARAI KUDIYERUPPU",6600,12],[2,"THANGAVEL THOTTAM",3400,18],[2,"THANIKACHALAM STREET (NEAR JAGADAMBIKAI NAGAR)",3400,18],[2,"THANTHOONIAMMAN KOIL STREET (KOVIL LAND)",3400,18],[2,"THIRUGANASAMBANTHAR STREET (KOVIL LAND)",2500,20],[2,"THIRUMAGAL COLONY",8200,9],[2,"THIRUVALLESWARAR COLONY (KOVIL LAND)",3400,18],[2,"THIRUVALLUVAR KOVIL STREET",3400,18],[2,"T.M.P.NAGAR",2800,19],[2,"T.N.H.B.SHOPPING COMPLEX THIRUMANGALAM JUNCTION (NEAR ASIAD COLONY)",8200,9],[2,"T.S.KRISHNA NAGAR",7100,11],[2,"T.V.S.AVENUE 33RD STREET",6600,12],[2,"T.V.S.AVENUE 34TH STREET",6600,12],[2,"T.V.S.AVENUE 35TH STREET",6600,12],[2,"T.V.S.AVENUE 36TH STREET",6600,12],[2,"T.V.S.AVENUE 37TH STREET",6600,12],[2,"T.V.S.AVENUE 38TH STREET",6600,12],[2,"T.V.S.AVENUE 39TH STREET",6600,12],[2,"T.V.S.AVENUE 40TH STREET",6600,12],[2,"T.V.S.COLONY",8700,25],[2,"T.V.S.COLONY 1ST MAIN ROAD",8700,25],[2,"T.V.S.COLONY 2ND MAIN ROAD",8700,25],[2,"T.V.S.COLONY 42ND STREET",8700,25],[2,"T.V.S.COLONY 43RD STREET",8700,25],[2,"T.V.S.COLONY 44TH STREET",8700,25],[2,"T.V.S.COLONY 45TH STREET",8700,25],[2,"T.V.S.COLONY 46TH STREET",8700,25],[2,"T.V.S.COLONY 47TH STREET",8700,25],[2,"T.V.S.COLONY 48TH STREET",8700,25],[2,"T.V.S.COLONY 49TH STREET",8700,25],[2,"T.V.S.COLONY 50TH STREET",8700,25],[2,"T.V.S.COLONY 51ST STREET",8700,25],[2,"T.V.S.COLONY 52ND STREET",8700,25],[2,"T.V.S.COLONY 53RD STREET",8700,25],[2,"T.V.S.COLONY 54TH STREET",8700,25],[2,"T.V.S.COLONY 55TH STREET",8700,25],[2,"T.V.S.COLONY 56TH STREET",8700,25],[2,"T.V.S.COLONY MAIN ROAD",8700,25],[2,"T.V.S.COLONY MAIN ROAD (OFFICER'S COLONY MAIN ROAD)",8700,25],[2,"T.V.S.NAGAR 10TH STREET",2800,19],[2,"T.V.S.NAGAR 1ST CROSS STREET",2800,19],[2,"T.V.S.NAGAR 1ST STREET",2800,19],[2,"T.V.S.NAGAR 2ND CROSS STREET",2800,19],[2,"T.V.S.NAGAR 2ND STREET",2800,19],[2,"T.V.S.NAGAR 3RD STREET",2800,19],[2,"T.V.S.NAGAR 4TH STREET",2800,19],[2,"T.V.S.NAGAR 5TH STREET",2800,19],[2,"T.V.S.NAGAR 6TH STREET/ 6TH CROSS STREET",2800,19],[2,"T.V.S.NAGAR 7TH STREET",2800,19],[2,"T.V.S.NAGAR 9TH STREET",2800,19],[2,"T.V.S.NAGAR \"APPAR STREET\"",2800,19],[2,"T.V.S.NAGAR \"ESWARAN KOIL STREET\"",2800,19],[2,"T.V.S.NAGAR MAIN ROAD",3400,18],[2,"T.V.S.NAGAR \"NETHAJI STREET\"",2800,19],[2,"T.V.S.NAGAR \"SUNDARAR STREET\"",2800,19],[2,"U.R.NAGAR EXTENSION",6600,12],[2,"U.R. NAGAR (FACING PARK ROAD)",9700,8],[2,"U.R.NAGAR 'RUKMANI STREET'",6600,12],[2,"U.R.NAGAR / STREETS",6600,12],[2,"VALLALAR STREET (KOVIL LAND)",3400,18],[2,"VANDIAMMAN KOIL STREET",3400,18],[2,"VANNIAR STREET",3400,18],[2,"VELLALA STREET",5400,14],[2,"VGN CH 40",11000,6],[2,"VGN CH 40 PHASE II",12700,3],[2,"V.O.C.NAGAR",3400,18],[2,"W-BLOCK \"A\" SECTOR",8700,25],[2,"W-BLOCK \"B\" SECTOR",8700,25],[2,"W-BLOCK \"C\" SECTOR",8700,25],[2,"W-BLOCK \"D\" SECTOR",8700,25],[2,"W-BLOCK INNER SIDE PLOT'S",8700,25],[2,"WELCOME COLONY",8200,9],[2,"WESTERN APARTMENTS (NORTH MAIN ROAD)",13100,23],[2,"YADAWAL STREET",4400,16],[3,"13TH MAIN ROAD",13200,7],[3,"17TH MAIN ROAD",13200,7],[3,"18TH MAIN ROAD",13200,7],[3,"19TH MAIN ROAD",13200,7],[3,"20TH MAIN ROAD",13200,7],[3,"21ST MAIN ROAD",13200,7],[3,"6TH AVENUE",13200,7],[3,"7TH AVENUE",13200,7],[3,"ADI NAIDU LANE",2700,19],[3,"ADI NAIDU STREET",3300,18],[3,"AGATHEESWARAR KOIL 1ST STREET",3300,18],[3,"AGATHEESWARAR KOIL 2ND STREET",3300,18],[3,"AGATHEESWARA STREET",3300,18],[3,"AGATHIYAR NAGAR",4900,15],[3,"AGATHIYAR NAGAR 10TH STREET",4900,15],[3,"AGATHIYAR NAGAR 11TH STREET",4900,15],[3,"AGATHIYAR NAGAR 12TH STREET",4900,15],[3,"AGATHIYAR NAGAR 13TH STREET",4900,15],[3,"AGATHIYAR NAGAR 14TH STREET",4900,15],[3,"AGATHIYAR NAGAR 15TH STREET",4900,15],[3,"AGATHIYAR NAGAR 16TH STREET",4900,15],[3,"AGATHIYAR NAGAR 17TH STREET",4900,15],[3,"AGATHIYAR NAGAR 18TH STREET",4900,15],[3,"AGATHIYAR NAGAR 19TH STREET",4900,15],[3,"AGATHIYAR NAGAR 1ST STREET",4900,15],[3,"AGATHIYAR NAGAR 20TH STREET",4900,15],[3,"AGATHIYAR NAGAR 21ST STREET",4900,15],[3,"AGATHIYAR NAGAR 22ND STREET",4900,15],[3,"AGATHIYAR NAGAR 23RD STREET",4900,15],[3,"AGATHIYAR NAGAR 24TH STREET",4900,15],[3,"AGATHIYAR NAGAR 25TH STREET",4900,15],[3,"AGATHIYAR NAGAR 26TH STREET",4900,15],[3,"AGATHIYAR NAGAR 27TH STREET",4900,15],[3,"AGATHIYAR NAGAR 28TH STREET",4900,15],[3,"AGATHIYAR NAGAR 29TH STREET",4900,15],[3,"AGATHIYAR NAGAR 2ND STREET",4900,15],[3,"AGATHIYAR NAGAR 30TH STREET",4900,15],[3,"AGATHIYAR NAGAR 31ST STREET",4900,15],[3,"AGATHIYAR NAGAR 32ND STREET",4900,15],[3,"AGATHIYAR NAGAR 33RD STREET",4900,15],[3,"AGATHIYAR NAGAR 34TH STREET",4900,15],[3,"AGATHIYAR NAGAR 35TH STREET",4900,15],[3,"AGATHIYAR NAGAR 36TH STREET",4900,15],[3,"AGATHIYAR NAGAR 37TH STREET",4900,15],[3,"AGATHIYAR NAGAR 38TH STREET",4900,15],[3,"AGATHIYAR NAGAR 39TH STREET",4900,15],[3,"AGATHIYAR NAGAR 3RD STREET",4900,15],[3,"AGATHIYAR NAGAR 40TH STREET",4900,15],[3,"AGATHIYAR NAGAR 41ST STREET",4900,15],[3,"AGATHIYAR NAGAR 4TH STREET",4900,15],[3,"AGATHIYAR NAGAR 5TH STREET",4900,15],[3,"AGATHIYAR NAGAR 6TH STREET",4900,15],[3,"AGATHIYAR NAGAR 7TH STREET",4900,15],[3,"AGATHIYAR NAGAR 8TH STREET",4900,15],[3,"AGATHIYAR NAGAR 9TH STREET",4900,15],[3,"AGATHIYAR NAGAR EXTENSION",4900,15],[3,"AGATHIYAR NAGAR EXTENSION 1ST STREET",4900,15],[3,"AGATHIYAR NAGAR EXTENSION 2ND STREET",4900,15],[3,"AGATHIYAR NAGAR EXTENSION 3RD STREET",4900,15],[3,"AGATHIYAR NAGAR LAKSHMI 1ST STREET",4900,15],[3,"AGATHIYAR NAGAR LAKSHMI 2ND STREET",4900,15],[3,"AGATHIYAR NAGAR LAKSHMI 3RD STREET",4900,15],[3,"AGATHIYAR NAGAR SRINIVASA AVENUE",4900,15],[3,"AJANTHA FLATS",13200,7],[3,"AMMAN KUTTAI (SLUM BOARD) (NEAR LEPROSY CENTRE)",2200,20],[3,"ANBU COLONY (7TH AVENUE)",13200,7],[3,"ANNA NAGAR BUS TERMINUS (WEST)",13200,7],[3,"ARKEY FLATS",8200,10],[3,"ASIAN GARDEN (OPP TO KUMARASWAMY NAGAR)",8200,10],[3,"BAKTHAVACHALAPURAM",1600,22],[3,"BALIAMMAN KOIL BUS STOP STREET",1600,22],[3,"BALIAMMAN KOIL STREET",1600,22],[3,"BHARATHI KUDIYIRUPPU",13200,7],[3,"BHARATHI NAGAR 1ST STREET (SLUM BOARD)",2200,20],[3,"BHARATHI NAGAR 2ND STREET (SLUM BOARD)",2200,20],[3,"BHARATHI NAGAR MAIN ROAD",2200,20],[3,"BHARATHI NAGAR WEST 1ST STREET",2200,20],[3,"BHARATHI NAGAR WEST 2ND STREET",2200,20],[3,"CHETTY THOPPU",2200,20],[3,"DEEPAM FLATS",13200,7],[3,"DIAMOND FLATS",12100,8],[3,"EAST MAIN ROAD",12100,8],[3,"EMBAR NAIDU 1ST LANE",2200,20],[3,"EMBAR NAIDU 1ST STREET",2200,20],[3,"EMBAR NAIDU 2ND LANE",2200,20],[3,"EMBAR NAIDU 2ND STREET",2200,20],[3,"EMBAR NAIDU 3RD LANE",2200,20],[3,"EMBAR NAIDU LANE",2200,20],[3,"EMBAR NAIDU LANE 1ST STREET",2200,20],[3,"EMBAR NAIDU LANE 2ND STREET",2200,20],[3,"EMBAR NAIDU MAIN ROAD",2700,19],[3,"EMBAR NAIDU STREET",2200,20],[3,"GANGA CAUVERY FLATS",8200,10],[3,"GANGA CAVERY FLATS (EXCEPT BLOCK NO.373, 374 FACING 19TH MAIN ROAD)",13200,7],[3,"GANGA CAVERY FLATS (THIRUMANGALAM ROAD) (BLOCK NO.373, 374)",8200,10],[3,"GANGADHARA NAICKEN STREET",3300,18],[3,"\"G\" BLOCK (OTHER THAN MAIN ROAD PLOTS)",9800,9],[3,"GEETHANJALI FLATS (7TH AVENUE)",13200,7],[3,"\"H\" BLOCK (OTHER THAN MAIN ROAD PLOTS)",9800,9],[3,"HIGH COURT COLONY 1ST CROSS",4400,16],[3,"HIGH COURT COLONY 1ST STREET",4400,16],[3,"HIGH COURT COLONY 2ND LANE",4400,16],[3,"HIGH COURT COLONY 2ND STREET",4400,16],[3,"HIGH COURT COLONY LANE",4400,16],[3,"HIGH COURT COLONY MAIN ROAD",4400,16],[3,"HIGH COURT (NORTH) COLONY 1ST & 2ND STREET",4400,16],[3,"I - BLOCK",9800,9],[3,"\"I\" BLOCK (OTHER THAN MAIN ROAD PLOTS)",9800,9],[3,"I.C.F.ANNEX (NEAR M.T.H.ROAD)",5500,14],[3,"IMAYAM COLONY",8200,10],[3,"ISWARYA FLATS",9800,9],[3,"JAWAHARLAL NEHRU ROAD (100FEET ROAD)",13200,7],[3,"JAYANTH COLONY",9800,9],[3,"\"J\" BLOCK (OTHER THAN MAIN ROAD PLOTS)",9800,9],[3,"KAILASH COLONY",12100,8],[3,"KAMBAR KUDIYIRUPPU",12100,8],[3,"KIRISHNA FLATS",6600,11],[3,"KOYYA THOPPU",5500,14],[3,"KULAKARAISTREET (OR) TANK RAOD",2200,20],[3,"KUMARASWAMY NAGAR",5500,14],[3,"KUMARASWAMY NAGAR 1ST MAIN ROAD",5500,14],[3,"KUMARASWAMY NAGAR 2ND MAIN ROAD",5500,14],[3,"KUMARASWAMY NAGAR CROSS",5500,14],[3,"KUMARASWAMY NAGAR MAIN ROAD",5500,14],[3,"KUMARASWAMY STREET",5500,14],[3,"LAKSHMI 1ST STREET",3300,18],[3,"LAKSHMI 2ND STREET",3300,18],[3,"LAKSHMI 3RD STREET",3300,18],[3,"LAKSHMI EXTN 1ST STREET",3300,18],[3,"LAKSHMI EXTN 2ND STREET",3300,18],[3,"LAKSHMI EXTN 3RD STREET",3300,18],[3,"LAKSHMI FLATS",13200,7],[3,"LAKSHMI NURSING HOME LANE",3300,18],[3,"LAKSHMIPURAM 1ST STREET",3300,18],[3,"LAKSHMIPURAM 2ND STREET",3300,18],[3,"LAKSHMIPURAM 3RD STREET",3300,18],[3,"LAKSHMIPURAM 4TH STREET",3300,18],[3,"LAKSHMIPURAM EXTN",3300,18],[3,"LAKSHMIPURAM LANE",2700,19],[3,"LAKSHMIPURAM N.R.N.STREET",3300,18],[3,"LAKSHMI STREET",3300,18],[3,"LAKSHMI STREET (NEAR AGATHIYAR NAGAR)",3300,18],[3,"MADRAS THIRUVALLOURE HIGH ROAD(M.T.H.ROAD)",8200,10],[3,"MAJESTIC APARTMENTS",13200,7],[3,"MALAR COLONY",13200,7],[3,"METTU STREET",3300,18],[3,"METTU STREET LANE",2700,19],[3,"MOPPILIAMMAN KOIL STREET",2200,20],[3,"MULLAI NAGAR",8200,10],[3,"MULLAI NAGAR 10TH STREET",8200,10],[3,"MULLAI NAGAR 11TH STREET",8200,10],[3,"MULLAI NAGAR 1ST STREET",8200,10],[3,"MULLAI NAGAR 2ND STREET",8200,10],[3,"MULLAI NAGAR 3RD STREET",8200,10],[3,"MULLAI NAGAR 4TH STREET",8200,10],[3,"MULLAI NAGAR 5TH STREET",8200,10],[3,"MULLAI NAGAR 6TH STREET",8200,10],[3,"MULLAI NAGAR 7TH STREET",8200,10],[3,"MULLAI NAGAR 8TH STREET",8200,10],[3,"MULLAI NAGAR 9TH STREET",8200,10],[3,"MUTHUMARIAMMAN KOIL STREET (NAVALAR NAGAR)",3800,17],[3,"MUTHUMARIYAMMAN NAGAR",3800,17],[3,"NAVALAR NAGAR",6000,12],[3,"NEHRU NAGAR (SLUM BOARD NEAR BURIAL GROUND)",2200,20],[3,"NEW AVADI ROAD",4400,16],[3,"NORTH MAIN ROAD",12100,8],[3,"N.R.N.AVENUE",3300,18],[3,"N.R.N.COLONY",3300,18],[3,"N.R.N.COLONY 1ST LANE",3300,18],[3,"N.R.N.COLONY 2ND LANE",3300,18],[3,"N.R.N.COLONY MAIN ROAD",3300,18],[3,"PERERI LANE (BACK SIDE OF BALIAMMAN KOIL)",3800,17],[3,"PERUMAL KOIL NORTH MADA STREET",4400,16],[3,"PERUMAL KOIL SOUTH MADA STREET",4400,16],[3,"PILLAIYAR KOIL STREET \"POLICE STATION STREET\"",5500,14],[3,"PILLAIYAR KOIL STREET \"THANGAM COLONY\"",8200,10],[3,"PIONEER COLONY 7TH AVEUNE",13200,7],[3,"PONNI COLONY",9800,9],[3,"PONNI COLONY 25TH STREET",9800,9],[3,"PONNI COLONY 26TH STREET",9800,9],[3,"PONNI COLONY 27TH STREET",9800,9],[3,"PONNI COLONY 28TH STREET",9800,9],[3,"PONNI COLONY 29TH STREET",9800,9],[3,"PONNI COLONY MAIN ROAD",9800,9],[3,"PONVIZHA NAGAR",4400,16],[3,"PONVIZHA NAGAR 1ST MAIN ROAD",4400,16],[3,"PONVIZHA NAGAR 1ST STREET",4400,16],[3,"PONVIZHA NAGAR 2ND MAIN ROAD",4400,16],[3,"PONVIZHA NAGAR 2ND STREET",4400,16],[3,"PONVIZHA NAGAR 3RD MAIN ROAD",4400,16],[3,"PONVIZHA NAGAR 3RD STREET",4400,16],[3,"PONVIZHA NAGAR 4TH STREET",4400,16],[3,"PONVIZHA NAGAR 5TH STREET",4400,16],[3,"RADHAKRISHNA STREET",3300,18],[3,"RAJA STREET",3300,18],[3,"RAMAKRISHNAPURAM",3300,18],[3,"\"R\" BLOCK",12100,8],[3,"REDDY STREET",3300,18],[3,"SAI MURUGAN STREET",3300,18],[3,"SATHIYA NAGAR (SLUM BOARD)",2700,19],[3,"SCHOOL ROAD",9900,6],[3,"SIDCO NAGAR 10TH STREET",5500,14],[3,"SIDCO NAGAR 11TH STREET",5500,14],[3,"SIDCO NAGAR 12TH STREET",5500,14],[3,"SIDCO NAGAR 13TH STREET",5500,14],[3,"SIDCO NAGAR 14TH STREET",5500,14],[3,"SIDCO NAGAR 15TH STREET",5500,14],[3,"SIDCO NAGAR 16TH STREET",5500,14],[3,"SIDCO NAGAR 17TH STREET",5500,14],[3,"SIDCO NAGAR 18TH STREET",5500,14],[3,"SIDCO NAGAR 19TH STREET",5500,14],[3,"SIDCO NAGAR 1ST MAIN ROAD",5500,14],[3,"SIDCO NAGAR 1ST STREET",5500,14],[3,"SIDCO NAGAR 20TH STREET",5500,14],[3,"SIDCO NAGAR 21TH STREET",5500,14],[3,"SIDCO NAGAR 22ND STREET",5500,14],[3,"SIDCO NAGAR 23RD STREET",5500,14],[3,"SIDCO NAGAR 24TH STREET",5500,14],[3,"SIDCO NAGAR 25TH STREET",5500,14],[3,"SIDCO NAGAR 26TH STREET",5500,14],[3,"SIDCO NAGAR 27TH STREET",5500,14],[3,"SIDCO NAGAR 28TH STREET",5500,14],[3,"SIDCO NAGAR 29TH STREET",5500,14],[3,"SIDCO NAGAR 2ND MAIN ROAD",5500,14],[3,"SIDCO NAGAR 2ND STREET",5500,14],[3,"SIDCO NAGAR 30TH STREET",5500,14],[3,"SIDCO NAGAR 31ST STREET",5500,14],[3,"SIDCO NAGAR 32ND STREET",5500,14],[3,"SIDCO NAGAR 33RD STREET",5500,14],[3,"SIDCO NAGAR 34TH STREET",5500,14],[3,"SIDCO NAGAR 35TH STREET",5500,14],[3,"SIDCO NAGAR 36TH STREET",5500,14],[3,"SIDCO NAGAR 37TH STREET",5500,14],[3,"SIDCO NAGAR 38TH STREET",5500,14],[3,"SIDCO NAGAR 39TH STREET",5500,14],[3,"SIDCO NAGAR 3RD MAIN ROAD",5500,14],[3,"SIDCO NAGAR 3RD STREET",5500,14],[3,"SIDCO NAGAR 40TH STREET",5500,14],[3,"SIDCO NAGAR 41TH STREET",5500,14],[3,"SIDCO NAGAR 42TH STREET",5500,14],[3,"SIDCO NAGAR 43TH STREET",5500,14],[3,"SIDCO NAGAR 46TH STREET",4900,15],[3,"SIDCO NAGAR 47TH STREET",5500,14],[3,"SIDCO NAGAR 4TH MAIN ROAD",5500,14],[3,"SIDCO NAGAR 4TH STREET",5500,14],[3,"SIDCO NAGAR 51ST STREET",5500,14],[3,"SIDCO NAGAR 53(PART) STREET",5500,14],[3,"SIDCO NAGAR 5TH STREET",5500,14],[3,"SIDCO NAGAR 6TH STREET",5500,14],[3,"SIDCO NAGAR 7TH STREET",5500,14],[3,"SIDCO NAGAR 8TH STREET",5500,14],[3,"SIDCO NAGAR 9TH STREET",5500,14],[3,"SIDCO NAGAR (COMMERCIAL SIDE-MAIN ROAD)",5500,14],[3,"SIDCO NAGAR INDUSTRAIAL ESTATE & ESTATE ROAD",5500,14],[3,"SIDCO NAGAR IST STREET",5500,14],[3,"SIDCO NAGAR (THNB PHASE-I) (RESIDENTIAL FLATS)",5500,14],[3,"SIVAN KOIL NORTH MADA STREET",3300,18],[3,"SIVAN KOIL SOUTH MADA STREET",3300,18],[3,"SIVAN KOIL SOUTH MADA STREET LANE",2700,19],[3,"SIVANKOIL STREET",3300,18],[3,"SIVAN KOIL WEST MADA STREET",3300,18],[3,"SIVASAKTHI COLONY",4400,16],[3,"SIVASAKTHI COLONY CROSS STREET",3800,17],[3,"SWATHI APARTMENT 7TH AVENUE",13200,7],[3,"THANGAM COLONY",12100,8],[3,"THANGAM COLONY \"30TH STREET\"",12100,8],[3,"THANGAM COLONY \"ADHI SANKARAR STREET\"",12100,8],[3,"THANGAM COLONY \"CHURCH CROSS STREET\"",12100,8],[3,"THANGAM COLONY \"CHURCH ROAD\"",12100,8],[3,"THANGAM COLONY \" PILLAIYAR KOIL 2ND STREET'",12100,8],[3,"THANGAM COLONY \" PILLAIYAR KOIL 3RD STREET\"",12100,8],[3,"THANGAM COLONY \"PILLAIYAR KOIL STREET\"",12100,8],[3,"THANGAM COLONY \"VIVEKANANDAR STREET\"",12100,8],[3,"THANTHONIAMMAN KOIL 1ST STREET",3300,18],[3,"THANTHONIAMMAN KOIL 2ND STREET",3300,18],[3,"THANTHONIAMMAN KOIL 3RD STREET",3300,18],[3,"THANTHONIAMMAN KOIL STREET",3300,18],[3,"THENDRAL COLONY 1ST STREET",6600,11],[3,"THENDRAL COLONY 2ND STREET",6600,11],[3,"THENDRAL COLONY 3RD STREET",6600,11],[3,"THENDRAL COLONY 4TH STREET",6600,11],[3,"THENDRAL COLONY 5TH STREET",6600,11],[3,"THIRUMANGALAM ROAD",8200,10],[3,"THIRUMANGALAM ROAD 1ST LANE",6600,11],[3,"THIRUMANGALAM ROAD 1ST STREET",8200,10],[3,"THIRUMANGALAM ROAD 2ND LANE",6600,11],[3,"THIRUMANGALAM ROAD 2ND STREET",8200,10],[3,"THIRUMANGALAM ROAD 3RD LANE",6600,11],[3,"THIRUMANGALAM ROAD \"NAVALAR NAGAR\"",8200,10],[3,"THIRUMANGALAM ROAD \"POST OFFICE STREET\"",8200,10],[3,"THIRUMOOLAR COLONY",8200,10],[3,"THIRU NAGAR 10TH STREET",4900,15],[3,"THIRU NAGAR 11TH STREET",4900,15],[3,"THIRU NAGAR 12TH STREET",4900,15],[3,"THIRU NAGAR 13TH STREET",4900,15],[3,"THIRU NAGAR 14TH STREET",4900,15],[3,"THIRU NAGAR 15TH STREET",4900,15],[3,"THIRU NAGAR 16TH STREET",4900,15],[3,"THIRU NAGAR 17TH STREET",4900,15],[3,"THIRU NAGAR 18TH STREET",4900,15],[3,"THIRU NAGAR 19TH STREET",4900,15],[3,"THIRU NAGAR 1ST STREET",4900,15],[3,"THIRU NAGAR 20TH STREET",4900,15],[3,"THIRU NAGAR 21ST STREET",4900,15],[3,"THIRU NAGAR 22ND STREET",4900,15],[3,"THIRU NAGAR 23RD STREET",4900,15],[3,"THIRU NAGAR 24TH STREET",4900,15],[3,"THIRU NAGAR 25TH STREET",4900,15],[3,"THIRU NAGAR 26TH STREET",4900,15],[3,"THIRU NAGAR 27TH STREET",4900,15],[3,"THIRU NAGAR 28TH STREET",4900,15],[3,"THIRU NAGAR 29TH STREET",4900,15],[3,"THIRU NAGAR 2ND STREET",4900,15],[3,"THIRU NAGAR 30TH STREET",4900,15],[3,"THIRU NAGAR 31ST STREET",4900,15],[3,"THIRU NAGAR 32ND STREET",4900,15],[3,"THIRU NAGAR 33RD STREET",4900,15],[3,"THIRU NAGAR 34TH STREET",4900,15],[3,"THIRU NAGAR 35TH STREET",4900,15],[3,"THIRU NAGAR 36TH STREET",4900,15],[3,"THIRU NAGAR 37TH STREET",4900,15],[3,"THIRU NAGAR 3RD STREET",4900,15],[3,"THIRU NAGAR 4TH STREET",4900,15],[3,"THIRU NAGAR 5TH STREET",4900,15],[3,"THIRU NAGAR 6TH STREET",4900,15],[3,"THIRU NAGAR 7TH STREET",4900,15],[3,"THIRU NAGAR 8TH STREET",4900,15],[3,"THIRU NAGAR 9TH STREET",4900,15],[3,"THIRU NAGAR (T.N.H.B.PHASE-III)",4900,15],[3,"THIRUVALLUVAR KUDIYIRUPPU",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 17TH STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 18TH STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 19TH STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 20TH STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 21ST STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 22ND STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 23RD STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 24TH STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 25TH STREET",8200,10],[3,"THIRUVALLUVAR KUDIYIRUPPU 26TH STREET",8200,10],[3,"THIRUVEETHIAMMAN KOIL STREET (KOVIL LAND)",4400,16],[3,"THIRUVENGADAIAH 1ST CROSS STREET",3300,18],[3,"THIRUVENGADAIAH 1ST LANE",3300,18],[3,"THIRUVENGADAIAH 1ST STREET",3300,18],[3,"THIRUVENGADAIAH 2ND CROSS STREET",3300,18],[3,"THIRUVENGADAIAH 2ND LANE",3300,18],[3,"THIRUVENGADAIAH 2ND STREET",3300,18],[3,"THIRUVENGADAIAH 3RD LANE",3300,18],[3,"THIRUVENGADAIAH STREET",3300,18],[3,"UDAYAM COLONY",13200,7],[3,"VAIGAI COLONY 1 TO 7 STREET",9800,9],[3,"VALLALAR KUDIYIRUPPU",8200,10],[3,"VALLALAR KUDIYIRUPPU 10TH STREET",8200,10],[3,"VALLALAR KUDIYIRUPPU 11TH STREET",8200,10],[3,"VALLALAR KUDIYIRUPPU 6TH STREET",8200,10],[3,"VALLALAR KUDIYIRUPPU 7TH STREET",8200,10],[3,"VALLALAR KUDIYIRUPPU 8TH STREET",8200,10],[3,"VALLALAR KUDIYIRUPPU 9TH STREET",8200,10],[3,"VANAVIL APARTMENTS",12100,8],[3,"VASANTHAM COLONY",9800,9],[3,"VASANTHAM COLONY 1ST CROSS STREET",9800,9],[3,"VASANTHAM COLONY 1ST MAIN ROAD",9800,9],[3,"VASANTHAM COLONY 2ND CROSS STREET",9800,9],[3,"VASANTHAM COLONY 2ND MAIN ROAD",12100,8],[3,"VASANTHAM COLONY 3RD CROSS STREET",9800,9],[3,"VASANTHAM COLONY 3RD MAIN ROAD",9800,9],[3,"VASANTHAM COLONY 4TH CROSS STREET",9800,9],[3,"VASANTHAM COLONY 5TH CROSS STREET",9800,9],[3,"VENUGOPAL STREET",3300,18],[3,"\"W\" BLOCK (OTHER THAN MAIN ROAD PLOTS)",9800,9],[3,"WELCOME COLONY (NEAR PERUMAL KOIL SOUTH MADA STREET)",9800,9],[3,"\"Z\" BLOCK (OTHER THAN MAIN ROAD PLOTS)",9800,9]]};
+function fillVillages(){$("#f_village").innerHTML='<option value="">Select village</option>'+GV.V.map(v=>`<option>${v}</option>`).join("");}
+function streetLabel(x){return `${x[1]} | ₹${x[2]}/sq.ft | ${GV.C[x[3]]}`;}
+const norm=t=>String(t).toUpperCase().replace(/[^A-Z0-9]/g,"");
+let streetHits=[],streetAct=-1;
+function fillStreets(){closeStreets();}
+function villageStreets(){const vi=GV.V.indexOf($("#f_village").value);return vi<0?GV.d:GV.d.filter(x=>x[0]===vi);}
+function searchStreets(){
+  const list=$("#streetList"),q=norm($("#f_street").value.split(" | ")[0]),all=villageStreets();
+  streetHits=all.filter(x=>norm(x[1]).includes(q)).sort((a,b)=>(norm(b[1]).startsWith(q))-(norm(a[1]).startsWith(q))||a[1].localeCompare(b[1])).slice(0,60);
+  streetAct=streetHits.length?0:-1;
+  list.innerHTML=streetHits.length?streetHits.map((x,i)=>`<li role="option" data-i="${i}"${i===streetAct?' class="act"':""}><b>${esc(x[1])}</b><span>${$("#f_village").value?"":GV.V[x[0]]+" · "}₹ ${inr(x[2],0)}/sq.ft · ${GV.C[x[3]]}</span></li>`).join(""):'<li class="none">No matching street</li>';
+  list.hidden=false;$("#f_street").setAttribute("aria-expanded","true");
+}
+function closeStreets(){$("#streetList").hidden=true;$("#f_street").setAttribute("aria-expanded","false");}
+function moveAct(d){
+  if(!streetHits.length)return;
+  streetAct=(streetAct+d+streetHits.length)%streetHits.length;
+  document.querySelectorAll("#streetList li").forEach((li,i)=>li.classList.toggle("act",i===streetAct));
+  const a=document.querySelector("#streetList li.act");a&&a.scrollIntoView({block:"nearest"});
+}
+function applyStreet(m){
+  if(m){if($("#f_village").value!==GV.V[m[0]]){$("#f_village").value=GV.V[m[0]];}
+    $("#f_street").value=streetLabel(m);$("#f_gv").value=m[2];$("#f_street").dataset.cls=GV.C[m[3]];
+    $("#streetNote").textContent=`Guideline value ₹ ${inr(m[2],0)}/sq.ft · ${GV.C[m[3]]}`;}
+  closeStreets();update();
+}
+function pickStreet(){
+  const vi=GV.V.indexOf($("#f_village").value),v=$("#f_street").value.trim();
+  const m=GV.d.find(x=>x[0]===vi&&streetLabel(x)===v)||GV.d.filter(x=>x[0]===vi&&norm(x[1])===norm(v)).sort((a,b)=>b[2]-a[2])[0];
+  if(m)applyStreet(m);
+  else{$("#f_street").dataset.cls="";$("#streetNote").textContent=v&&vi>=0?"Street not found in guideline list. Enter the guideline value manually.":"";closeStreets();update();}
+}
+$("#f_village").addEventListener("change",()=>{$("#f_street").value="";$("#f_gv").value="";$("#streetNote").textContent="";$("#f_street").dataset.cls="";fillStreets();update();});
+$("#f_street").addEventListener("input",searchStreets);
+$("#f_street").addEventListener("focus",searchStreets);
+$("#f_street").addEventListener("keydown",e=>{
+  if(e.key==="ArrowDown"){e.preventDefault();if($("#streetList").hidden)searchStreets();else moveAct(1);}
+  else if(e.key==="ArrowUp"){e.preventDefault();moveAct(-1);}
+  else if(e.key==="Enter"){e.preventDefault();if(!$("#streetList").hidden&&streetHits[streetAct])applyStreet(streetHits[streetAct]);else pickStreet();}
+  else if(e.key==="Escape"){closeStreets();}
+});
+$("#streetList").addEventListener("mousedown",e=>{const li=e.target.closest("li[data-i]");if(!li)return;e.preventDefault();applyStreet(streetHits[+li.dataset.i]);});
+$("#f_street").addEventListener("blur",()=>setTimeout(()=>{if($("#streetList").hidden)return;closeStreets();if(!$("#f_street").dataset.cls||!$("#f_street").value.includes(" | "))pickStreet();},120));
+$("#f_gv").addEventListener("input",update);
+$("#f_nature").addEventListener("change",update);
+function shareToggle(){$("#shareBox").hidden=!$("#f_share").checked;update();}
+$("#f_share").addEventListener("change",shareToggle);
+$("#f_sn").addEventListener("input",update);$("#f_sd").addEventListener("input",update);
+$("#f_extent").addEventListener("input",update);
+$("#f_dland").addEventListener("input",update);
+$("#f_dbldg").addEventListener("input",update);
+fillVillages();
+
+/* Entries */
+const KEY="building-inspection-entries";
+let entries=[];
+try{entries=JSON.parse(localStorage.getItem(KEY))||[];}catch(e){entries=[];}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(entries));return true;}catch(e){return false;}}
+
+function renderEntries(){
+  $("#entryCount").textContent=entries.length;
+  $("#noEntries").hidden=entries.length>0;
+  $("#entries").hidden=entries.length===0;
+  $("#entries tbody").innerHTML=entries.map((e,i)=>`<tr>
+    <td><b>${esc(e.docFull)}</b></td>
+    <td>${e.date?e.date.split("-").reverse().join("-"):""}</td>
+    <td>${esc(e.village||"—")}</td>
+    <td>${esc((e.street||"—").split(" | ")[0])}</td>
+    <td class="num">${ar(parseFloat(e.extent)||0)}</td>
+    <td class="num">${ar(e.area)}</td>
+    <td class="num">${inr(e.land||0,0)}</td>
+    <td class="num">${inr(e.value,0)}</td>
+    <td class="num"><b>${inr(e.total!=null?e.total:e.value,0)}</b></td>
+    <td class="num">${e.dland||e.dbldg?(e.comp?inr(e.comp,0):"Correct"):"—"}</td>
+    <td><button class="lnk" data-open="${i}">Open</button><button class="lnk" data-print="${i}">Print</button><button class="lnk del" data-del="${i}">Delete</button></td>
+  </tr>`).join("");
+}
+
+$("#saveBtn").onclick=()=>{
+  const msg=$("#saveMsg");
+  try{
+    if(!docRaw){msg.innerHTML='<span class="warn">Enter a document no. before saving.</span>';$("#f_doc").focus();return;}
+    document.activeElement&&document.activeElement.blur();
+    let area=0,value=0;rows.forEach(r=>{const k=calc(r);area+=k.area;value+=Math.round(k.val);});
+    const S=summary();
+    const e={docFull:docFull(),doc:docRaw,date:$("#f_date").value,loc:+$("#f_loc").value,btype:$("#f_btype").value,
+      village:$("#f_village").value,street:$("#f_street").value,cls:$("#f_street").dataset.cls||"",gv:$("#f_gv").value,extent:$("#f_extent").value,dland:$("#f_dland").value,dbldg:$("#f_dbldg").value,comp:S.comp,nature:$("#f_nature").value,share:$("#f_share").checked,sn:$("#f_sn").value,sd:$("#f_sd").value,
+      rows:JSON.parse(JSON.stringify(rows)),area,value,land:S.land,total:S.total,saved:Date.now()};
+    const i=entries.findIndex(x=>x.docFull===e.docFull);
+    const verb=i>=0?"updated":"saved";
+    if(i>=0)entries[i]=e;else entries.unshift(e);
+    const stored=persist();renderEntries();
+    const m=`Entry ${e.docFull} ${verb}.`+(stored?"":" (Browser storage is blocked here, so it will be lost on reload. Open the file directly in Chrome/Edge to keep entries.)");
+    msg.textContent=m;toast(`Entry ${e.docFull} ${verb}`);
+    buildReport();
+    const t0=document.title;let pt0=null;
+    try{pt0=window.parent.document.title;}catch(_){}
+    const ttl=e.docFull.replace(/[\\\/:*?"<>|]+/g,"-");
+    document.title=ttl;try{if(pt0!==null)window.parent.document.title=ttl;}catch(_){}
+    window.print();
+    document.title=t0;try{if(pt0!==null)window.parent.document.title=pt0;}catch(_){}
+    if(confirm("Printed / saved as PDF ("+ttl+")?\n\nOK = clear this entry and start a new one.\nCancel = keep this entry on screen.")){
+      doReset();msg.textContent=m;const d=$("#f_doc");if(d)d.focus();
+    }
+  }catch(err){msg.innerHTML=`<span class="warn">Could not save: ${esc(err.message)}</span>`;}
+};
+
+$("#entries tbody").addEventListener("click",ev=>{
+  const pr=ev.target.dataset.print,d=ev.target.dataset.del;
+  const o=pr!==undefined?pr:ev.target.dataset.open;
+  if(o!==undefined){
+    const e=entries[o];
+    $("#f_date").value=e.date;setDoc(e.doc);$("#f_loc").value=e.loc;$("#f_nature").value=e.nature||"sale";$("#f_share").checked=!!e.share;$("#shareBox").hidden=!e.share;$("#f_sn").value=e.sn||"";$("#f_sd").value=e.sd||"";$("#f_btype").value=Array.isArray(e.btype)?e.btype[0]:(e.btype||"house");
+    $("#f_village").value=e.village||"";fillStreets();$("#f_street").value=e.street||"";$("#f_street").dataset.cls=e.cls||"";
+    $("#f_gv").value=e.gv||"";$("#f_extent").value=e.extent||"";$("#f_dland").value=e.dland||"";$("#f_dbldg").value=e.dbldg||"";$("#streetNote").textContent=e.cls?`Guideline value ₹ ${inr(e.gv||0,0)}/sq.ft · ${e.cls}`:"";
+    rows=e.rows.map(r=>({...r,id:++uid}));render();$("#saveMsg").textContent="";
+    switchTab("inspection");
+    if(pr!==undefined){buildReport();window.print();}
+  }
+  if(d!==undefined&&confirm(`Delete entry ${entries[d].docFull}?`)){entries.splice(d,1);persist();renderEntries();}
+});
+
+/* Tabs */
+function switchTab(name){
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.tab===name));
+  document.querySelectorAll(".tabpane").forEach(p=>p.hidden=p.id!=="tab-"+name);
+}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>switchTab(t.dataset.tab));
+
+$("#f_date").valueAsDate=new Date();
+/* Building type / built-up area / age in inspection details */
+function syncDetails(){
+  const bua=$("#f_bua"),age=$("#f_age");
+  const multi=rows.length>1;
+  if(document.activeElement!==bua){
+    const t=rows.reduce((a,r)=>a+(parseFloat(r.area)||0),0);
+    bua.value=multi?(t?+t.toFixed(2):""):rows[0]?rows[0].area:"";
+  }
+  bua.readOnly=multi;
+  const flat=cat().name==="Apartment"&&rows.some(r=>r.basis==="carpet");
+  $("#buaNote").textContent=multi?`Total of ${rows.length} components`+(flat?" (as entered)":""):"";
+  if(document.activeElement!==age){
+    const ages=[...new Set(rows.map(r=>r.age).filter(a=>a!==""))];
+    age.value=ages.length===1&&rows.every(r=>r.age===ages[0])?ages[0]:"";
+    $("#ageNote").textContent=ages.length>1?"Varies by component":"";
+  }
+}
+$("#f_btype").addEventListener("change",()=>{
+  const ok=cat().types;
+  rows.forEach(r=>{if(!ok.includes(r.type)){r.type=ok[0];r.cls=defCls(r.type);r.basis="sba";}});
+  render();
+});
+$("#f_bua").addEventListener("input",e=>{
+  if(rows.length!==1)return;
+  rows[0].area=e.target.value;
+  const i=document.querySelector(`#items tr[data-id="${rows[0].id}"] [data-f="area"]`);if(i)i.value=e.target.value;
+  update();
+});
+$("#f_age").addEventListener("input",e=>{
+  rows.forEach(r=>{r.age=e.target.value;});
+  document.querySelectorAll('#items [data-f="age"]').forEach(i=>i.value=e.target.value);
+  $("#ageNote").textContent="";
+  update();
+});
+["f_bua","f_age"].forEach(id=>$("#"+id).addEventListener("blur",syncDetails));
+
+rows=[newRow()];render();showDoc();renderEntries();
+
+
+/* ===== Check tab: separate building-components worksheet ===== */
+(function(){
+  let ck=[],cid=0;
+  const ccat=()=>CATS[$("#ck_btype").value]||CATS.house;
+  const newCk=()=>({id:++cid,desc:"",type:ccat().types[0],cls:defCls(ccat().types[0]),area:"",basis:"sba",age:""});
+  function ckCalc(r){
+    const t=TYPES[r.type],c=t.classes[r.cls]||t.classes[0],loc=+$("#f_loc").value;
+    const base=c.rates[loc],n=Math.max(0,parseFloat(r.age)||0),a=Math.max(0,parseFloat(r.area)||0);
+    const factor=Math.pow(1-c.r/100,n),dep=base*factor,area=t.flat&&r.basis==="carpet"?a*t.mult:a;
+    return{t,c,base,n,factor,dep,area,val:area*dep};
+  }
+  function rowHTMLck(r){
+    const t=TYPES[r.type];
+    const typeOpts=Object.entries(TYPES).filter(([k])=>ccat().types.includes(k)).map(([k,v])=>`<option value="${k}"${k===r.type?" selected":""}>${v.name}</option>`).join("");
+    const clsOpts=t.classes.map((c,i)=>`<option value="${i}"${i==r.cls?" selected":""}>${c.code==="—"?c.desc:c.code+" · "+c.desc}</option>`).join("");
+    const basis=t.flat?`<select data-f="basis" style="margin-top:6px"><option value="sba"${r.basis==="sba"?" selected":""}>Super built-up</option><option value="carpet"${r.basis==="carpet"?" selected":""}>Carpet area</option></select>`:"";
+    return `<tr data-id="${r.id}">
+      <td class="w-desc"><input data-f="desc" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
+      <td class="w-type"><select data-f="type">${typeOpts}</select><div class="sub">Annexure ${t.ann}</div></td>
+      <td class="w-cls"><select data-f="cls"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
+      <td class="w-area"><input data-f="area" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
+      <td class="w-age"><input data-f="age" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
+      <td class="num" data-o="rate"></td><td class="num" data-o="dep"></td><td class="num value" data-o="val"></td>
+      <td class="noprint"><button class="rm" title="Remove component" aria-label="Remove component">×</button></td></tr>`;
+  }
+  function upd(){
+    $("#ck_loc").value=$("#f_loc").value;
+    let tA=0,tV=0;
+    ck.forEach(r=>{
+      const tr=$(`#ckItems tr[data-id="${r.id}"]`);if(!tr)return;
+      const k=ckCalc(r);tA+=k.area;tV+=Math.round(k.val);
+      tr.querySelector('[data-o="r"]').textContent=`Depreciation r = ${k.c.r}%`;
+      tr.querySelector('[data-o="rate"]').textContent=`₹ ${inr(k.base)}`;
+      tr.querySelector('[data-o="dep"]').innerHTML=`₹ ${inr(k.dep)}<div class="sub">× ${k.factor.toFixed(4)} (n = ${k.n})</div>`;
+      tr.querySelector('[data-o="val"]').textContent=`₹ ${inr(Math.round(k.val),0)}`;
+      let note="";
+      if(k.t.flat&&r.basis==="carpet"&&k.area)note=`SBA = ${ar(k.area)} (${Math.round((k.t.mult-1)*100)}% added)`;
+      if(r.type==="lig"&&k.area>1500)note+=`<span class="warn">${note?"<br>":""}Above 1500 sq.ft – consider HIG</span>`;
+      tr.querySelector('[data-o="areaNote"]').innerHTML=note;
+    });
+    const ext=parseFloat($("#ck_ext").value)||0,gv=parseFloat($("#ck_gv").value)||0,land=Math.round(ext*gv),tot=land+tV;
+    $("#ck_area").textContent=ar(tA)+" sq.ft";$("#ck_cnt").textContent=ck.length;
+    $("#ck_bv").textContent="₹ "+inr(tV,0);$("#ck_land").textContent="₹ "+inr(land,0);
+    $("#ck_val").textContent="₹ "+inr(tot,0);$("#ck_words").textContent="Rupees "+words(tot)+" Only";
+    const rl=$("#ck_dland").value,rb=$("#ck_doc").value,c=$("#ck_cmp");
+    if(rl===""&&rb===""){c.innerHTML='<p class="sub">Enter the as per document land and building values to check the document.</p>';return;}
+    const dl=parseFloat(rl)||0,db=parseFloat(rb)||0,lowL=dl<land,lowB=db<tV,w=[];
+    if(lowL)w.push(`As per document land value is less than as per calculation by ₹ ${inr(land-dl,0)}`);
+    if(lowB)w.push(`As per document building value is less than as per calculation by ₹ ${inr(tV-db,0)}`);
+    const cl=x=>x?' class="low"':"";
+    c.innerHTML=(w.length?`<div class="warnbox"><b>⚠ Warning:</b> ${w.join("<br>")}</div>`:"")+
+      `<table class="cmp"><thead><tr><th></th><th>As per calculation (₹)</th><th>As per document (₹)</th></tr></thead><tbody>
+      <tr><td>Land value</td><td>${inr(land,0)}</td><td${cl(lowL)}>${inr(dl,0)}</td></tr>
+      <tr><td>Building value</td><td>${inr(tV,0)}</td><td${cl(lowB)}>${inr(db,0)}</td></tr>
+      <tr class="tot"><td>Total</td><td>${inr(tot,0)}</td><td${cl(dl+db<tot)}>${inr(dl+db,0)}</td></tr></tbody></table>`+
+      (w.length?"":`<div class="ok">Calculation is correct. Return the document to the party.</div>`);
+  }
+  function render(){$("#ckItems tbody").innerHTML=ck.map(rowHTMLck).join("");upd();}
+  $("#ckItems tbody").addEventListener("input",e=>{
+    const f=e.target.dataset.f;if(!f)return;
+    const r=ck.find(x=>x.id==e.target.closest("tr").dataset.id);r[f]=e.target.value;
+    if(f==="type"){r.cls=defCls(r.type);r.basis="sba";e.target.closest("tr").outerHTML=rowHTMLck(r);}
+    upd();
+  });
+  $("#ckItems tbody").addEventListener("keydown",e=>{if(e.target.dataset.f==="desc"&&e.key==="Enter"){e.preventDefault();e.target.blur();}});
+  $("#ckItems tbody").addEventListener("focusout",e=>{
+    if(e.target.dataset.f!=="desc")return;
+    const v=expandDesc(e.target.value);
+    if(v!==e.target.value){e.target.value=v;ck.find(x=>x.id==e.target.closest("tr").dataset.id).desc=v;}
+  });
+  $("#ckItems tbody").addEventListener("click",e=>{
+    if(!e.target.classList.contains("rm"))return;
+    const id=e.target.closest("tr").dataset.id;ck=ck.filter(x=>x.id!=id);render();
+  });
+  $("#ckAdd").onclick=()=>{ck.push(newCk());render();};
+  $("#ckReset").onclick=()=>{if(!confirm("Clear the Check worksheet?"))return;ck=[newCk()];["ck_doc","ck_dland","ck_gv","ck_ext"].forEach(i=>$("#"+i).value="");render();};
+  $("#ck_loc").addEventListener("change",()=>{$("#f_loc").value=$("#ck_loc").value;$("#f_loc").dispatchEvent(new Event("change"));});
+  $("#f_loc").addEventListener("change",()=>{$("#ck_loc").value=$("#f_loc").value;upd();});["ck_doc","ck_dland","ck_gv","ck_ext"].forEach(i=>$("#"+i).addEventListener("input",upd));
+  $("#ck_btype").addEventListener("change",()=>{ck=ck.map(r=>({...r,type:ccat().types[0],cls:defCls(ccat().types[0]),basis:"sba"}));render();});
+  document.querySelector('.tab[data-tab="check"]').addEventListener("click",upd);
+  ck=[newCk()];render();
+})();
+
+
+/* Amount fields: Indian commas while typing (1000000 -> 10,00,000) and the amount in words below */
+(function(){
+  const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");
+  const group=v=>{
+    v=String(v==null?"":v).replace(/[^0-9.]/g,"");
+    const i=v.indexOf(".");let ip=i<0?v:v.slice(0,i),dp=i<0?"":"."+v.slice(i+1).replace(/\./g,"").slice(0,2);
+    ip=ip.replace(/^0+(?=\d)/,"");
+    const l=ip.slice(-3),r=ip.slice(0,-3);
+    return (r?r.replace(/\B(?=(\d{2})+(?!\d))/g,",")+","+l:l)+dp;
+  };
+  ["f_gv","f_dland","f_dbldg","ck_gv","ck_dland","ck_doc"].forEach(id=>{
+    const el=document.getElementById(id);if(!el)return;
+    const w=document.createElement("div");w.className="sub";w.style.color="#1a2b49";el.insertAdjacentElement("afterend",w);
+    const showW=()=>{const n=parseFloat(desc.get.call(el).replace(/,/g,""))||0;w.textContent=n>0?"Rupees "+words(n)+" Only":"";};
+    Object.defineProperty(el,"value",{
+      get(){return desc.get.call(this).replace(/,/g,"");},
+      set(v){desc.set.call(this,group(v));showW();},
+      configurable:true});
+    el.addEventListener("input",()=>{
+      const old=desc.get.call(el),pos=el.selectionStart||0;
+      const digits=old.slice(0,pos).replace(/[^0-9.]/g,"").length;
+      const nv=group(old);desc.set.call(el,nv);
+      let k=0,p=0;while(p<nv.length&&k<digits){if(/[0-9.]/.test(nv[p]))k++;p++;}
+      try{el.setSelectionRange(p,p);}catch(e){}
+      showW();
+    });
+    showW();
+  });
+})();
+
+
+// Enter moves to the next field (next step)
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Enter"||e.shiftKey||e.ctrlKey||e.altKey||e.isComposing)return;
+  const t=e.target;
+  if(!t||!/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)||t.type==="button"||t.type==="radio")return;
+  e.preventDefault();
+  setTimeout(()=>{
+    const list=[...document.querySelectorAll("input,select,textarea")].filter(x=>!x.disabled&&!x.readOnly&&x.type!=="hidden"&&x.offsetParent!==null&&!x.closest("[hidden]"));
+    const i=list.indexOf(t);
+    if(i>=0&&i<list.length-1){const n=list[i+1];n.focus();if(n.select&&/^(INPUT)$/.test(n.tagName)&&n.type!=="date")try{n.select();}catch(_){}}
+  },0);
+},false);
+
+// Number fields: arrow keys / mouse wheel must not change the value
+document.addEventListener("keydown",e=>{
+  if((e.key==="ArrowUp"||e.key==="ArrowDown")&&e.target&&e.target.type==="number")e.preventDefault();
+},true);
+document.addEventListener("wheel",e=>{
+  const t=e.target;
+  if(t&&t.type==="number"&&document.activeElement===t)t.blur();
+},{passive:true,capture:true});
+// Guideline value is frozen once a street is picked from the list
+(function(){
+  const st=document.getElementById("f_street"),gv=document.getElementById("f_gv");
+  function sync(){const lock=!!st.dataset.cls;gv.readOnly=lock;gv.classList.toggle("gv-locked",lock);gv.title=lock?"Fixed from the guideline list (change the street to change it)":"";}
+  new MutationObserver(sync).observe(st,{attributes:true,attributeFilter:["data-cls"]});
+  sync();
+})();
+
+// Login (skipped when this page is embedded inside the Lease Calculation sheet, which has its own login)
+(function(){
+  const P="change-me",K="biSession";
+  let emb=false;try{emb=window.parent!==window;}catch(e){emb=true;}
+  const b=document.body,out=document.getElementById("biBar"),outBtn=document.getElementById("biOut");
+  function ok(){b.classList.remove("bi-locked");if(!emb)out.hidden=false;try{sessionStorage.setItem(K,"1");}catch(e){}}
+  if(emb)return;
+  let has=false;try{has=sessionStorage.getItem(K)==="1";}catch(e){}
+  if(!has)b.classList.add("bi-locked");else out.hidden=false;
+  document.getElementById("biForm").addEventListener("submit",e=>{
+    e.preventDefault();
+    if(document.getElementById("biPass").value===P){document.getElementById("biMsg").textContent="";document.getElementById("biPass").value="";ok();}
+    else document.getElementById("biMsg").textContent="Wrong password.";
+  });
+  outBtn.addEventListener("click",()=>{try{sessionStorage.removeItem(K);}catch(e){}out.hidden=true;b.classList.add("bi-locked");});
+})();
+</script>
+<script>
+/* Keeps the unfinished inspection form when the page is reloaded. */
+(function(){
+  const K="sheetSave.inspection",F=["date","loc","btype","village","street","gv","extent","dland","dbldg","nature","sn","sd"];
+  const get=()=>{const o={doc:docRaw,cls:$("#f_street").dataset.cls||"",share:$("#f_share").checked,rows:rows.map(({id,...r})=>r)};F.forEach(f=>o[f]=$("#f_"+f).value);return o;};
+  const sig=o=>JSON.stringify({...o,date:""});
+  const base=sig(get());let last=JSON.stringify(get()),timer=null;
+  function stop(){try{return !!window.parent.__svStop;}catch(e){return false;}}
+  window.__biSave=function(){
+    clearTimeout(timer);if(stop())return;
+    const o=get(),j=JSON.stringify(o);if(j===last)return;
+    try{if(sig(o)===base)localStorage.removeItem(K);else localStorage.setItem(K,JSON.stringify({v:1,d:o}));last=j;}
+    catch(e){$("#saveMsg").textContent="The browser could not keep this unfinished form.";}
+  };
+  try{
+    const s=JSON.parse(localStorage.getItem(K)||"null");
+    if(s&&s.v===1&&Array.isArray(s.d.rows)){
+      const e=s.d,g=v=>v==null?"":String(v);
+      F.forEach(f=>{if(e[f]!==undefined)$("#f_"+f).value=g(e[f]);});
+      setDoc(e.doc);$("#f_share").checked=!!e.share;$("#shareBox").hidden=!e.share;$("#f_street").dataset.cls=g(e.cls);
+      if(e.cls)$("#streetNote").textContent=`Guideline value ₹ ${inr(parseFloat(e.gv)||0,0)}/sq.ft · ${e.cls}`;
+      const r=e.rows.filter(x=>TYPES[x.type]).map(x=>({desc:g(x.desc),type:x.type,cls:x.cls,area:g(x.area),basis:x.basis==="carpet"?"carpet":"sba",age:g(x.age),id:++uid}));
+      rows=r.length?r:[newRow()];render();last=JSON.stringify(get());
+    }
+  }catch(e){}
+  ["input","change","click"].forEach(t=>document.addEventListener(t,()=>{clearTimeout(timer);timer=setTimeout(window.__biSave,400);},true));
+  window.addEventListener("pagehide",window.__biSave);
+})();
+</script>
+<script>
+/* Building Inspection Report (Word). Copies the page's own printed report; does no calculation of its own.
+   "Points to check" lists gaps in the entries that could change the result. */
+(function(){
+  const T=e=>e?e.textContent.replace(/\s+/g,' ').trim():"";
+  const inner=(e,sep)=>{const k=e.cloneNode(true);k.querySelectorAll("sup").forEach(s=>s.replaceWith("ⁿ"));k.querySelectorAll("br").forEach(b=>b.replaceWith("\u0001"));return k.textContent.split("\u0001").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean).join(sep);};
+  /* a merged cell after the first one becomes blank cells, which the Word table needs */
+  const grid=t=>[...t.rows].map(r=>[...r.cells].flatMap((c,i)=>i?[inner(c," "),...Array(c.colSpan-1).fill("")]:[inner(c," ")]));
+  function points(S){
+    const p=[],d=$("#f_date").value,iso=x=>x.split(".").reverse().join("-"),per=T(document.querySelector(".period b")).split(" to ");
+    if(d&&per.length===2&&(d<iso(per[0])||d>iso(per[1])))p.push(`The date of inspection (${d.split("-").reverse().join("-")}) is outside the rate period ${per.join(" to ")}. The building rates may be out of date.`);
+    if(!d)p.push("The date of inspection is not entered.");
+    const miss=[];if(!docRaw)miss.push("document no.");if(!S.village)miss.push("village");if(!S.street)miss.push("street");
+    if(miss.length)p.push("Not entered: "+miss.join(", ")+".");
+    if(!S.ext||!S.gv)p.push(`${!S.ext&&!S.gv?"The extent and guideline value are":!S.ext?"The extent is":"The guideline value is"} not entered, so the land value is 0.`);
+    const nm=(r,i)=>`${i+1}${r.desc?" ("+expandDesc(r.desc)+")":""}`,list=f=>rows.map((r,i)=>f(r)?nm(r,i):"").filter(Boolean).join(", ");
+    if(!rows.length)p.push("No building component is entered.");
+    const a=list(r=>!(parseFloat(r.area)>0)),g=list(r=>r.age===""),l=list(r=>r.type==="lig"&&calc(r).area>1500);
+    if(a)p.push(`Component ${a}: area is not entered, so the value is 0.`);
+    if(g)p.push(`Component ${g}: age is not entered, so no depreciation is applied.`);
+    if(l)p.push(`Component ${l}: LIG type above 1500 sq.ft. Consider HIG.`);
+    if($("#f_share").checked&&(!shareInfo().ok||$("#f_sn").value===""||$("#f_sd").value===""))p.push("Share is ticked but the fraction is missing or not valid, so the full value is used.");
+    const L=$("#f_dland").value!=="",B=$("#f_dbldg").value!=="";
+    if(!L&&!B)p.push("The document’s land and building values are not entered, so the valuation check is not included.");
+    else if(!L&&S.land>0||!B&&S.bldg>0)p.push(`The document’s ${L?"building":"land"} value is not entered. It is shown as 0 and any shortfall in it is left out of the fee.`);
+    return p;
+  }
+  function body(W){
+    buildReport();
+    const R=$("#report"),S=summary(),pts=points(S);let b=W.para(T(R.querySelector("h1")),"Title")+W.para(T(R.querySelector(".basis")));
+    const m=[...R.querySelector(".meta").children],info=[["Document No.",docFull()||"—"]];
+    for(let i=0;i<m.length;i+=2)info.push([T(m[i]),inner(m[i+1]," – ")]);
+    b+=W.table(info,{w:[3000,6638],label:1});
+    if(pts.length)b+=W.para("Points to check before using this report","Heading1")+pts.map(W.bullet).join("");
+    b+=W.para("1. Valuation","Heading1")+W.table(grid(R.querySelector("table.val")),{w:[1300,1700,1700,1500,1700,1738],num:[1,2,3,4,5],head:1});
+    const comp=[...R.querySelectorAll("table")].find(t=>t.tFoot),c=grid(comp);
+    b+=W.para("2. Building components","Heading1")+W.table(c,{w:[400,1100,1380,1330,1120,560,960,520,960,1308],num:[4,5,6,7,8,9],head:1,total:[c.length-1],keepEnd:1,sz:16});
+    b+=W.para("3. Total value, stamp duty and registration fee","Heading1");
+    R.querySelectorAll(".words").forEach(w=>inner(w,"\u0001").split("\u0001").forEach(x=>b+=W.para(x)));
+    const chk=[...R.querySelectorAll("table.chk")];
+    if(chk.length){
+      b+=W.para("4. Valuation check","Heading1");
+      const w=R.querySelector(".warnbox");if(w)inner(w,"\u0001").split("\u0001").forEach(x=>b+=W.lead(x));
+      const v=grid(chk[0]);b+=W.table(v,{w:[4038,2800,2800],num:[1,2],head:1,total:[v.length-1]})+W.para("");
+      const f=grid(chk[1]);b+=f.length>1?W.table(f,{w:[6038,3600],num:[1],total:f.map((r,i)=>/^(Compounding fee|Total payable)/.test(r[0])?i:-1)}):W.para(f[0][0]);
+    }
+    b+=W.para("")+W.para(inner(R.querySelector(".formula")," "))+W.para("")+W.lead("");
+    const s=inner(R.querySelector(".signed"),"\u0001").split("\u0001");s.forEach((x,i)=>b+=(i<s.length-1?W.lead:W.para)(x));
+    return{b,pts};
+  }
+  $("#wordBtn").onclick=()=>{
+    const msg=$("#saveMsg");
+    try{
+      const W=window.parent.__wordReport,o=body(W),n=W.save(o.b,"Building_Inspection_Report",docFull());
+      msg.textContent=`Word report created: ${n}`+(o.pts.length?`. ${o.pts.length} point${o.pts.length>1?"s":""} to check, listed in the report.`:"");
+    }catch(e){msg.textContent="The Word report could not be created: "+e.message;}
+  };
+})();
+</script>
+</body>
+</html>

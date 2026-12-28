@@ -1,0 +1,115 @@
+import json
+import tempfile
+import uuid
+from pathlib import Path
+
+from django.test import override_settings
+from django.urls import reverse
+
+from offices.models import HistoryEntry, WorkItem
+
+from .test_access import Base
+
+ROWS = [{"tp": "TP/100000001/2026", "nature": "Sale"}, {"tp": "TP/100000002/2026"}]
+START, END = "<body><script>var dcRows = ", ";\n var x;</script></body>"
+
+
+class WorkListTests(Base):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "sheet.html"
+        self.path.write_text(START + json.dumps(ROWS) + END, encoding="utf-8")
+        settings = override_settings(SHEET_FILE=self.path)
+        settings.enable()
+        self.addCleanup(settings.disable)
+
+    def rows(self, name):
+        self.sign_in(name)
+        page = self.client.get(reverse("sheet_file")).content.decode()
+        self.assertTrue(page.startswith(START))
+        return json.JSONDecoder().raw_decode(page, len(START))[0]
+
+    def save(self, key, version, row=None, **more):
+        return self.client.post(
+            reverse("work_list_save"),
+            json.dumps({"key": str(key), "version": version, "row": row, **more}),
+            content_type="application/json",
+        )
+
+    def test_rows_are_imported_once_for_each_office(self):
+        first = self.rows("staff")
+        self.assertEqual([r["tp"] for r in first], [r["tp"] for r in ROWS])
+        self.assertEqual(self.rows("officer"), first)
+        self.assertEqual(WorkItem.objects.count(), 2)
+
+    def test_a_viewer_reads_but_does_not_import_or_save(self):
+        self.assertEqual(self.rows("viewer"), ROWS)
+        self.assertFalse(WorkItem.objects.exists())
+        self.assertEqual(self.save(uuid.uuid4(), 0, {"tp": "x"}).status_code, 403)
+        self.sign_in("boss")
+        self.assertEqual(self.save(uuid.uuid4(), 0, {"tp": "x"}).status_code, 403)
+
+    def test_added_changed_and_deleted_rows_stay_after_a_refresh(self):
+        first, second = self.rows("staff")
+        key = uuid.uuid4()
+        new = {"tp": "TP/100000003/2026", "remark": "தமிழ்", "files": ["a.pdf"]}
+        self.assertEqual(self.save(key, 0, new).json(), {"version": 1})
+        self.assertEqual(self.save(key, 0, new).json(), {"version": 1})  # repeated
+        self.save(first["_key"], 1, first | {"village": "Samplevakkam"})
+        self.save(second["_key"], 1, delete=True)
+        rows = self.rows("viewer")
+        self.assertEqual([r["tp"][-6] for r in rows], ["1", "3"])
+        self.assertEqual(rows[0]["village"], "Samplevakkam")
+        self.assertEqual(rows[1]["remark"], "தமிழ்")
+        self.assertEqual(rows[1]["files"], ["a.pdf"])
+
+    def test_deleting_every_row_does_not_import_them_again(self):
+        for row in self.rows("staff"):
+            self.save(row["_key"], 1, delete=True)
+        self.assertEqual(self.rows("staff"), [])
+
+    def test_newer_work_is_never_overwritten(self):
+        row = self.rows("officer")[0]
+        self.save(row["_key"], 1, row | {"village": "First"})
+        self.sign_in("staff")
+        answer = self.save(row["_key"], 1, row | {"village": "Second"})
+        self.assertEqual(answer.status_code, 409)
+        self.assertEqual(answer.json()["row"]["village"], "First")
+        self.assertEqual(self.save(row["_key"], 1, delete=True).status_code, 409)
+        self.assertEqual(self.rows("staff")[0]["village"], "First")
+
+    def test_offices_do_not_share_rows(self):
+        row = self.rows("staff")[0]
+        self.rows("other")
+        self.save(row["_key"], 1, row | {"village": "Elsewhere"})
+        self.assertNotIn("Elsewhere", json.dumps(self.rows("staff")))
+
+    def test_text_cannot_break_out_of_the_page(self):
+        self.rows("staff")
+        self.save(uuid.uuid4(), 0, {"tp": "</script><b>", "extra": "x"})
+        page = self.client.get(reverse("sheet_file")).content.decode()
+        self.assertNotIn("</script><b>", page)
+        row = self.rows("staff")[-1]
+        self.assertEqual(row["tp"], "</script><b>")
+        self.assertNotIn("extra", row)
+
+    def test_bad_requests_are_refused(self):
+        self.sign_in("staff")
+        for row in [None, {"tp": 5}, {"tp": "x" * 5001}, {"files": "x"}]:
+            self.assertEqual(self.save(uuid.uuid4(), 0, row).status_code, 400)
+        self.assertEqual(self.save("no", 0, {}).status_code, 400)
+
+    def test_history_has_one_line_for_a_spell_of_typing(self):
+        row = self.rows("staff")[0]
+        for version, village in enumerate(["S", "Sa", "Sam"], 1):
+            self.save(row["_key"], version, row | {"village": village})
+        changed = HistoryEntry.objects.filter(action="Changed work list row")
+        self.assertEqual(changed.count(), 1)
+
+    def test_a_sheet_without_a_work_list_is_left_alone(self):
+        self.path.write_text("<body>Hello</body>", encoding="utf-8")
+        self.sign_in("staff")
+        page = self.client.get(reverse("sheet_file")).content
+        self.assertTrue(page.startswith(b"<body>Hello"))
+        self.assertIn(b'data-save=""', page)

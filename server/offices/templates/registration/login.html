@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}{% block width %}narrow{% endblock %}
+{% block content %}<form method="post" class="card"><h1>Sign in</h1>{% csrf_token %}
+{% for e in form.non_field_errors %}<p class="msg error">{{ e }}</p>{% endfor %}
+{% for field in form %}{% include "_field.html" %}{% endfor %}<input type="hidden" name="next" value="{{ next }}"><button class="btn wide">Sign in</button>
+<p class="hint">Logins are created by your administrator. If you have forgotten your password, ask them to reset it.</p></form>{% endblock %}

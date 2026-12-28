@@ -1,0 +1,31 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Lease Calculation{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'app.css' %}">
+<script src="{% static 'app.js' %}" defer></script>
+</head>
+<body>
+{% if user.is_authenticated %}
+<header>
+  <strong>{% if user.is_admin %}Admin Portal{% else %}{{ user.office.name }}{% endif %}</strong>
+  <nav>
+    {% if user.is_admin %}<a href="{% url 'admin_home' %}">Offices and logins</a>
+    {% else %}<a href="{% url 'case_list' %}">Lease calculations</a>
+    <a href="{% url 'sheet' %}">Full sheet</a>
+    {% if user.is_officer %}<a href="{% url 'history' %}">History</a>{% endif %}{% endif %}
+  </nav>
+  <div class="me"><span>{{ user.display_name }}</span>
+    <a href="{% url 'password_change' %}">Password</a>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Sign out</button></form>
+  </div>
+</header>
+{% endif %}
+<main class="{% block width %}{% endblock %}">
+{% for m in messages %}<p class="msg {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

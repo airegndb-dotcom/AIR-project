@@ -1,0 +1,114 @@
+"""The work list of the full sheet, kept in the database for each office."""
+
+import json
+import re
+import uuid
+from datetime import timedelta
+
+from django.utils import timezone
+
+from .models import Office, WorkItem, record
+
+FIELDS = (
+    "tp nature pr village street street2 ts sno extent built floor ref regno "
+    "remark refusal statusOv"
+).split()
+START = re.compile(r"\bvar dcRows\s*=\s*(?=\[)")
+MAX_TEXT = 5000
+QUIET = timedelta(minutes=10)
+
+
+def _clean(row):
+    """Only the known fields, so nothing else can get into the page."""
+    if not isinstance(row, dict):
+        raise ValueError("This row could not be understood.")
+    data = {name: row.get(name) or "" for name in FIELDS}
+    files = row.get("files") or []
+    if not isinstance(files, list) or len(files) > 100:
+        raise ValueError("This row has too many files.")
+    if not all(isinstance(v, str) for v in [*data.values(), *files]):
+        raise ValueError("This row could not be understood.")
+    if any(len(v) > MAX_TEXT for v in [*data.values(), *files]):
+        raise ValueError(f"A field is longer than {MAX_TEXT} characters.")
+    return data | {"files": files}
+
+
+def _import(user, rows):
+    """The first time an office opens the sheet, its rows move to the database."""
+    # Locking the office stops two people from importing the rows twice.
+    office = Office.objects.select_for_update().get(pk=user.office_id)
+    if not rows or WorkItem.objects.filter(office=office).exists():
+        return
+    WorkItem.objects.bulk_create(
+        WorkItem(office=office, key=uuid.uuid4(), data=_clean(row), updated_by=user)
+        for row in rows
+    )
+    record(user, "Imported work list", detail=f"{len(rows)} rows from the sheet")
+
+
+def fill(page, user):
+    """Puts the office's saved rows into the page. Also returns whether it could."""
+    text = page.decode("utf-8")
+    start = START.search(text)
+    try:
+        rows, end = json.JSONDecoder().raw_decode(text, start.end())
+        items = WorkItem.objects.filter(office_id=user.office_id)
+        if user.can_edit and not items.exists():
+            _import(user, rows)
+    except (AttributeError, ValueError):
+        return page, False  # a sheet without a work list we know: leave it alone
+    if items.exists():
+        rows = [
+            i.data | {"_key": str(i.key), "_version": i.version}
+            for i in items.filter(deleted=False)
+        ]
+    # "<" could otherwise end the script early.
+    saved = json.dumps(rows).replace("<", "\\u003c")
+    return (text[: start.end()] + saved + text[end:]).encode(), True
+
+
+def parse(body):
+    try:
+        sent = json.loads(body)
+        key, version = uuid.UUID(sent["key"]), int(sent["version"])
+        delete = sent.get("delete") is True
+        row = sent.get("row")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise ValueError("This row could not be understood.") from None
+    return key, version, None if delete else _clean(row)
+
+
+def save(user, key, version, data):
+    """Saves a row, or deletes it when data is None. Never overwrites newer work."""
+    Office.objects.select_for_update().get(pk=user.office_id)
+    item = WorkItem.objects.filter(office_id=user.office_id, key=key).first()
+    if item is None:
+        if data is None:
+            return {"version": 0}, 200
+        item = WorkItem.objects.create(
+            office_id=user.office_id, key=key, data=data, updated_by=user
+        )
+        record(user, "Added work list row", detail=data["tp"])
+        return {"version": item.version}, 200
+    if data == (None if item.deleted else item.data):
+        return {"version": item.version}, 200  # a repeated save
+    if version != item.version:
+        return {
+            "error": "Someone else changed this row.",
+            "who": item.updated_by.display_name,
+            "version": item.version,
+            "row": None if item.deleted else item.data,
+        }, 409
+    # Typing saves often, so the history gets one line for each spell of editing.
+    recent = item.updated_at > timezone.now() - QUIET and item.updated_by == user
+    if data is None:
+        record(user, "Deleted work list row", detail=item.data["tp"])
+        item.deleted = True
+    else:
+        if item.version == 1 or not recent:
+            record(user, "Changed work list row", detail=data["tp"])
+        item.data, item.deleted = data, False
+    item.version += 1
+    item.updated_by = user
+    item.save()
+    return {"version": item.version}, 200
