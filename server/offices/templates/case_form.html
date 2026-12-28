@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>{% if case.pk %}Edit {{ case.number }}{% else %}New lease calculation{% endif %}</h1>
-<form method="post" id="lease" data-preview="{% url 'preview' %}">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+<form method="post" id="lease" data-preview="{% url 'preview' %}">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}"><input type="hidden" name="opened_by" value="{{ opened_by }}">
 {% for e in case_form.non_field_errors %}<p class="msg error">{{ e }}</p>{% endfor %}
 {% for e in inputs.non_field_errors %}<p class="msg error">{{ e }}</p>{% endfor %}
 <div class="split"><div>

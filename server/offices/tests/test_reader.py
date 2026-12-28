@@ -4,6 +4,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase
 from django.urls import reverse
 from docx import Document
@@ -190,6 +191,44 @@ class TamilTests(SimpleTestCase):
             text, notes = read_text("a.png", saved(picture(), "PNG"))
         self.assertIn("SALE", text)
         self.assertIn("not installed", notes[-1])
+
+
+class MissingTamilReaderTests(SimpleTestCase):
+    """The library loads each reader on first use, so a failed download shows late."""
+
+    def setUp(self):
+        from rapidocr import RapidOCR
+
+        load, self.tries = RapidOCR._load_rec_model, 0
+
+        def offline(engine):
+            if engine.cfg.Rec.lang_type.value == "ta":
+                self.tries += 1
+                raise OSError("no internet")
+            return load(engine)
+
+        for change in [
+            patch.object(RapidOCR, "_load_rec_model", offline),
+            patch.object(reader, "_engines", {}),
+            patch.object(reader, "_retry_at", 0),
+        ]:
+            change.start()
+            self.addCleanup(change.stop)
+
+    def test_english_scans_are_still_read(self):
+        with self.assertLogs("offices.reader", "WARNING"):
+            for _ in range(2):
+                text, notes = read_text("a.png", saved(picture(), "PNG"))
+                self.assertIn("SALE", text)
+                self.assertIn("not installed", notes[-1])
+        self.assertEqual(self.tries, 1)  # not a slow download for every scan
+
+    def test_the_command_does_not_claim_success(self):
+        with (
+            self.assertLogs("offices.reader", "WARNING"),
+            self.assertRaisesMessage(CommandError, "could not be downloaded"),
+        ):
+            call_command("get_reader")
 
 
 class UploadTests(Base):

@@ -276,6 +276,27 @@ class CaseTests(Base):
         case.refresh_from_db()
         self.assertEqual(case.lessor, "First")
 
+    def test_a_form_opened_by_another_login_is_not_saved(self):
+        case = self.make()
+        url = reverse("case_edit", args=[case.pk])
+        me = User.objects.get(username="staff").pk
+        self.assertContains(self.client.get(url), f'name="opened_by" value="{me}"')
+        form = FORM | {"lessor": "Changed", "version": 1, "opened_by": me}
+        for name, target in [("officer", url), ("other", reverse("case_new"))]:
+            self.sign_in(name)
+            reply = self.client.post(target, form)
+            self.assertContains(reply, "Someone else has signed in", status_code=400)
+            self.assertContains(reply, f'name="opened_by" value="{me}"', status_code=400)
+        self.assertEqual(LeaseCase.objects.count(), 1)
+        self.sign_in("staff")
+        self.assertEqual(self.client.post(url, form).status_code, 302)
+
+    def test_dates_at_the_end_of_the_calendar_are_refused(self):
+        self.sign_in("staff")
+        dates = {"start_date": "9990-01-01", "end_date": "9999-12-31"}
+        reply = self.client.post(reverse("preview"), FORM | dates)
+        self.assertContains(reply, "check these dates")
+
     def test_officer_cannot_approve_a_version_they_have_not_seen(self):
         case = self.make()
         self.client.post(

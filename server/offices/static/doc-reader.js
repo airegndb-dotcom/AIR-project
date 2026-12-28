@@ -14,6 +14,12 @@
   const button = (text, onclick) => el('button', { type: 'button', className: 'btn-reset', textContent: text, onclick });
   const rows = window.__dcRows(); // the sheet's own list, changed by the sheet itself
   let busy = false;
+  // Signing in again in another tab changes the token, so the newest one is used. The server
+  // refuses the request if that was a different login from the one that opened this page.
+  const headers = () => ({
+    'X-CSRFToken': document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] || script.dataset.token,
+    'X-Sheet-User': script.dataset.user,
+  });
 
   document.head.append(el('style', { textContent:
     '#upState{align-self:center;font-size:13px}#upState.up-bad{color:var(--red);font-weight:600}.up-cell{white-space:nowrap}.up-cell small{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;margin-top:3px}' +
@@ -78,7 +84,7 @@
     try {
       const form = new FormData();
       form.append('file', file);
-      const reply = await fetch(script.dataset.url, { method: 'POST', body: form, redirect: 'error', headers: { 'X-CSRFToken': script.dataset.token } });
+      const reply = await fetch(script.dataset.url, { method: 'POST', body: form, redirect: 'error', headers: headers() });
       answer = await reply.json();
       if (!reply.ok) throw new Error(answer.error);
     } catch (error) {
@@ -150,7 +156,7 @@
     ...rows.filter(row => known.has(row) ? known.get(row).text !== content(row) : !blank(row)).map(row => [row, false]),
     ...[...known.keys()].filter(row => !rows.includes(row)).map(row => [row, true]),
   ].filter(([row]) => !known.get(row)?.stuck);
-  const stuck = () => [...known.values()].some(item => item.stuck);
+  const stuck = () => [...known].find(([, item]) => item.stuck);
   const show = (text, bad) => { state.textContent = text; state.className = bad ? 'up-bad' : ''; };
 
   function changed() {
@@ -166,11 +172,11 @@
     const text = content(row);
     const reply = await fetch(script.dataset.save, {
       method: 'POST', redirect: 'error', keepalive: true,
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': script.dataset.token },
+      headers: { 'Content-Type': 'application/json', ...headers() },
       body: JSON.stringify({ key: item.key, version: item.version, delete: gone, row: JSON.parse(text) }),
     });
     const answer = await reply.json();
-    if (reply.status === 409) return clash(row, item, gone, answer);
+    if (reply.status === 409) { item.stuck = answer; return; }
     if (!reply.ok) throw new Error(answer.error);
     item.version = answer.version;
     item.text = text;
@@ -183,7 +189,7 @@
     clearTimeout(timer);
     try {
       for (let list = pending(); list.length; list = pending()) for (const [row, gone] of list) await send(row, gone);
-      if (!stuck()) show('✓ All changes saved');
+      settled();
     } catch (error) {
       const reason = error instanceof TypeError || error instanceof SyntaxError ? 'Check the connection, or sign in again in another tab.' : error.message;
       show('Not saved. ' + reason + ' ', true);
@@ -193,27 +199,30 @@
     }
   }
 
-  // Two people changed one row: nothing is lost until this person has chosen.
-  function clash(row, item, gone, theirs) {
-    item.stuck = true;
+  // Two people changed one row: nothing is lost until this person has chosen. Several rows can
+  // wait at once, so they are asked about one by one, and "saved" is only said after the last.
+  function settled() {
+    const next = stuck();
+    if (!next) return show('✓ All changes saved');
+    const [row, item] = next, theirs = item.stuck;
     show(`${theirs.who} also changed ${row.tp || 'this row'}${theirs.row ? '' : ' (deleted it)'}. Your version is not saved. `, true);
-    const done = () => { item.version = theirs.version; item.stuck = false; };
+    const done = () => { item.version = theirs.version; item.stuck = null; };
     state.append(
       button('Keep mine', () => { done(); save(); }),
       ' ',
       button('Use theirs', () => {
         done();
+        const at = rows.indexOf(row);
         if (theirs.row) {
           delete row.files;
           Object.assign(row, theirs.row);
           item.text = content(row);
-          if (gone) rows.push(row);
+          if (at < 0) rows.push(row);
         } else {
           known.delete(row);
-          if (!gone) rows.splice(rows.indexOf(row), 1);
+          if (at >= 0) rows.splice(at, 1);
         }
         $('dcClose').click(); // redraws the list
-        show('✓ All changes saved');
         save();
       }),
     );

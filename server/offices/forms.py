@@ -9,6 +9,7 @@ from .models import LeaseCase, Office, User
 
 MAX_AMOUNT = 1e12
 MAX_YEARS = 200
+START_YEARS = range(1900, 2201)
 
 
 class LoginForm(AuthenticationForm):
@@ -78,7 +79,7 @@ class LeaseInputsForm(forms.Form):
         if start and end:
             if end < start:
                 self.add_error("end_date", "The end date is before the start date.")
-            elif start.year < 1900 or end.year > start.year + MAX_YEARS:
+            elif start.year not in START_YEARS or end.year > start.year + MAX_YEARS:
                 self.add_error("end_date", "Please check these dates.")
         payments = []
         amount_field = forms.FloatField(min_value=0, max_value=MAX_AMOUNT)

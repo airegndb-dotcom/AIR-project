@@ -70,7 +70,8 @@ service sees the file and it is not kept. The rules are in `offices/reader.py`.
 Scans are read in English and Tamil, and every value should be checked by a person.
 PDF pages with Tamil text are read as pictures, because PDFs often store Tamil
 letters out of order. The Tamil reader is one 8 MB file. `manage.py get_reader`
-downloads it once from modelscope.cn; after that no internet is needed.
+downloads it once from modelscope.cn; after that no internet is needed. Without it,
+scans are read in English only and a note says so. The server log has the reason.
 
 ### The saved work list
 
@@ -79,6 +80,9 @@ the database for their office. After that, every added, changed or deleted row i
 saved automatically and is there after a refresh, for everyone in the office. If
 two people change one row, the second is asked which version to keep. Deleted rows
 are hidden, not erased. The rest of the sheet is not saved on the server.
+
+The list always comes from the server. The sheet's own **Restore backup**, **Undo** and
+**Clear this tab** buttons therefore do not change the work list here.
 
 ## Settings for a real installation
 
@@ -108,7 +112,7 @@ until the tests pass, and change `RULES_VERSION`.
 
 ## Not done yet
 
-- Building inspection, legal heirs, targets and the work list
+- Building inspection, legal heirs and targets as server pages
 - A screen for changing rates (they are in `offices/lease.py`)
 - Tamil screens
 - An independent security test, which is needed before real data is used
