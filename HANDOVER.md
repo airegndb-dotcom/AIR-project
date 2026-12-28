@@ -21,6 +21,8 @@ Never commit the office version, a backup file or a real report.
 
 | Path | What it is |
 |---|---|
+| `original/Original.html` | The owner's first version (0.1), cleaned, for comparison only |
+| `docs/samples/` | Sample Word reports and screenshots, with invented data |
 | `src/sheet.html` | The main sheet: all tabs, styles and scripts |
 | `src/building-inspection.html` | The Building Inspection tab, shown in an iframe |
 | `build.py` | Puts both into `dist/Lease_Calculation_Sheet.html` |
