@@ -57,23 +57,27 @@ inside `#saveBackupAddon`.
 ## Known issues
 
 1. **Building rates have expired.** They cover 16.08.2025 to 15.08.2026. Later
-   dates are accepted with no warning on screen; only the Word report warns.
-   The owner will supply the new schedule. Plan: choose rates by inspection date
-   and keep the old ones for earlier inspections.
+   dates are accepted, with a warning on screen and in the Word report. The owner
+   will supply the new schedule. Plan: choose rates by inspection date and keep the
+   old ones for earlier inspections.
 2. **Heirs who died after the owner.** The share table assumes a deceased child
    died before the owner. The owner chose to keep a warning in the report and
    leave the rule unchanged. Do not change it without their confirmation.
 3. A spouse or parent marked both "Surviving" and deceased still gets a share.
    The report warns about it.
 4. **The sheet has no login.** The inspection page skips its password when it is
-   opened inside the sheet, so the password never appears there. A code comment
-   says the sheet has its own login, but it does not. The password only shows if
+   opened inside the sheet, so the password never appears there. It only shows if
    the page is opened by itself, and it is readable in the page source. Anyone
    who can open the file can see everything in it. Online use needs a real login
    on a server.
 5. Two open windows can overwrite each other. The sheet warns, but the last
    change wins.
 6. The "Check" worksheet in Building Inspection is not saved.
+7. On the office server, everything in the sheet except the work list still stays in
+   the browser (tokens, saved entries, inspections). People who share a computer see
+   each other's, even from another office.
+8. `OfficeServer.bat` downloads the `feature/office-server` branch. Change `CODE` in
+   it to `main` when that branch is merged, or new downloads stop working.
 
 Rules the owner has not confirmed: exactly 30 years and exactly 99 years both use
 the 4% slab; parking and maintenance ignore leftover days; a lease starting on
@@ -90,17 +94,16 @@ The multi-user version has begun in `server/`. See [server/README.md](server/REA
 1. Clone the `feature/office-server` branch. It holds everything.
 2. Follow [server/README.md](server/README.md) to run it with the demo logins.
 3. Run `manage.py get_reader` once, then the server tests, then `npm test`.
-4. Review pull request 1 (the sheet), then 3 (the office server). Merge them in
+4. Read [docs/WORKFLOW.md](docs/WORKFLOW.md) for how the parts fit together.
+5. Review pull request 1 (the sheet), then 3 (the office server). Merge them in
    that order. Pull request 2 (Record Room page) is separate.
 
 Ask the owner privately for the office version of the sheet if you need it.
 
 ## Next steps
 
-1. Show the real cause when the Tamil reader is missing. Scans are now refused
-   as "damaged".
-2. New building rate schedule (waiting for the owner), with a screen where the
+1. New building rate schedule (waiting for the owner), with a screen where the
    administrator can change rates.
-3. Building inspection and legal heirs as server pages, like lease calculation.
-4. Target and daily Word reports.
-5. An independent security test and real hosting, before any real data is used.
+2. Building inspection and legal heirs as server pages, like lease calculation.
+3. Target and daily Word reports.
+4. An independent security test and real hosting, before any real data is used.

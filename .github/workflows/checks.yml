@@ -21,3 +21,54 @@ jobs:
       - run: pre-commit run --all-files --show-diff-on-failure
         env:
           SKIP: no-commit-to-branch
+
+  sheet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm test
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # PostgreSQL is what a real installation uses.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    env:
+      APP_DEV: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - run: pip install -r requirements.txt
+      # The download site is outside our control. Without it, one Tamil test is skipped.
+      - run: python manage.py get_reader
+        continue-on-error: true
+      - run: python manage.py makemigrations --check --dry-run
+      - name: Tests with SQLite
+        run: python manage.py test offices
+      - name: Tests with PostgreSQL
+        run: python manage.py test offices
+        env:
+          APP_DB_NAME: postgres
+          APP_DB_USER: postgres

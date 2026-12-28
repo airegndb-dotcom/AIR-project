@@ -1,0 +1,102 @@
+# How it works and how to build it
+
+A map of the project for a new developer. [HANDOVER.md](../HANDOVER.md) has the
+known issues, and [server/README.md](../server/README.md) has the server settings.
+
+## Two products, one set of rules
+
+| | The sheet | The office server |
+|---|---|---|
+| For | One person, offline | Several offices, with logins |
+| Code | `src/` (plain JavaScript) | `server/` (Python, Django) |
+| Data | The browser's `localStorage` | PostgreSQL, or SQLite for a trial |
+| Lease rules | `calculate()` in `src/sheet.html` | `server/offices/lease.py` |
+
+The lease rules exist twice. 300 figures taken from the sheet
+(`server/offices/tests/lease_cases.json`) prove that both give the same answer.
+
+```mermaid
+flowchart LR
+  A[src/sheet.html] --> C[build.py]
+  B[src/building-inspection.html] --> C
+  C --> D[dist/Lease_Calculation_Sheet.html]
+  D -->|opened as a file| E[One person]
+  D -->|saved as server/private/sheet.html| F[Office server]
+  F --> G[Offices with logins]
+  F <--> H[(Database)]
+```
+
+## What happens in the office
+
+```mermaid
+flowchart TD
+  A[Administrator creates an office and its logins] --> B[Person signs in and sets their own password]
+  B --> C[Full sheet: work list, inspection, legal heirs, targets]
+  B --> D[Lease calculations]
+  C --> E[Upload a document: the server reads it and fills in empty fields]
+  E --> F[A person checks the values]
+  F --> G[(Work list rows are saved for the office)]
+  D --> H[Staff save a draft: the server calculates]
+  H --> I{Officer checks it}
+  I -->|approves| J[Locked. Word report without DRAFT]
+  J -->|reopens with a reason| H
+```
+
+Lease changes, approvals, work list changes and login changes are written to the
+history.
+
+## One request, step by step
+
+1. `config/urls.py` and `offices/urls.py` choose the view.
+2. Middleware asks for a login, blocks closed offices and forces the change of a
+   temporary password (`offices/middleware.py`).
+3. `@member`, `@editor`, `@officer` or `@admin` on the view checks the role.
+4. `cases_for(user)` limits calculations to the person's own office. Always read
+   them through it.
+5. A form checks the input, then `lease.calculate()` works out the figures.
+6. The inputs, the result and a version number are saved together. A save based on
+   an old version is refused, so nobody overwrites newer work.
+
+## Build and run it
+
+```bash
+npm install && npx playwright install chromium
+npm run build                    # makes dist/Lease_Calculation_Sheet.html
+
+cd server
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+export APP_DEV=1
+mkdir -p private && cp ../dist/Lease_Calculation_Sheet.html private/sheet.html
+.venv/bin/python manage.py get_reader     # once, for Tamil scans
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py create_demo    # prints the demo logins
+.venv/bin/python manage.py runserver      # http://localhost:8000
+```
+
+## Making a change
+
+1. Branch, then write a test that fails.
+2. Change the code until these pass: `npm run build && npm test`, and in `server/`
+   `APP_DEV=1 .venv/bin/python manage.py test offices`.
+3. Open a pull request. GitHub runs the same tests, the server ones with both
+   SQLite and PostgreSQL.
+
+| To change | Edit | Remember |
+|---|---|---|
+| A lease rule or rate | `src/sheet.html`, then `server/offices/lease.py` | Follow "Tests" in `server/README.md`, and change `RULES_VERSION` |
+| Building rates | `src/building-inspection.html` | Also the period in `.period` and in the report heading |
+| What is found in documents | `server/offices/reader.py` | It must never guess |
+| Who may do what | The decorators in `server/offices/views.py` | Add a test for each role |
+| A database table | `server/offices/models.py` | Run `manage.py makemigrations` |
+
+## What to build next
+
+1. **New building rates.** The current ones ended on 15.08.2026. Needs the new
+   schedule from the owner. Keep the old rates for earlier inspections.
+2. **Rates in the database**, with a start date and an administrator screen.
+3. **Building inspection, then legal heirs, as server pages.** Copy the lease
+   pattern: rules module, figures from the sheet as tests, form, page, report.
+4. **Targets and daily figures**, with Word reports.
+5. **Before real data:** an independent security test, hosting with HTTPS, and
+   daily database backups that have been restored once as a trial.
