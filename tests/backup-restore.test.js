@@ -15,7 +15,7 @@ const state=async p=>{const o=await p.evaluate(()=>{const v=i=>document.getEleme
  work:JSON.stringify(__dcRows()),stats:document.getElementById('dcStats').textContent,
  tp:v('pvTp'),nat:v('pvNature'),paste:v('pvPaste'),bn:v('bnN'),remark:v('rmText'),pt:JSON.stringify(__ptGet()),wt:JSON.stringify(__wtGet()),fee:JSON.stringify(__feGet()),
  calc:JSON.stringify(__ccGet()),calcTxt:document.getElementById('ccHist').textContent,tok:localStorage.todayTokens,ent:localStorage.villivakkamSavedEntries,bi:localStorage['building-inspection-entries']}});return o;};
-const biForm=async p=>{await tab(p,'buildInsp');await p.waitForTimeout(1200);const f=p.frames()[1];return f.evaluate(()=>JSON.stringify([docRaw,$('#f_village').value,$('#f_street').value,$('#f_street').dataset.cls||'',$('#f_gv').value,$('#f_extent').value,$('#f_nature').value,$('#f_share').checked,rows.map(({id,...r})=>r),document.querySelector('#items').innerText,summary().total]));};
+const biForm=async p=>{await tab(p,'buildInsp');await p.waitForFunction(()=>{const w=document.getElementById('biFrame').contentWindow;return w&&w.__biSave&&w.document.readyState==='complete';});await p.waitForTimeout(1200);const f=p.frames()[1];return f.evaluate(()=>JSON.stringify([docRaw,$('#f_village').value,$('#f_street').value,$('#f_street').dataset.cls||'',$('#f_gv').value,$('#f_extent').value,$('#f_nature').value,$('#f_share').checked,rows.map(({id,...r})=>r),document.querySelector('#items').innerText,summary().total]));};
 (async()=>{
  const b=await chromium.launch();
  // tokens saved by an earlier version
@@ -45,7 +45,7 @@ const biForm=async p=>{await tab(p,'buildInsp');await p.waitForTimeout(1200);con
  // calc
  await tab(p,'calc');await p.fill('#ccExpr','30l');await p.press('#ccExpr','Enter');await p.fill('#ccExpr','31l');await p.press('#ccExpr','Enter');await p.click('#ccNew');await p.fill('#ccExpr','5');await p.press('#ccExpr','Enter');
  // BI
- await tab(p,'buildInsp');await p.waitForTimeout(1200);
+ await tab(p,'buildInsp');await p.waitForFunction(()=>{const w=document.getElementById('biFrame').contentWindow;return w&&w.__biSave&&w.document.readyState==='complete';});await p.waitForTimeout(1200);
  await p.frames()[1].evaluate(()=>{setDoc('4321');$('#f_village').value='PADI';$('#f_street').value='TEST ST';$('#f_street').dataset.cls='Residential Class I';$('#f_gv').value='7100';$('#f_extent').value='1200';$('#f_nature').value='setfam';rows=[{...newRow(),desc:'G',area:'850',age:'10'},{...newRow(),desc:'1',area:'400',age:'5'}];render();document.body.click()});
  await W(p);const biA=await biForm(p);const A=await state(p);
  await p.reload();const B=await state(p);

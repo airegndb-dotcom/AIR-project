@@ -9,7 +9,7 @@ await p.click('#pvSave');await p.waitForTimeout(500);
 ok('entry saved',await p.evaluate(()=>JSON.parse(localStorage.villivakkamSavedEntries).length===1));
 ok('draft gone after Save entry',await p.evaluate(()=>!localStorage['sheetSave.entry']),await p.evaluate(()=>localStorage['sheetSave.entry']));
 await p.fill('#pvTp','TP/78/2026');await p.selectOption('#pvNature',{index:1});await p.fill('#feVal','100000');await p.fill('#feSp','3');await p.waitForTimeout(500);const fe=()=>p.evaluate(()=>JSON.stringify([__feGet(),document.getElementById('feRp').value]));const f0=await fe();await p.reload();await p.click('h1');await p.waitForTimeout(500);await p.reload();ok('hand-typed fee percentage kept after two reloads',f0===await fe()&&f0.includes('"sp":"3"'),[f0,await fe()]);
-await tab(p,'buildInsp');await p.waitForTimeout(1200);
+await tab(p,'buildInsp');await p.waitForFunction(()=>{const w=document.getElementById('biFrame').contentWindow;return w&&w.__biSave&&w.document.readyState==='complete';});await p.waitForTimeout(1200);
 await p.frames()[1].evaluate(()=>{window.print=()=>{};setDoc('55');$('#f_village').value='PADI';$('#f_street').value='X ST';$('#f_gv').value='7000';$('#f_extent').value='1000';rows=[{...newRow(),area:'500',age:'3'}];render();$('#saveBtn').click();});
 await p.waitForTimeout(500);ok('inspection saved, form cleared, no draft left',await p.evaluate(()=>JSON.parse(localStorage['building-inspection-entries']).length===1&&!localStorage['sheetSave.inspection']));
 await tab(p,'target');await p.click('#startNewMonthBtn');const per=await p.inputValue('#targetPeriod');const T=q=>q.evaluate(()=>JSON.stringify([targetDocsRows,targetStampRows,targetFeeRows]));const t1=await T(p);
