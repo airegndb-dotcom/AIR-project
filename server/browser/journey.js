@@ -1,0 +1,184 @@
+// Uses the whole application the way an office does: several logins in Chromium against a real
+// server with a new, temporary database. Run from the main folder: npm run test:server
+// JOURNEY_DB names an empty PostgreSQL database to use instead of SQLite.
+const { chromium } = require('playwright'), { spawn, execFileSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path');
+const server = path.join(__dirname, '..'), port = 8100 + process.pid % 800, site = `http://localhost:${port}`;
+const python = process.env.PYTHON || [path.join(server, '.venv/bin/python')].find(fs.existsSync) || 'python3';
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-'));
+const env = { ...process.env, APP_DEV: '1', APP_DB_NAME: process.env.JOURNEY_DB || '', APP_DB_FILE: path.join(folder, 'test.sqlite3'), PYTHONUNBUFFERED: '1' };
+const manage = (...args) => execFileSync(python, ['manage.py', ...args], { cwd: server, env, encoding: 'utf8' });
+let bad = 0;
+const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen))); };
+
+(async () => {
+  if (!fs.existsSync(path.join(server, 'private/sheet.html'))) throw new Error('Copy the built sheet to server/private/sheet.html first.');
+  manage('migrate', '-v0'); manage('create_demo');
+  const app = spawn(python, ['manage.py', 'runserver', String(port), '--noreload'], { cwd: server, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = ''; app.stdout.on('data', d => log += d); app.stderr.on('data', d => log += d);
+  const browser = await chromium.launch();
+  try {
+    for (let i = 0; i < 100; i++) { if (await fetch(site).then(() => true, () => false)) break; await new Promise(r => setTimeout(r, 100)); }
+    const errors = [];
+    const login = async name => {
+      const context = await browser.newContext({ acceptDownloads: true }), page = await context.newPage();
+      const me = { name, context, page, answers: [], asked: [] };
+      page.setDefaultTimeout(8000);
+      page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
+      page.on('dialog', d => { me.asked.push(d.message()); return d.type() === 'prompt' ? d.accept(me.answers.shift() ?? '') : d.accept(); });
+      // The browser only asks Google for fonts and translation, which these checks do not need.
+      await context.route(u => u.hostname !== 'localhost', r => r.abort());
+      await page.goto(site + '/login/');
+      await page.fill('[name=username]', name); await page.fill('[name=password]', 'demo-' + name);
+      await page.click('main button');
+      me.sheet = async (query = '') => {
+        await me.page.goto(site + '/sheet/' + query);
+        const frame = await (await me.page.waitForSelector('iframe.sheet')).contentFrame();
+        await frame.waitForSelector('#srvState');
+        await frame.waitForFunction(() => document.readyState === 'complete');
+        return me.frame = frame;
+      };
+      me.tab = t => me.frame.click(`.tab-btn[data-tab="${t}"]`);
+      me.state = () => me.frame.textContent('#srvState');
+      me.saved = async () => { await me.page.waitForTimeout(600); await me.frame.waitForFunction(() => /Saved on the server/.test(document.getElementById('srvState').textContent)); };
+      me.type = (id, value) => me.frame.evaluate(([id, value]) => { const e = document.getElementById(id); e.value = value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, value]);
+      me.value = id => me.frame.evaluate(id => document.getElementById(id).value, id);
+      return me;
+    };
+    const [staff, officer, viewer, admin] = await Promise.all(['staff', 'officer', 'viewer', 'admin'].map(login));
+
+    // ---- The administrator sees no office data ----
+    ok('the administrator lands on the admin portal', (await admin.page.textContent('body')).includes('Demo Registrar Office'));
+    for (const url of ['/sheet/', '/sheet/file/', '/records/']) {
+      const r = await admin.page.goto(site + url);
+      ok(`the administrator cannot open ${url}`, r.status() === 403, r.status());
+    }
+
+    // ---- Unfinished forms ----
+    await staff.sheet();
+    await staff.tab('lease'); await staff.type('lrLessor', 'Sample Lessor One'); await staff.saved();
+    await staff.sheet();
+    ok('an unfinished lease is back after a reload', await staff.value('lrLessor') === 'Sample Lessor One', await staff.value('lrLessor'));
+    await officer.sheet();
+    ok('a colleague does not see it', await officer.value('lrLessor') !== 'Sample Lessor One');
+    ok('nothing is kept in the browser', await staff.page.evaluate(() => Object.keys(localStorage).length) === 0);
+    const reports = async (me, id) => { const [d] = await Promise.all([me.page.waitForEvent('download'), me.frame.click(id)]); return d.suggestedFilename(); };
+
+    // ---- Lease kept under a name ----
+    await staff.tab('lease'); staff.answers = ['Lease one']; await staff.frame.click('#srvKeep'); await staff.saved();
+    await staff.type('lrLessor', 'Sample Lessor Two'); staff.answers = ['Lease two']; await staff.frame.click('#srvKeep'); await staff.saved();
+    await officer.page.goto(site + '/records/?kind=lease');
+    const names = await officer.page.locator('tbody a, table a').allTextContents();
+    ok('the office sees both saved leases', names.includes('Lease one') && names.includes('Lease two'), names);
+    await officer.page.click('text="Lease one"');
+    officer.frame = await (await officer.page.waitForSelector('iframe.sheet')).contentFrame();
+    await officer.frame.waitForSelector('#srvState');
+    ok('opening one shows its figures', await officer.value('lrLessor') === 'Sample Lessor One', await officer.value('lrLessor'));
+    ok('it opens on the lease tab', await officer.frame.isVisible('#lease'));
+
+    // ---- Legal heirs ----
+    await staff.tab('heir'); await staff.type('heirPurchaserName', 'Sample Owner'); await staff.type('heirSons', '2');
+    staff.answers = ['Family one']; await staff.frame.click('#srvKeep'); await staff.saved();
+    ok('an heir chart is saved', !/NOT SAVED/.test(await staff.state()), await staff.state());
+
+    // ---- Target figures are shared ----
+    await staff.tab('target'); await staff.type('targetRefNo', 'REF-77'); await staff.saved();
+    await officer.sheet();
+    ok('the office shares the target figures', await officer.value('targetRefNo') === 'REF-77', await officer.value('targetRefNo'));
+    // Two people change them at the same time.
+    await officer.type('targetRefNo', 'REF-officer'); await officer.saved();
+    await staff.type('targetRefNo', 'REF-staff');
+    await staff.frame.waitForFunction(() => /also changed/.test(document.getElementById('srvState').textContent));
+    ok('a clash names the other person', /Demo Officer also changed the target figures/.test(await staff.state()), await staff.state());
+    await Promise.all([staff.page.waitForEvent('framenavigated'), staff.frame.click('#srvState button:has-text("Use theirs")')]);
+    await staff.page.waitForTimeout(800);
+    staff.frame = await (await staff.page.waitForSelector('iframe.sheet')).contentFrame(); await staff.frame.waitForSelector('#srvState');
+    ok('"Use theirs" shows their figures', await staff.value('targetRefNo') === 'REF-officer', await staff.value('targetRefNo'));
+
+    // ---- Tokens and saved entries ----
+    await staff.tab('docCheck'); await staff.frame.click('#dcTokenBtn');
+    const paste = await staff.frame.evaluate(() => [...document.querySelectorAll('textarea')].filter(x => x.offsetParent).map(x => x.id));
+    ok('the token box is there', paste.length > 0, paste);
+    await staff.frame.evaluate(() => { localStorage.setItem('todayTokens', JSON.stringify([{ tp: 'TP/5/2026', nature: 'Sale', status: '', date: '' }, { tp: 'TP/6/2026', nature: 'Gift', status: '', date: '' }])); });
+    await staff.saved();
+    await officer.sheet();
+    ok('tokens are shared', /\(2\)/.test(await officer.frame.textContent('#dcTokenBtn')), await officer.frame.textContent('#dcTokenBtn'));
+    await officer.type('pvTp', 'TP/9/2026'); await officer.type('pvPaste', '');
+    // Both add a token at the same moment: neither is lost.
+    const append = tp => { const l = JSON.parse(localStorage.getItem('todayTokens') || '[]'); l.push({ tp, nature: 'Sale', status: '', date: '' }); localStorage.setItem('todayTokens', JSON.stringify(l)); };
+    await Promise.all([staff.frame.evaluate(append, 'TP/7/2026'), officer.frame.evaluate(append, 'TP/8/2026')]);
+    await Promise.all([staff.saved(), officer.saved()]); await staff.sheet();
+    ok('tokens added by two people at once are both kept', /\(4\)/.test(await staff.frame.textContent('#dcTokenBtn')), await staff.frame.textContent('#dcTokenBtn'));
+
+    // ---- Building inspection, in its own frame ----
+    await staff.tab('buildInsp');
+    const inspect = async me => { const f = await (await me.frame.waitForSelector('#biFrame')).contentFrame(); await f.waitForSelector('#saveBtn', { state: 'attached' }); return f; };
+    let bi = await inspect(staff);
+    await bi.evaluate(() => { window.print = () => {}; });
+    await bi.fill('#f_doc', '123'); await bi.locator('#f_doc').blur();
+    await bi.click('#saveBtn'); await staff.saved();
+    await officer.page.goto(site + '/records/?kind=building-inspection-entries');
+    const row = officer.page.locator('tr', { hasText: 'Building inspection' });
+    ok('an inspection reaches the records', await row.count() === 1, await row.count());
+    ok('the server agrees with its figures', /Figures checked/.test(await row.textContent()), await row.textContent());
+    const number = (await row.locator('a').textContent()).trim();
+
+    // ---- Approval locks it ----
+    await row.locator('button', { hasText: 'Approve and lock' }).click();
+    ok('the officer approves it', /Approved/.test(await officer.page.textContent('table')));
+    await staff.sheet(); await staff.tab('buildInsp'); bi = await inspect(staff);
+    await bi.click('.tab[data-tab="entries"]'); await bi.click('#entries [data-del="0"]');
+    await staff.frame.waitForFunction(() => /locked/.test(document.getElementById('srvState').textContent));
+    ok('an approved inspection cannot be deleted', (await staff.state()).includes(number + ' is approved and locked'), await staff.state());
+    await staff.frame.click('#srvState button:has-text("Put it back")'); await staff.page.waitForTimeout(1200);
+    await staff.sheet(); await staff.tab('buildInsp'); bi = await inspect(staff);
+    ok('it is put back', await bi.textContent('#entryCount') === '1', await bi.textContent('#entryCount'));
+    await officer.page.goto(site + '/records/');
+    await officer.page.fill('input[name=reason]', 'Wrong floor area'); await officer.page.click('text="Reopen"');
+    ok('reopening is in the history', await officer.page.goto(site + '/history/').then(async () => /Wrong floor area/.test(await officer.page.textContent('body'))));
+    await officer.page.goto(site + '/records/?kind=building-inspection-entries'); await officer.page.click(`table a:text-is("${number}")`);
+    officer.frame = await (await officer.page.waitForSelector('iframe.sheet')).contentFrame();
+    await officer.frame.waitForSelector('#srvState'); bi = await inspect(officer); await officer.page.waitForTimeout(500);
+    ok('an inspection opens from the records', await bi.evaluate(() => docFull()) === number, await bi.evaluate(() => docFull()));
+
+    // ---- A viewer ----
+    await viewer.sheet();
+    ok('a viewer is told that nothing is saved', /View only/.test(await viewer.state()), await viewer.state());
+    let sent = 0; viewer.page.on('request', r => { if (r.method() === 'POST') sent++; });
+    await viewer.tab('target'); await viewer.type('targetRefNo', 'viewer'); await viewer.page.waitForTimeout(900);
+    ok('a viewer sends nothing', sent === 0, sent);
+
+    // ---- Clearing a tab ----
+    await staff.tab('lease'); await staff.type('lrLessor', 'To clear'); await staff.saved();
+    await Promise.all([staff.page.waitForEvent('framenavigated'), staff.frame.click('#svClear')]); await staff.page.waitForTimeout(1500); await staff.sheet();
+    ok('Clear this tab empties only the unfinished form', await staff.value('lrLessor') === '' && /\(4\)/.test(await staff.frame.textContent('#dcTokenBtn')), [await staff.value('lrLessor'), await staff.frame.textContent('#dcTokenBtn')]);
+    ok('and can be undone', await staff.frame.isVisible('#svUndo'));
+
+    // ---- Backup, and a lost connection ----
+    await staff.tab('lease');
+    ok('a backup can be downloaded', /\.json$/.test(await reports(staff, '#svDown')));
+    await staff.context.setOffline(true); await staff.type('lrLessor', 'Typed offline');
+    await staff.frame.waitForFunction(() => /NOT SAVED/.test(document.getElementById('srvState').textContent));
+    await staff.context.setOffline(false); await staff.frame.click('#srvState button:has-text("Try again")'); await staff.saved(); await staff.sheet();
+    ok('typing during a lost connection is saved later', await staff.value('lrLessor') === 'Typed offline', await staff.value('lrLessor'));
+
+    // ---- Leaving right after typing ----
+    await staff.type('lrLessor', 'Last words'); await staff.page.goto(site + '/records/'); await staff.sheet(); await staff.saved(); await staff.sheet();
+    ok('leaving the page at once loses nothing', await staff.value('lrLessor') === 'Last words', await staff.value('lrLessor'));
+
+    // Closing while an earlier save is still on its way: the last words count, also in a new window.
+    await staff.context.route('**/sheet/store/', async r => { await new Promise(done => setTimeout(done, 700)); await r.continue().catch(() => {}); });
+    await staff.type('lrLessor', 'First half'); await staff.page.waitForTimeout(1050); await staff.type('lrLessor', 'First half and the rest'); await staff.page.waitForTimeout(450);
+    await staff.page.close(); await staff.context.unroute('**/sheet/store/'); await new Promise(r => setTimeout(r, 1200));
+    staff.page = await staff.context.newPage(); await staff.sheet();
+    ok('closing during a save loses nothing', await staff.value('lrLessor') === 'First half and the rest', await staff.value('lrLessor'));
+
+    ok('no script errors', !errors.length, errors);
+    const fault = log.search(/" 500 /); ok('no server errors', fault < 0, log.slice(Math.max(0, fault - 300), fault + 3500));
+  } catch (error) {
+    bad++; console.log('FAIL the journey stopped: ' + error.stack + '\n' + log.slice(-1500));
+  } finally {
+    await browser.close(); app.kill(); fs.rmSync(folder, { recursive: true, force: true });
+  }
+  process.exit(bad ? 1 : 0);
+})();

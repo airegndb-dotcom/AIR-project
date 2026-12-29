@@ -19,6 +19,8 @@ START = re.compile(r"\bvar dcRows\s*=\s*(?=\[)")
 # belong to another office on a shared computer.
 FORGET = ';try{localStorage.removeItem("sheetSave.worklist")}catch(e){}'
 MAX_TEXT = 5000
+# The sheet prints the status as page code, so nothing else may be stored in it.
+STATUSES = {"", "Registered", "Refused", "Present less Document", "Pending", "Returned"}
 UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")  # PostgreSQL refuses these
 QUIET = timedelta(minutes=10)
 
@@ -37,6 +39,8 @@ def _clean(row):
     files = [UNSTORABLE.sub("", name) for name in files]
     if any(len(v) > MAX_TEXT for v in [*data.values(), *files]):
         raise ValueError(f"A field is longer than {MAX_TEXT} characters.")
+    if data["statusOv"] not in STATUSES:
+        data["statusOv"] = ""
     return data | {"files": files}
 
 
@@ -68,7 +72,7 @@ def fill(page, user):
         return page, False  # a sheet without a work list we know: leave it alone
     if items.exists():
         rows = [
-            i.data | {"_key": str(i.key), "_version": i.version}
+            _clean(i.data) | {"_key": str(i.key), "_version": i.version}
             for i in items.filter(deleted=False)
         ]
     # "<" could otherwise end the script early.

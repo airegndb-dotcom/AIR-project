@@ -15,6 +15,7 @@
     {% if user.is_admin %}<a href="{% url 'admin_home' %}">Offices and logins</a>
     {% else %}<a href="{% url 'case_list' %}">Lease calculations</a>
     <a href="{% url 'sheet' %}">Full sheet</a>
+    <a href="{% url 'records' %}">Records</a>
     {% if user.is_officer %}<a href="{% url 'history' %}">History</a>{% endif %}{% endif %}
   </nav>
   <div class="me"><span>{{ user.display_name }}</span>

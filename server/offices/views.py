@@ -20,7 +20,7 @@ from django.utils.html import format_html
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
-from . import reader, report, worklist
+from . import inspection, reader, report, sheetstore, worklist
 from .forms import (
     CaseForm,
     LeaseInputsForm,
@@ -323,7 +323,25 @@ SHEET_CSP = (
 
 @member
 def sheet(request):
-    return render(request, "sheet.html", {"ready": settings.SHEET_FILE.is_file()})
+    wanted = wanted_item(request)
+    return render(
+        request,
+        "sheet.html",
+        {"ready": settings.SHEET_FILE.is_file(), "open": wanted.pk if wanted else ""},
+    )
+
+
+def wanted_item(request):
+    """The saved item that the Records page asked the sheet to open."""
+    pk = request.GET.get("open", "")
+    if not pk:
+        return None
+    if not pk.isascii() or not pk.isdigit() or len(pk) > 18:
+        raise Http404
+    items = sheetstore.visible(request.user).filter(
+        area__in=sheetstore.LISTS, deleted=False
+    )
+    return get_object_or_404(items, pk=pk)
 
 
 @member
@@ -338,6 +356,13 @@ def sheet_file(request):
     with file:
         page = file.read()
     page, saving = worklist.fill(page, request.user)
+    store = format_html(
+        '<script src="{}" data-url="{}" data-token="{}"></script>',
+        static("sheet-store.js"),
+        reverse("sheet_store"),
+        get_token(request),
+    )
+    page = sheetstore.fill(page, request.user, store, wanted_item(request))
     if request.user.can_edit:
         start, end, rest = page.rpartition(b"</body>")
         script = format_html(
@@ -366,6 +391,100 @@ def work_list_save(request):
         return JsonResponse({"error": str(error)}, status=400)
     answer, status = worklist.save(request.user, *item)
     return JsonResponse(answer, status=status)
+
+
+@same_person
+@editor
+@require_POST
+def sheet_store(request):
+    """Saves or deletes one item of the other tabs."""
+    try:
+        answer, status = sheetstore.save(
+            request.user, **sheetstore.parse(request.body)
+        )
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    except sheetstore.Locked as error:
+        return JsonResponse({"error": str(error), "locked": True}, status=423)
+    return JsonResponse(answer, status=status)
+
+
+@member
+def records(request):
+    """Everything the office has saved in the sheet, except the work list."""
+    query = request.GET.get("q", "").replace("\0", "").strip()
+    kind = request.GET.get("kind", "")
+    items = sheetstore.visible(request.user).filter(
+        area__in=sheetstore.LISTS, deleted=False
+    )
+    kinds = {
+        sheetstore.INSPECTION: "Building inspection",
+        **sheetstore.TABS,
+        sheetstore.ENTRY: "Saved entry",
+        sheetstore.TOKEN: "Token",
+    }
+    if kind in sheetstore.TABS:
+        items = items.filter(area=sheetstore.RECORD, data__tab=kind)
+    elif kind in kinds:
+        items = items.filter(area=kind)
+    if query:
+        items = items.filter(title__icontains=query)
+    shown = page(request, items.select_related("updated_by", "approved_by"))
+    for item in shown:
+        if item.area == sheetstore.INSPECTION:
+            item.figures = figures_note(item.data)
+    return render(
+        request,
+        "records.html",
+        {
+            "page": shown,
+            "query": query,
+            "kind": kind,
+            "kinds": kinds.items(),
+        },
+    )
+
+
+def figures_note(data):
+    """The browser worked out the figures, so they are worked out again here."""
+    try:
+        wrong = inspection.check(data)["differs"]
+    except ValueError:
+        return "Figures could not be checked. Open the inspection and save it again."
+    return "Figures differ from the rules: " + ", ".join(wrong) if wrong else "ok"
+
+
+@officer
+@require_POST
+def record_status(request, pk):
+    items = sheetstore.visible(request.user).filter(
+        area__in=sheetstore.LISTS, deleted=False
+    )
+    item = get_object_or_404(items.select_for_update(), pk=pk)
+    name = f"{item.kind}: {item.title}"
+    if request.POST.get("version") != str(item.version):
+        messages.error(request, f"{name} has changed. Please check it again.")
+        return redirect("records")
+    if item.status == item.DRAFT:
+        item.status = item.APPROVED
+        item.approved_by, item.approved_at = request.user, timezone.now()
+        action, detail = "Approved", name
+    else:
+        reason = request.POST.get("reason", "").replace("\0", "").strip()[:500]
+        if not reason:
+            messages.error(request, "Give a reason for reopening.")
+            return redirect("records")
+        item.status, item.logged_at = item.DRAFT, None
+        item.approved_by = item.approved_at = None
+        action, detail = "Reopened", f"{name}. {reason}"
+    item.version += 1
+    # "Last changed" stays with the person who changed the content.
+    item.save(
+        update_fields=["status", "approved_by", "approved_at", "version", "logged_at"]
+    )
+    record(request.user, action, detail=detail)
+    messages.success(request, f"{name}: {action.lower()}.")
+    return redirect("records")
 
 
 # Reading a scan is slow, so it must not hold a database transaction open.

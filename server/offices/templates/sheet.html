@@ -2,6 +2,6 @@
 {% block title %}Full sheet{% endblock %}
 {% block width %}sheet{% endblock %}
 {% block content %}
-{% if ready %}<iframe class="sheet" src="{% url 'sheet_file' %}" title="Lease Calculation Sheet"></iframe>
+{% if ready %}<iframe class="sheet" src="{% url 'sheet_file' %}{% if open %}?open={{ open }}{% endif %}" title="Lease Calculation Sheet"></iframe>
 {% else %}<section class="card"><h1>Full sheet</h1><p>The sheet has not been added to this server yet. Save it as <b>server/private/sheet.html</b>.</p></section>{% endif %}
 {% endblock %}

@@ -147,3 +147,13 @@ class WorkListTests(Base):
         page = self.client.get(reverse("sheet_file")).content
         self.assertTrue(page.startswith(b"<body>Hello"))
         self.assertIn(b'data-save=""', page)
+
+    def test_page_code_cannot_hide_in_the_status(self):
+        first = self.rows("staff")[0]
+        code = "<img src=x onerror=alert(1)>"
+        self.save(first["_key"], 1, first | {"statusOv": code})
+        self.assertEqual(self.rows("officer")[0]["statusOv"], "")
+        # Also when it was stored before this was checked.
+        WorkItem.objects.update(data=first | {"statusOv": code})
+        self.assertEqual(self.rows("officer")[0]["statusOv"], "")
+        self.save(first["_key"], 1, first | {"statusOv": "Refused"})

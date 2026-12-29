@@ -1,3 +1,5 @@
+import runpy
+import shutil
 from datetime import date
 
 from django.conf import settings
@@ -36,6 +38,17 @@ SAMPLE = {
 }
 
 
+def add_sheet():
+    """Puts the sheet with sample data in place. Never replaces one that is there."""
+    main = settings.BASE_DIR.parent
+    if settings.SHEET_FILE.exists() or not (main / "build.py").is_file():
+        return False
+    runpy.run_path(str(main / "build.py"))
+    settings.SHEET_FILE.parent.mkdir(exist_ok=True)
+    shutil.copy(main / "dist/Lease_Calculation_Sheet.html", settings.SHEET_FILE)
+    return True
+
+
 class Command(BaseCommand):
     help = "Creates a demo office with well-known logins. Development mode only."
 
@@ -44,6 +57,8 @@ class Command(BaseCommand):
         # These passwords are public, so they must never exist on a real server.
         if not settings.DEBUG:
             raise CommandError("Demo logins are only allowed with APP_DEV=1.")
+        if add_sheet():
+            self.stdout.write("Added the full sheet with sample data.")
         office, _ = Office.objects.get_or_create(name="Demo Registrar Office")
         self.stdout.write("Demo logins (username / password):")
         for username, name, role in DEMO:

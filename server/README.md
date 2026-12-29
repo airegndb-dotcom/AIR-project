@@ -1,6 +1,6 @@
-# Office server (first version)
+# Office server
 
-The lease calculation as a multi-user web application for registrar offices.
+The whole sheet as a multi-user web application for registrar offices.
 Staff sign in with logins that an administrator creates in the admin portal.
 
 ## What it does
@@ -8,12 +8,12 @@ Staff sign in with logins that an administrator creates in the admin portal.
 | Login | Can do |
 |---|---|
 | Administrator | Creates offices and logins, resets passwords, closes offices. Cannot open calculations |
-| Officer | Creates, edits, approves and reopens calculations; sees the office history |
-| Staff | Creates and edits draft calculations |
-| Viewer | Reads calculations and downloads reports |
+| Officer | Everything staff can do; also approves and reopens, and sees the office history |
+| Staff | Uses every tab of the sheet, and creates and edits draft calculations |
+| Viewer | Reads everything and downloads reports. Nothing they type is saved |
 
 - Each office sees only its own records.
-- An approved calculation is locked. An officer can reopen it with a reason.
+- An approved calculation or record is locked. An officer can reopen it with a reason.
 - The history shows who did what, and is only ever added to by the application.
 - A saved calculation keeps its figures even if the rates change later.
 
@@ -52,11 +52,32 @@ Running `create_admin admin` again resets a forgotten administrator password.
 ## The full sheet
 
 Office logins also get a **Full sheet** page, which shows the original one-file
-sheet. It opens first after signing in. Save it as `server/private/sheet.html`.
-That folder is ignored by Git, because the office version can hold real records.
+sheet. It opens first after signing in. `create_demo` adds the sample version. For a
+real office, save its own version as `server/private/sheet.html`. That folder is
+ignored by Git, because the office version can hold real records.
 
-Apart from the work list, what people type stays in their own browser.
-It is shared by everyone who uses that browser, whichever login they use.
+### What is saved, and who sees it
+
+Nothing is kept in the browser. Everything is saved to the database while typing:
+
+| Part of the sheet | Who sees it |
+|---|---|
+| Work list, saved entries, tokens, building inspections, target figures | The office |
+| Unfinished forms: lease, legal heirs, new entry, inspection, calculator | Only that person |
+| A lease, heir chart or target report kept with **Save to office** | The office |
+
+The **Records** page lists what the office has saved. Officers can approve a record
+there, which locks it, and reopen it with a reason. If two people change the same
+thing, the second is asked which version to keep.
+
+**Restore backup** adds what is missing from the shared lists and never removes or
+replaces anything in them, and **Undo** does not take the added entries away. Target
+figures are only filled in when the office has none. A backup from the offline sheet can be brought in this way.
+Pages from before this version kept entries in the browser; those are not moved.
+
+`static/sheet-store.js` stands in for the browser's storage, so `src/` did not have to
+change. `offices/sheetstore.py` has the rules. The newest 500 entries of each list open
+with the sheet; older ones open from Records.
 
 ### Reading documents
 
@@ -79,7 +100,7 @@ The first officer or staff member to open the sheet moves its work list rows int
 the database for their office. After that, every added, changed or deleted row is
 saved automatically and is there after a refresh, for everyone in the office. If
 two people change one row, the second is asked which version to keep. Deleted rows
-are hidden, not erased. The rest of the sheet is not saved on the server.
+are hidden, not erased.
 
 The list always comes from the server. The sheet's own **Restore backup**, **Undo** and
 **Clear this tab** buttons therefore do not change the work list here.
@@ -105,14 +126,25 @@ database daily.
 APP_DEV=1 .venv/bin/python manage.py test offices
 ```
 
+The browser journey uses the whole application with four logins, a running server and a
+temporary database. Run it in the main folder:
+
+```bash
+npm run test:server
+```
+
 `offices/tests/lease_cases.json` holds 300 results taken from the original sheet.
+`inspection_cases.json` holds 500 inspections from the page
+(`node tests/make-inspection-cases.js`), for `offices/inspection.py`.
 After changing a rule in the sheet, run `npm run build` and
 `node tests/make-lease-cases.js` in the main folder, then update `offices/lease.py`
 until the tests pass, and change `RULES_VERSION`.
 
 ## Not done yet
 
-- Building inspection, legal heirs and targets as server pages
+- Checking the heir and target figures again on the server. Those are worked out by the
+  sheet in the browser. Lease pages calculate here, and the Records page works out each
+  inspection again and warns when the figures differ
 - A screen for changing rates (they are in `offices/lease.py`)
 - Tamil screens
 - An independent security test, which is needed before real data is used

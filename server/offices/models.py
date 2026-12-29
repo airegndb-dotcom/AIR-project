@@ -102,6 +102,52 @@ class WorkItem(models.Model):
         ]
 
 
+class SheetItem(models.Model):
+    """Something saved in the full sheet. See sheetstore.py for the areas."""
+
+    DRAFT, APPROVED = LeaseCase.DRAFT, LeaseCase.APPROVED
+
+    office = models.ForeignKey(Office, on_delete=models.PROTECT)
+    # Set only for personal areas, such as a person's unfinished forms.
+    owner = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    area = models.CharField(max_length=40)
+    key = models.UUIDField()  # chosen by the page, so a repeated save adds no copy
+    title = models.CharField(max_length=200, blank=True)
+    data = models.JSONField()
+    version = models.PositiveIntegerField(default=1)
+    deleted = models.BooleanField(default=False)
+    status = models.CharField(
+        max_length=10, choices=LeaseCase.STATUSES, default=LeaseCase.DRAFT
+    )
+    approved_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    approved_at = models.DateTimeField(null=True)
+    updated_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+    # When editing was last written to the history. Empty after a reopening.
+    logged_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+        indexes = [models.Index(fields=["office", "area", "deleted"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["office", "key"], name="sheet_item_key_per_office"
+            )
+        ]
+
+    @property
+    def kind(self):
+        from .sheetstore import LISTS, SHARED, TABS
+
+        if self.area == "record":
+            return TABS[self.data["tab"]]
+        return LISTS.get(self.area) or SHARED.get(self.area, "")
+
+
 class HistoryEntry(models.Model):
     """A record of who did what. The application only ever adds to it."""
 

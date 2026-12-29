@@ -67,6 +67,20 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
       - name: Tests with SQLite
         run: python manage.py test offices
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: The whole application in a browser
+        working-directory: .
+        run: |
+          python build.py
+          mkdir -p server/private
+          cp dist/Lease_Calculation_Sheet.html server/private/sheet.html
+          npm install
+          npx playwright install --with-deps chromium
+          npm run test:server
+        env:
+          PYTHON: python
       - name: Tests with PostgreSQL
         run: python manage.py test offices
         env:
