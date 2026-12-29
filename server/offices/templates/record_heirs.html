@@ -9,15 +9,15 @@
 <section class="card scroll" id="shares"><h2>Shares</h2>
 {% if chart.title %}<p><b>{{ chart.title }}</b>{% if chart.stage %}<small class="under">Stage of succession: {{ chart.stage }}</small>{% endif %}</p>{% endif %}
 {% if chart.rows %}<table class="list"><thead><tr><th>#</th><th>Heir</th><th>Section / rule</th><th class="num">Share</th><th class="num">%</th>{% if chart.value %}<th class="num">Amount</th>{% endif %}</tr></thead>
-{% for r in chart.rows %}<tr><td class="count">{{ forloop.counter }}</td><td class="lead">{{ r.heir }}{% if r.name %}<small class="under">{{ r.name }}</small>{% endif %}</td><td data-label="Section / rule">{{ r.basis }}</td><td class="num" data-label="Share"><span><b>{{ r.share }}</b>{% if r.each %}<small class="under">{{ r.each }}</small>{% endif %}</span></td><td class="num" data-label="%">{{ r.percent }}</td>{% if chart.value %}<td class="num" data-label="Amount">{{ r.amount }}</td>{% endif %}</tr>{% endfor %}
+{% for r in chart.rows %}<tr><td class="count nowrap">{{ forloop.counter }}</td><td class="lead">{{ r.heir }}{% if r.name %}<small class="under">{{ r.name }}</small>{% endif %}</td><td data-label="Section / rule">{{ r.basis }}</td><td class="num" data-label="Share"><span><b>{{ r.share }}</b>{% if r.each %}<small class="under">{{ r.each }}</small>{% endif %}</span></td><td class="num" data-label="%">{{ r.percent }}</td>{% if chart.value %}<td class="num" data-label="Amount">{{ r.amount }}</td>{% endif %}</tr>{% endfor %}
 <tr class="total"><td colspan="3">Total</td><td class="num" data-label="Share">{{ chart.total.share }}</td><td class="num" data-label="%">{{ chart.total.percent }}</td>{% if chart.value %}<td></td>{% endif %}</tr></table>
 {% else %}<p>No share is calculated from the details entered.</p>{% endif %}
 <ul class="notes">{% for n in chart.notes %}<li>{{ n }}</li>{% endfor %}
 <li>General guidance only, not legal advice. Verify the heirs and documents with a lawyer for this property.</li></ul></section>
-<div class="halves"><section class="card scroll"><h2>Legal heirs</h2>
-{% if chart.family %}<table><thead><tr><th>#</th><th>Relation and name</th><th>Status</th><th class="num">Effective heirs</th></tr></thead>
-{% for p in chart.family %}<tr><td>{{ forloop.counter }}</td><td>{{ p.relation }}<small class="under">{{ p.name|default:"Name not entered" }}</small></td><td>{{ p.status }}</td><td class="num">{{ p.count }}</td></tr>{% endfor %}
-<tr class="total"><td colspan="3">Total</td><td class="num">{{ chart.count }}</td></tr></table>
+<section class="card scroll" id="family"><h2>Legal heirs</h2>
+{% if chart.family %}<table class="list"><thead><tr><th>#</th><th>Relation and name</th><th>Status</th><th class="num">Effective heirs</th></tr></thead>
+{% for p in chart.family %}<tr><td class="count nowrap">{{ forloop.counter }}</td><td class="lead">{{ p.relation }}<small class="under">{{ p.name|default:"Name not entered" }}</small></td><td data-label="Status">{{ p.status }}</td><td class="num" data-label="Effective heirs">{{ p.count }}</td></tr>{% endfor %}
+<tr class="total"><td colspan="3">Total</td><td class="num" data-label="Effective heirs">{{ chart.count }}</td></tr></table>
 {% else %}<p class="hint">No heirs are entered.</p>{% endif %}</section>
 <section class="card"><h2>Owner and property</h2><dl>
 <dt>Deceased owner (purchaser)</dt><dd>{{ chart.owner_name|default:"Name not entered" }}{% if chart.owner %} ({{ chart.owner }}){% endif %}</dd>
@@ -29,6 +29,6 @@
 {% if chart.value %}<dt>Property value</dt><dd>{{ chart.value }}</dd>{% endif %}
 {% if chart.reference %}<dt>Document / Reference No.</dt><dd>{{ chart.reference }}</dd>{% endif %}
 {% if chart.property %}<dt>Property</dt><dd>{{ chart.property }}</dd>{% endif %}
-</dl></section></div>
+</dl></section>
 {% else %}<div class="card empty">{% icon "alert-triangle" %}<h2>The shares could not be worked out from this chart</h2><p>Open it in the full sheet, check the details and save it again.</p><p><a class="btn" href="{% url 'sheet' %}?open={{ item.pk }}">Open in the full sheet</a></p></div>{% endif %}
 {% endblock %}

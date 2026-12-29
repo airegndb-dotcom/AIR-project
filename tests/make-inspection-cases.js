@@ -55,7 +55,8 @@ cases.push(base({ rows: [] }), base({ rows: [], dbldg: '100' }), base({ rows: [o
   { ...base({ rows: [one('rcc'), one('godown', { cls: '2' }), one('hig', { basis: 'carpet' })], dbldg: '1000' }), older: true });
 
 (async () => {
-  const b = await chromium.launch(), p = await b.newPage();
+  const b = await chromium.launch(), p = await b.newPage({ timezoneId: 'Asia/Kolkata', locale: 'en-IN' });
+  await p.clock.setFixedTime('2026-01-15T06:00:00Z'); // the same result on any day and computer
   await p.goto('file://' + path.resolve(process.env.SHEET || path.join(__dirname, '../dist/Lease_Calculation_Sheet.html')));
   await p.click('.tab-btn[data-tab="buildInsp"]');
   await p.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; });
@@ -90,6 +91,6 @@ cases.push(base({ rows: [] }), base({ rows: [], dbldg: '100' }), base({ rows: [o
     });
   }, cases);
   await b.close();
-  fs.writeFileSync(path.join(__dirname, '../server/offices/tests/inspection_cases.json'), '[\n' + out.map(o => JSON.stringify(o)).join(',\n') + '\n]\n');
+  fs.writeFileSync(path.join(process.env.OUT || path.join(__dirname, '../server/offices/tests'), 'inspection_cases.json'), '[\n' + out.map(o => JSON.stringify(o)).join(',\n') + '\n]\n');
   console.log(out.length, 'cases written');
 })().catch(e => { console.error(e); process.exit(1); });

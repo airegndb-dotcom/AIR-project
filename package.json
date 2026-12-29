@@ -4,6 +4,7 @@
   "scripts": {
     "build": "python3 build.py",
     "test": "node tests/run.js",
+    "test:cases": "node tests/check-cases.js",
     "test:server": "node server/browser/journey.js"
   },
   "devDependencies": {

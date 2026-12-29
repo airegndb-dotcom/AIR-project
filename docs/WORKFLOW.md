@@ -79,7 +79,8 @@ export APP_DEV=1
 ## Making a change
 
 1. Branch, then write a test that fails.
-2. Change the code until these pass: `npm run build && npm test`, and in `server/`
+2. Change the code until these pass: `npm run build && npm test`, `npm run test:cases`
+   (the sheet still gives the results the server is tested with), in `server/`
    `APP_DEV=1 .venv/bin/python manage.py test offices`, and `npm run test:server`.
 3. Open a pull request. GitHub runs the same tests, the server ones with both
    SQLite and PostgreSQL.

@@ -168,6 +168,17 @@ class SharesTests(SimpleTestCase):
         found = shares(item(d))
         self.assertEqual([r["name"] for r in found], ["Sample Wife", "Sample Son"])
 
+    def test_wives_are_shown_only_for_a_muslim_man_with_a_wife(self):
+        for law, owner, wife, shown in [
+            ("muslim", "Father", "Yes", 3),
+            ("muslim", "Mother", "Yes", None),
+            ("muslim", "Father", "No", None),
+            *((law, "Father", "Yes", None) for law in ("hindu", "isa", "parsi")),
+        ]:
+            with self.subTest(law=law, owner=owner, wife=wife):
+                d = chart(heirLaw=law, heirQ1=owner, heirWife=wife, heirWives="3")
+                self.assertEqual(work_out(item(d))["wives"], shown)
+
     def test_a_child_who_died_after_the_owner_only_gets_a_warning(self):
         # The owner decided to keep this rule as it is. See HANDOVER.md.
         before, after = person("A", wife=1, sons=1), person("A", wife=1, sons=1)
@@ -288,6 +299,16 @@ class MalformedTests(SimpleTestCase):
         long = {"name": "", "chain": [living()] * (MAX_GENERATIONS + 1)}
         self.refuse(item(chart([long])))
 
+    def test_500_people_fit_and_501_do_not(self):
+        for box in ("heirBros", "heirSis", "heirWives"):
+            with self.subTest(box=box):
+                shares(item(chart(**{box: "500"})))
+                self.refuse(item(chart(**{box: "501"})))
+        for name in ("sons", "daughters"):
+            with self.subTest(name=name):
+                shares(item(chart(**{name: [person()] * 500})))
+                self.refuse(item(chart(**{name: [person()] * 501})))
+
     def test_half_a_character_is_refused(self):
         self.refuse(item(chart([person("\ud800")])))
 
@@ -338,6 +359,16 @@ class PageTests(Base):
                 self.assertContains(page, "Not approved yet")
                 records = self.client.get(reverse("records"))
                 self.assertContains(records, reverse("record_heirs", args=[saved.pk]))
+
+    def test_the_family_table_suits_a_phone_and_long_families(self):
+        saved = self.add(chart([person("A")] * 12))
+        self.sign_in("viewer")
+        family = self.page(saved).content.decode().split('id="family"')[1]
+        family = family.split("</section>")[0]
+        self.assertIn('<table class="list">', family)
+        self.assertEqual(family.count('<td class="count nowrap">'), 12)
+        self.assertEqual(family.count('data-label="Status"'), 12)
+        self.assertEqual(family.count('data-label="Effective heirs"'), 13)
 
     def test_nobody_else_can_open_it(self):
         saved = self.add()
