@@ -9,6 +9,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from .models import Office, WorkItem, record
+from .sheetstore import follows, who_changed
 
 FIELDS = (
     "tp nature pr village street street2 ts sno extent built floor ref regno "
@@ -112,14 +113,17 @@ def parse(body):
         sent = json.loads(body)
         key, version = uuid.UUID(sent["key"]), int(sent["version"])
         delete = sent.get("delete") is True
-        row = sent.get("row")
+        row, prev = sent.get("row"), sent.get("prev")
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise ValueError("This row could not be understood.") from None
-    return key, version, None if delete else _clean(row)
+    return key, version, None if delete else _clean(row), prev
 
 
-def save(user, key, version, data):
-    """Saves a row, or deletes it when data is None. Never overwrites newer work."""
+def save(user, key, version, data, prev=None):
+    """Saves a row, or deletes it when data is None. Never overwrites newer work.
+
+    prev: see sheetstore.follows.
+    """
     Office.objects.select_for_update().get(pk=user.office_id)
     item = WorkItem.objects.filter(office_id=user.office_id, key=key).first()
     if item is None:
@@ -130,18 +134,25 @@ def save(user, key, version, data):
         )
         record(user, "Added work list row", detail=data["tp"])
         return {"version": item.version}, 200
-    if data == (None if item.deleted else item.data):
+    unchanged = data == (None if item.deleted else item.data)
+    if unchanged and not prev:
         return {"version": item.version}, 200  # a repeated save
-    if version != item.version:
+    if (
+        not unchanged
+        and version != item.version
+        and not follows(user, item, version, prev, _clean)
+    ):
         return {
             "error": "Someone else changed this row.",
-            "who": item.updated_by.display_name,
+            "who": who_changed(user, item),
             "version": item.version,
             "row": None if item.deleted else item.data,
         }, 409
     # Typing saves often, so the history gets one line for each spell of editing.
     recent = item.updated_at > timezone.now() - QUIET and item.updated_by == user
-    if data is None:
+    if unchanged:
+        pass  # only a new version, which keeps out an earlier text that is still on its way
+    elif data is None:
         record(user, "Deleted work list row", detail=item.data["tp"])
         item.deleted = True
     else:

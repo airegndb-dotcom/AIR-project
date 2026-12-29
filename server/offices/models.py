@@ -65,6 +65,8 @@ class LeaseCase(models.Model):
     result = models.JSONField()
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     version = models.PositiveIntegerField(default=1)
+    # Made for each opened form, so that sending it twice adds no second calculation.
+    form_key = models.UUIDField(null=True, unique=True, editable=False)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -125,6 +127,8 @@ class SheetItem(models.Model):
     approved_at = models.DateTimeField(null=True)
     updated_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(auto_now=True)
+    # The version in which the content last changed. Approving only raises `version`.
+    content_version = models.PositiveIntegerField(default=1)
     # When editing was last written to the history. Empty after a reopening.
     logged_at = models.DateTimeField(null=True)
 
