@@ -143,7 +143,7 @@
   const create = (area, local) => ({ area, key: crypto.randomUUID(), version: 0, text: null, local, stuck: null });
 
   // ---- Sending ----
-  let timer, leaving = false, sending = false, failed = '', state = null;
+  let kept = '', timer, leaving = false, sending = false, failed = '', state = null;
   // Deletions go first, so that a number is free before it is used again.
   const waiting = () => start.edit ? every().filter(x => (x.local !== x.text || x.unsure?.length) && !x.stuck && x.refused?.local !== x.local).sort((a, b) => (a.local !== null) - (b.local !== null)) : [];
   // A browser lets only 64 KB in all arrive after the page is closed.
@@ -154,6 +154,7 @@
     'X-Sheet-User': String(start.user),
   });
   function later() {
+    kept = '';
     clearTimeout(timer);
     if (leaving) return leave();
     if (waiting().length) timer = setTimeout(flush, 500);
@@ -224,7 +225,7 @@
       button('Use theirs', () => reload(() => { x.local = x.text = x.stuck.data === null ? null : JSON.stringify(x.stuck.data); x.stuck = null; })));
     else if (no) say(`NOT SAVED: ${title(no)}. ${no.refused.error}`, true);
     else if (waiting().length) say('Saving…');
-    else say('✓ Saved on the server');
+    else say(kept ? `“${kept}” saved. It is in Records.` : '✓ Saved on the server');
   }
   // The sheet read its lists at the start, so it has to start again to show other ones. It would
   // save its old copy while closing, so nothing more is taken from it.
@@ -296,7 +297,7 @@
       const local = JSON.stringify({ tab: name, title: given, text });
       if (same) same.local = local; else lists[RECORD].push(create(RECORD, local));
       keep.dataset[name] = given;
-      later();
+      later(); kept = given; show();
     });
     keep.id = 'srvKeep';
     const current = () => ({ lease: 'lease', stampSlab: 'lease', heir: 'heir', target: 'target' })[document.querySelector('.tabpanel.active')?.id];

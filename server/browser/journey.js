@@ -48,7 +48,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       };
       me.tab = t => me.frame.click(`.tab-btn[data-tab="${t}"]`);
       me.state = () => me.frame.textContent('#srvState');
-      me.saved = async () => { await me.page.waitForTimeout(600); await me.frame.waitForFunction(() => /Saved on the server/.test(document.getElementById('srvState').textContent)); };
+      me.saved = async () => { await me.page.waitForTimeout(600); await me.frame.waitForFunction(() => /Saved on the server|saved\. It is in Records/.test(document.getElementById('srvState').textContent)); };
       me.type = (id, value) => me.frame.evaluate(([id, value]) => { const e = document.getElementById(id); e.value = value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, value]);
       me.value = id => me.frame.evaluate(id => document.getElementById(id).value, id);
       return me;
@@ -74,6 +74,25 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
 
     // ---- Lease kept under a name ----
     await staff.tab('lease'); staff.answers = ['Lease one']; await staff.frame.click('#srvKeep'); await staff.saved();
+    ok('Save to office says where the report is', (await staff.state()).trim() === '“Lease one” saved. It is in Records.', await staff.state());
+    await staff.type('inMonthlyRent', '1234'); await staff.saved();
+    ok('the next change is reported as usual', /Saved on the server/.test(await staff.state()), await staff.state());
+
+    // ---- The state never moves a button ----
+    const places = () => staff.frame.evaluate(() => [...document.querySelectorAll('#srvTop button')].filter(b => b.checkVisibility() && !b.closest('#srvState')).map(b => { const r = b.getBoundingClientRect(); return [b.textContent.trim(), Math.round(r.left), Math.round(r.top)].join(); }).join('; '));
+    const say = t => staff.frame.evaluate(t => { const s = document.getElementById('srvState'); const old = s.textContent; s.textContent = t; return old; }, t);
+    for (const width of [1366, 768, 360]) {
+      await staff.page.setViewportSize({ width, height: 768 }); await staff.page.waitForTimeout(150);
+      const old = await say('✓ Saved on the server'), before = await places(), seen = [];
+      for (const t of ['Saving…', '“A lease with a very long name that goes on and on for a whole line” saved. It is in Records.']) { await say(t); seen.push(await places()); }
+      await say(old); ok(`the buttons at the top stay in place at ${width} px`, seen.every(x => x === before), [before, seen]);
+    }
+    const before = await places(); await staff.page.route('**/sheet/store/', r => r.abort()); await staff.type('inMonthlyRent', '1235');
+    await staff.frame.waitForFunction(() => /NOT SAVED/.test(document.getElementById('srvState').textContent)); await staff.frame.evaluate(() => scrollTo(0, 900));
+    const problem = await staff.frame.evaluate(() => { const r = document.getElementById('srvState').getBoundingClientRect(); return [r.top >= 0, r.bottom <= innerHeight + 1, r.height > 20]; });
+    await staff.frame.evaluate(() => scrollTo(0, 0)); const after = await places();
+    ok('NOT SAVED stays in sight on a long page and moves no button', problem.every(Boolean) && before === after, [problem, before, after]);
+    await staff.page.unroute('**/sheet/store/'); await staff.frame.click('#srvState button'); await staff.saved(); await staff.page.setViewportSize({ width: 1280, height: 720 });
     await staff.type('lrLessor', 'Sample Lessor Two'); staff.answers = ['Lease two']; await staff.frame.click('#srvKeep'); await staff.saved();
     await officer.page.goto(site + '/records/?kind=lease');
     const names = await officer.page.locator('tbody a, table a').allTextContents();

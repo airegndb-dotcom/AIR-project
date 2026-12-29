@@ -17,7 +17,7 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
       await p.goto(SHEET); await p.click('.tab-btn[data-tab="buildInsp"]');
       await p.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; });
       const f = p.frames().find(f => f !== p.mainFrame());
-      await f.evaluate(() => { window.print = () => {}; window.confirm = () => false; });
+      await f.evaluate(() => { window.print = () => {}; window.confirm = t => !/^Printed/.test(t); });
       return f;
     };
     return { p, load, f: await load() };
@@ -88,7 +88,7 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
     await page.addInitScript(s => { window.__rateHistory = s; }, sets);
     await tab.goto(SHEET); await tab.click('.tab-btn[data-tab="buildInsp"]');
     await tab.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; });
-    f = tab.frames().find(x => x !== tab.mainFrame()); await f.evaluate(() => { window.print = () => {}; window.confirm = () => false; }); return state(f);
+    f = tab.frames().find(x => x !== tab.mainFrame()); await f.evaluate(() => { window.print = () => {}; window.confirm = t => !/^Printed/.test(t); }); return state(f);
   };
   const leave = () => f.evaluate(() => window.__biSave());
   const first = { ...wrong, ref: REF, withdrawn: false };

@@ -11,12 +11,16 @@
   }
 
   /* One short line at the top: the heading, saving, and the reading helps */
-  #srvTop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:8px}
+  #srvTop{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:8px}
   #srvTop header.top{display:flex;align-items:baseline;gap:10px;margin:0;padding:0;border:0}
   #srvTop header.top>div{display:flex;align-items:baseline;gap:10px}
   #srvTop h1{margin:0;font-size:17px}
   #srvTop header.top p{display:none}
-  #srvTop #svBar{flex:1 1 auto;margin:0}
+  #srvTop #svBar{flex:1 1 0;min-width:600px;margin:0;align-items:baseline}
+  /* The state comes last, so a longer text never moves a button. A problem stays in sight at the bottom. */
+  #srvState{order:9;flex:1 1 150px;min-width:0;overflow-wrap:anywhere}
+  #srvState[style*="red"]{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px 20px;background:#fdecea;border-top:2px solid var(--red);font-size:14px;font-weight:600}
+  body:has(#srvState[style*="red"]){padding-bottom:90px}
   #srvTop #a11yBar{padding:0;background:none;color:var(--ink-soft)}
   #srvTop #a11yBar button{min-height:30px;border-color:var(--edge);background:#fff;color:var(--ink)}
   #srvTop #a11yBar button:hover{background:#eef3fa}
@@ -37,10 +41,12 @@
   body.inspection .wrap h1{font-size:18px}
   @media (min-width:1300px){body:not(.inspection) nav.tabs button{padding:10px;font-size:13px}}
   @media (min-width:1500px){#srvTop header.top p{display:block}}
+  /* No room for all on one line: the state gets the last line */
+  @media (max-width:1000px){#srvTop #svBar{display:contents} #srvTop #a11yBar{margin-left:auto} #srvState{flex:1 1 100%}}
   @media (max-width:640px){
     body:not(.inspection) .wrap{padding:8px 12px 48px}
     body:not(.inspection) nav.tabs button{padding:12px 11px;font-size:14px}
-    #srvTop #svBar{flex:1 1 100%;order:3;gap:6px}
+    #srvTop #svBar{display:flex;flex:1 1 100%;min-width:0;order:3;gap:6px}
     #srvTop #a11yBar{margin-left:auto}
     #srvState{flex:1 1 100%}
     #srvTop .btn-reset{min-height:38px;padding:6px 10px;font-size:12.5px}
