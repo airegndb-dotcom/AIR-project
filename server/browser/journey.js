@@ -77,9 +77,14 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('it opens on the lease tab', await officer.frame.isVisible('#lease'));
 
     // ---- Legal heirs ----
-    await staff.tab('heir'); await staff.type('heirPurchaserName', 'Sample Owner'); await staff.type('heirSons', '2');
+    await staff.tab('heir'); await staff.type('heirPurchaserName', 'Sample Owner'); await staff.type('heirSons', '3');
     staff.answers = ['Family one']; await staff.frame.click('#srvKeep'); await staff.saved();
     ok('an heir chart is saved', !/NOT SAVED/.test(await staff.state()), await staff.state());
+    const column = n => [...document.querySelectorAll('#heirLawOut tr, #shares tr')].map(r => r.cells[n]?.textContent.replace(/\s+/g, '')).slice(1, -1);
+    const shares = [await staff.frame.evaluate(column, 3), await staff.frame.evaluate(column, 4)];
+    await officer.page.goto(site + '/records/?kind=heir'); await officer.page.click('text="Heirs and shares"');
+    const worked = [await officer.page.evaluate(column, 3), await officer.page.evaluate(column, 4)];
+    ok('the server works out the same shares', shares[0].length > 0 && JSON.stringify(shares) === JSON.stringify(worked), [shares, worked]);
 
     // ---- Target figures are shared ----
     await staff.tab('target'); await staff.type('targetRefNo', 'REF-77'); await staff.saved();
@@ -130,11 +135,11 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await bi.click('.tab[data-tab="entries"]'); await bi.click('#entries [data-del="0"]');
     await staff.frame.waitForFunction(() => /locked/.test(document.getElementById('srvState').textContent));
     ok('an approved inspection cannot be deleted', (await staff.state()).includes(number + ' is approved and locked'), await staff.state());
-    await staff.frame.click('#srvState button:has-text("Put it back")'); await staff.page.waitForTimeout(1200);
+    await staff.frame.click('#srvState button:has-text("Discard my change")'); await staff.page.waitForTimeout(1200);
     await staff.sheet(); await staff.tab('buildInsp'); bi = await inspect(staff);
     ok('it is put back', await bi.textContent('#entryCount') === '1', await bi.textContent('#entryCount'));
     await officer.page.goto(site + '/records/');
-    await officer.page.click('.reopen summary'); await officer.page.fill('input[name=reason]', 'Wrong floor area'); await officer.page.click('text="Reopen"');
+    await officer.page.click('.reopen summary'); await officer.page.fill('input[name=reason]', 'Wrong floor area'); await officer.page.click('.reopen button');
     ok('reopening is in the history', await officer.page.goto(site + '/history/').then(async () => /Wrong floor area/.test(await officer.page.textContent('body'))));
     await officer.page.goto(site + '/records/?kind=building-inspection-entries'); await officer.page.click(`table a:text-is("${number}")`);
     officer.frame = await (await officer.page.waitForSelector('iframe.sheet')).contentFrame();
@@ -197,6 +202,48 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('resetting a password asks first', /Reset the password of Demo Viewer/.test(await admin.page.locator('dialog').textContent()));
     await admin.page.keyboard.press('Escape'); await admin.page.waitForSelector('dialog', { state: 'detached' });
     ok('Escape cancels it', await admin.page.locator('dialog').count() === 0 && /\/admin\/office\//.test(admin.page.url()));
+
+    // ---- The administrator enters new building rates (invented: every rate 100 more) ----
+    await admin.page.goto(site + '/admin/rates/'); await admin.page.click('text="New rates"');
+    await admin.page.fill('[name=start]', '2026-08-16'); await admin.page.fill('[name=end]', '2027-08-15'); await admin.page.fill('[name=reference]', 'Proc. No. TEST/1/2026 dated 01.08.2026');
+    const boxes = admin.page.locator('#rates input[data-old]');
+    ok('there is a box for each of the 135 rates', await boxes.count() === 135, await boxes.count());
+    await boxes.nth(0).fill('12.5');
+    ok('a rate that is not whole is pointed out at once', /Whole rupees only/.test(await boxes.nth(0).locator('..').textContent()));
+    await boxes.evaluateAll(all => all.forEach(b => { b.value = +b.dataset.old + 100; b.dispatchEvent(new Event('input', { bubbles: true })); }));
+    const typing = await boxes.nth(0).locator('..').locator('small').first().textContent(), counted = await admin.page.textContent('#rate-count');
+    ok('the change shows while typing', typing === '+₹ 100 (+4.7%)' && counted === '135 of 135 rates changed', [typing, counted]);
+    // The same amounts again, as a block copied from a spreadsheet.
+    const block = await boxes.evaluateAll(all => [0, 1, 3, 4].map(n => all[n].value));
+    await boxes.nth(0).fill('1'); await boxes.nth(4).fill('1');
+    await boxes.nth(0).evaluate((box, t) => { const data = new DataTransfer(); data.setData('text', t); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, `₹ ${block[0]}\t${block[1]}\r\n${block[2]}\t${block[3]}\r\n`);
+    const pasted = await boxes.evaluateAll(all => [0, 1, 3, 4].map(n => all[n].value));
+    await boxes.nth(0).press('Enter');
+    ok('rates can be pasted as a block, and Enter goes to the box below', pasted.join() === block.join() && await boxes.nth(3).evaluate(b => b === document.activeElement), pasted);
+    await admin.page.click('text="Save draft"');
+    ok('the server works out the same change', await boxes.nth(0).locator('..').locator('small').first().textContent() === typing);
+    const rate = async (me, date) => { const f = await inspect(me); await f.evaluate(() => doReset()); await f.fill('#f_date', date); return f.evaluate(() => [calc({ type: 'rcc', cls: 0, area: '1', age: '0' }).base, document.querySelector('.period b').textContent, $('#rateNote').hidden]); };
+    await staff.sheet(); await staff.tab('buildInsp');
+    let used = await rate(staff, '2026-09-01');
+    ok('a draft is not used, and the page warns', used[0] === 2130 && !used[2], used);
+    // An inspection saved with the old rates before the new ones are published.
+    const saveOne = async doc => { bi = await inspect(staff); await bi.evaluate(() => { window.print = () => {}; }); await bi.fill('#f_doc', doc); await bi.locator('#f_doc').blur(); await bi.locator('#items [data-f="area"]').first().fill('1000'); await bi.click('#saveBtn'); await staff.saved(); };
+    await saveOne('501');
+    await admin.page.click('text="Save and check before publishing"');
+    ok('the confirmation counts the changes', /135 of 135 rates/.test(await admin.page.textContent('main')));
+    await admin.page.check('[name=checked]'); await admin.page.click('button:text-is("Publish")');
+    ok('the rates are published', /16\.08\.2026 to 15\.08\.2027 are published/.test(await admin.page.textContent('main')), (await admin.page.textContent('main')).slice(0, 400));
+    await staff.sheet(); await staff.tab('buildInsp'); used = await rate(staff, '2026-09-01');
+    ok('the page uses them for a later date', used[0] === 2230 && used[1] === '16.08.2026 to 15.08.2027' && used[2], used);
+    await saveOne('502');
+    used = await rate(staff, '2026-08-15');
+    ok('and the earlier ones for an earlier date', used[0] === 2130 && used[1] === '16.08.2025 to 15.08.2026' && used[2], used);
+    await officer.page.goto(site + '/records/?q=502');
+    ok('the server agrees with figures at the new rates', /Figures checked/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
+    await officer.page.goto(site + '/records/?q=501');
+    ok('an inspection saved before keeps its figures and is pointed out', /Saved with the building rates for 16\.08\.2025/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
+    await officer.page.goto(site + '/history/');
+    ok('publishing is in the history', /Building rates published/.test(await officer.page.textContent('table')));
 
     ok('no script errors', !errors.length, errors);
     const fault = log.search(/" 500 /); ok('no server errors', fault < 0, log.slice(Math.max(0, fault - 300), fault + 3500));

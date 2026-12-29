@@ -329,6 +329,17 @@ class SheetStoreTests(Base):
         item.save()
         self.assertContains(self.client.get(url), "could not be checked")
 
+    def test_a_lease_with_wrong_dates_is_marked(self):
+        for end, wrong in [("2025-04-01", True), ("2027-03-31", False), (None, False)]:
+            fields = {"inStartDate": "2026-04-01", "inEndDate": end}
+            text = json.dumps({"v": 1, "d": {"f": fields}})
+            data = {"tab": "lease", "title": f"Lease {end}", "text": text}
+            self.add(sheetstore.RECORD, data)
+            page = self.client.get(reverse("records"), {"q": f"Lease {end}"})
+            self.assertEqual(b"before the start date" in page.content, wrong)
+        SheetItem.objects.update(data=data | {"text": '{"v":1,"d":{"f":[]}}'})
+        self.assertEqual(self.client.get(reverse("records")).status_code, 200)
+
     def test_old_entries_are_left_out_unless_opened(self):
         first = self.add()
         SheetItem.objects.bulk_create(

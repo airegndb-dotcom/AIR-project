@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% load rates ui %}{% block title %}Building rates{% endblock %}
+{% block content %}<p class="back"><a href="{% url 'rate_list' %}">{% icon "arrow-left" %}Building rates</a></p>
+<h1>New building rates <span class="tag">Draft</span></h1>
+{% include "_errors.html" %}
+<form method="post" id="rates">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+<section class="card"><div class="grid">{% for field in form %}{% include "_field.html" %}{% endfor %}</div>
+<p class="hint">Rates are in ₹ per sq.ft. Each starts as the rate for {{ before|period }}. Type the new rate over it. <b>Enter</b> and the arrow keys go to the box below or above, and a block copied from Excel can be pasted into its first box.</p></section>
+{% include "_rates.html" with edit=True %}
+<div class="stickybar"><button class="btn">Save draft</button><button class="btn plain" name="publish" value="1">Save and check before publishing</button><span id="rate-count" role="status"></span></div>
+</form>{% endblock %}

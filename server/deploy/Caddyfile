@@ -1,0 +1,22 @@
+# Replace lease.example.in with the real address. Caddy gets the certificate itself.
+{
+	log {
+		# No visitor addresses, searches or cookies in the log.
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
+}
+
+lease.example.in {
+	encode gzip
+	request_body {
+		max_size 16MiB
+	}
+	# Caddy sets X-Forwarded-For and X-Forwarded-Proto itself and drops those a
+	# visitor sends. Do not add "trusted_proxies" unless another proxy is in front.
+	reverse_proxy 127.0.0.1:8000
+}

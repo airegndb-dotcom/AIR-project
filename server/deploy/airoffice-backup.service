@@ -1,0 +1,18 @@
+[Unit]
+Description=Back up the office server
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=airoffice
+Group=airoffice
+WorkingDirectory=/opt/airoffice/app/server
+EnvironmentFile=/etc/airoffice/env
+ExecStart=/opt/airoffice/venv/bin/python manage.py backup /var/backups/airoffice --keep 30
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/backups/airoffice
+ProtectHome=yes
+CapabilityBoundingSet=

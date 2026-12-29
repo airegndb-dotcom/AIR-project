@@ -2,7 +2,7 @@
 {% block content %}
 <div class="bar"><div class="title"><h1>Overview</h1><p>{% now "l, j F Y" %}</p></div>
 {% if user.can_edit %}<a class="btn plain" href="{% url 'case_new' %}">{% icon "plus" %}New calculation</a>{% endif %}
-<a class="btn" href="{% url 'sheet' %}">{% icon "table" %}Open the full sheet</a></div>
+<a class="btn" href="{% url 'sheet' %}">{% icon "table" %}Full sheet</a></div>
 <ul class="counts">
 <li><a href="{% url 'case_list' %}?status=draft"><b>{{ cases.draft }}</b><span>Draft leases</span></a></li>
 <li><a href="{% url 'case_list' %}?status=approved"><b>{{ cases.approved }}</b><span>Approved leases</span></a></li>

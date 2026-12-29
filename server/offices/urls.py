@@ -21,6 +21,7 @@ urlpatterns = [
     path("sheet/read/", views.sheet_read, name="sheet_read"),
     path("sheet/store/", views.sheet_store, name="sheet_store"),
     path("records/", views.records, name="records"),
+    path("records/<int:pk>/heirs/", views.record_heirs, name="record_heirs"),
     path("records/<int:pk>/status/", views.record_status, name="record_status"),
     path("sheet/work-list/", views.work_list_save, name="work_list_save"),
     path("history/", views.history, name="history"),
@@ -31,5 +32,10 @@ urlpatterns = [
         views.admin_office_status,
         name="admin_office_status",
     ),
+    path("admin/rates/", views.rate_list, name="rate_list"),
+    path("admin/rates/new/", views.rate_new, name="rate_new"),
+    path("admin/rates/built-in/", views.rate_detail, name="rate_built_in"),
+    path("admin/rates/<int:pk>/", views.rate_detail, name="rate_detail"),
+    path("admin/rates/<int:pk>/publish/", views.rate_publish, name="rate_publish"),
     path("admin/user/<int:pk>/", views.admin_user, name="admin_user"),
 ]

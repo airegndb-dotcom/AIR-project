@@ -7,7 +7,7 @@ Staff sign in with logins that an administrator creates in the admin portal.
 
 | Login | Can do |
 |---|---|
-| Administrator | Creates offices and logins, resets passwords, closes offices. Cannot open calculations |
+| Administrator | Creates offices and logins, resets passwords, closes offices, enters building rates. Cannot open calculations |
 | Officer | Everything staff can do; also approves and reopens, and sees the office history |
 | Staff | Uses every tab of the sheet, and creates and edits draft calculations |
 | Viewer | Reads everything and downloads reports. Nothing they type is saved |
@@ -53,9 +53,13 @@ Running `create_admin admin` again resets a forgotten administrator password.
 
 Office logins also get a **Full sheet** page, which shows the original one-file
 sheet. It opens first after signing in. **Overview** in the menu shows what is open.
-`create_demo` adds the sample version. For a real office, save its own version as
-`server/private/sheet.html`. That folder is ignored by Git, because the office version
-can hold real records.
+`create_demo` adds the sample version. Two kinds of files can stand in `server/private/`, which Git ignores:
+
+- `sheet.html`: the general sheet, for every office. Build it from this repository. It
+  must hold no real data. Its sample rows are not used, and the office's name is put in.
+- `office-<number>.html`: one office's own version, which can hold its real records. Only
+  that office gets it. The number is in the address of the office's page in the admin
+  portal.
 
 ### What is saved, and who sees it
 
@@ -68,8 +72,9 @@ Nothing is kept in the browser. Everything is saved to the database while typing
 | A lease, heir chart or target report kept with **Save to office** | The office |
 
 The **Records** page lists what the office has saved. Officers can approve a record
-there, which locks it, and reopen it with a reason. If two people change the same
-thing, the second is asked which version to keep.
+there, which locks it, and reopen it with a reason. **Heirs and shares** under an heir
+chart shows the shares worked out on the server, with the points to check. If two
+people change the same thing, the second is asked which version to keep.
 
 **Restore backup** adds what is missing from the shared lists and never removes or
 replaces anything in them, and **Undo** does not take the added entries away. Target
@@ -79,6 +84,24 @@ Pages from before this version kept entries in the browser; those are not moved.
 `static/sheet-store.js` stands in for the browser's storage, so `src/` did not have to
 change. `offices/sheetstore.py` has the rules. The newest 500 entries of each list open
 with the sheet; older ones open from Records.
+
+### Building rates
+
+The first schedule (16.08.2025 to 15.08.2026) is built in. For a new one, an administrator
+opens **Building rates → New rates**. It starts as a copy of the latest rates. Set the
+period and the order, type each new rate, and check the change in rupees and percent.
+A draft is not used until it is published, and after that it cannot be changed or removed.
+Publishing is written to the history of every office.
+
+- The date of inspection decides which rates are used, on the page, in the Word report
+  and when Records checks the figures. Published periods cannot overlap.
+- A date that no schedule covers uses the one before it, with a warning.
+- Saved figures do not change. An inspection saved with other rates than its date has now
+  opens with the rates it was saved with. A button changes it to the new ones.
+- `server/private/sheet.html` must be built from this version or a later one. The Building
+  rates page warns when it is older.
+
+The rules are in `offices/rates.py`. The offline sheet only has the first schedule.
 
 ### Reading documents
 
@@ -97,8 +120,8 @@ scans are read in English only and a note says so. The server log has the reason
 
 ### The saved work list
 
-The first officer or staff member to open the sheet moves its work list rows into
-the database for their office. After that, every added, changed or deleted row is
+If the office has its own version of the sheet, the first officer or staff member to open
+it moves its work list rows into the database. After that, every added, changed or deleted row is
 saved automatically and is there after a refresh, for everyone in the office. If
 two people change one row, the second is asked which version to keep. Deleted rows
 are hidden, not erased.
@@ -129,7 +152,8 @@ A new page extends `base.html` (blocks `title`, `width`, `content`) and uses the
 | `{% load ui %}` | `{% icon "name" %}`, and `{% navlink "url_name" "icon" "Text" "family_" %}` for the menu |
 
 `data-confirm="Question?"` and `data-confirm-text="What happens"` on a submit button ask
-first. `data-copy="#id"` on a button copies that text. A new icon is added to
+first. `data-copy="#id"` on a button copies that text, and `data-filter="#table"` on a
+search box finds rows in a list that is all on the page. A new icon is added to
 `vendor/tabler-icons/icons.svg` as a `<symbol>`.
 
 ## Settings for a real installation
@@ -139,13 +163,30 @@ first. `data-copy="#id"` on a button copies that text. A new icon is added to
 | `APP_SECRET_KEY` | Long random text, kept private. Required |
 | `APP_HOSTS` | Address of the site, for example `lease.example.in` |
 | `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD`, `APP_DB_HOST`, `APP_DB_PORT` | PostgreSQL database |
-| `APP_BEHIND_PROXY=1` | Only when a web server in front handles HTTPS and always sets `X-Forwarded-Proto` itself |
+| `APP_BEHIND_PROXY=1` | Only without Waitress `--trusted-proxy`, when a web server in front handles HTTPS and always sets `X-Forwarded-Proto` itself. Not needed with [HOSTING.md](../docs/HOSTING.md) |
 
-Leave `APP_DEV` unset. Run `migrate` and `collectstatic`, then serve
-`config.wsgi:application` with Waitress behind a web server that provides HTTPS.
-Pass the real client address through (Waitress `--trusted-proxy`), because the
-sign-in lock counts wrong passwords by username and address. Back up the
-database daily.
+Leave `APP_DEV` unset. [docs/HOSTING.md](../docs/HOSTING.md) has every step for a real
+server, with the files in `deploy/`: HTTPS, daily backup, restore, updates and monitoring.
+
+Waitress behind a web server on the same computer needs all of this. Without the second
+`trusted-proxy` option, five wrong passwords lock that login for everyone:
+
+```bash
+waitress-serve --listen=127.0.0.1:8000 \
+  --trusted-proxy=127.0.0.1 \
+  "--trusted-proxy-headers=x-forwarded-proto x-forwarded-for" \
+  --max-request-body-size=16777216 --threads=16 \
+  config.wsgi:application
+```
+
+| Command or address | What it does |
+|---|---|
+| `manage.py backup FOLDER --keep 30` | Saves the whole database as one dated file and removes the oldest ones |
+| `manage.py restore_check FILE` | Restores a backup into a new temporary database, checks it and removes it |
+| `/health/` | Says `ok`, or `fails` when the database does not answer |
+
+In production the server log shows where an error happened and its type, but not its
+text, which can quote a record (`config/logs.py`).
 
 ## Tests
 
@@ -163,16 +204,18 @@ npm run test:server
 `offices/tests/lease_cases.json` holds 300 results taken from the original sheet.
 `inspection_cases.json` holds 500 inspections from the page
 (`node tests/make-inspection-cases.js`), for `offices/inspection.py`.
+`heir_cases.json` holds 680 heir charts and what the page shows for them
+(`node tests/make-heir-cases.js`), for `offices/heirs.py`.
 After changing a rule in the sheet, run `npm run build` and
 `node tests/make-lease-cases.js` in the main folder, then update `offices/lease.py`
 until the tests pass, and change `RULES_VERSION`.
 
 ## Not done yet
 
-- Checking the heir and target figures again on the server. Those are worked out by the
-  sheet in the browser. Lease pages calculate here, and the Records page works out each
-  inspection again and warns when the figures differ
-- A screen for changing rates (they are in `offices/lease.py`)
+- Checking the target figures again on the server. Those are worked out by the sheet in
+  the browser. Lease pages and heir charts calculate here, and the Records page works out
+  each inspection again and warns when the figures differ
+- A screen for changing the lease rates (they are in `offices/lease.py`)
 - Tamil screens
 - An independent security test, which is needed before real data is used
 - Payments and subscriptions

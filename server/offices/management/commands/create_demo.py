@@ -38,14 +38,18 @@ SAMPLE = {
 }
 
 
-def add_sheet():
+def add_sheet(office):
     """Puts the sheet with sample data in place. Never replaces one that is there."""
     main = settings.BASE_DIR.parent
+    # The demo office gets a version of its own, so that it starts with the sample rows.
+    own = settings.SHEET_FILE.with_name(f"office-{office.pk}.html")
     if settings.SHEET_FILE.exists() or not (main / "build.py").is_file():
         return False
     runpy.run_path(str(main / "build.py"))
     settings.SHEET_FILE.parent.mkdir(exist_ok=True)
     shutil.copy(main / "dist/Lease_Calculation_Sheet.html", settings.SHEET_FILE)
+    if not own.exists():
+        shutil.copy(settings.SHEET_FILE, own)
     return True
 
 
@@ -57,9 +61,9 @@ class Command(BaseCommand):
         # These passwords are public, so they must never exist on a real server.
         if not settings.DEBUG:
             raise CommandError("Demo logins are only allowed with APP_DEV=1.")
-        if add_sheet():
-            self.stdout.write("Added the full sheet with sample data.")
         office, _ = Office.objects.get_or_create(name="Demo Registrar Office")
+        if add_sheet(office):
+            self.stdout.write("Added the full sheet with sample data.")
         self.stdout.write("Demo logins (username / password):")
         for username, name, role in DEMO:
             user, new = User.objects.get_or_create(

@@ -1,3 +1,5 @@
+import time
+import zlib
 from io import BytesIO
 from pathlib import Path
 from unittest import skipUnless
@@ -8,6 +10,8 @@ from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase
 from django.urls import reverse
 from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from PIL import Image, ImageDraw, ImageFont
 
 from offices import reader
@@ -256,3 +260,38 @@ class UploadTests(Base):
         for answer in [self.upload("a.exe"), self.client.post(reverse("sheet_read"))]:
             self.assertEqual(answer.status_code, 400)
             self.assertTrue(answer.json()["error"])
+
+
+class HostileFileTests(SimpleTestCase):
+    """One bad file must not stop the server for everyone."""
+
+    def test_many_empty_lines(self):
+        start = time.monotonic()
+        find_details("\n" * 100_000 + "- 1\n" * 20_000)
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_a_cell_that_claims_to_be_very_wide(self):
+        document, out = Document(), BytesIO()
+        cell = document.add_table(rows=1, cols=1).rows[0].cells[0]
+        cell.text = "Village: Samplevakkam"
+        span = OxmlElement("w:gridSpan")
+        span.set(qn("w:val"), "5000000")
+        cell._tc.get_or_add_tcPr().append(span)
+        document.save(out)
+        text, _ = read_text("a.docx", out.getvalue())
+        self.assertEqual(text, "Village: Samplevakkam")
+
+    def test_a_picture_with_too_many_pixels(self):
+        def chunk(kind, data):
+            check = zlib.crc32(kind + data).to_bytes(4)
+            return len(data).to_bytes(4) + kind + data + check
+
+        size = (9000).to_bytes(4) * 2 + bytes([8, 0, 0, 0, 0])
+        data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", size) + chunk(b"IDAT", b"")
+        with self.assertRaisesMessage(ReadError, "too large"):
+            read_text("a.png", data + chunk(b"IEND", b""))
+
+    def test_nobody_waits_for_a_long_time(self):
+        with reader._lock, self.assertRaisesMessage(ReadError, "Another file"):
+            read_text("a.txt", b"x")
+        self.assertEqual(read_text("a.txt", b"x")[0], "x")  # and it is free again

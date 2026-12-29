@@ -373,3 +373,40 @@ class HeaderTests(Base):
         self.sign_in("staff")
         page = self.client.get(reverse("case_list"))
         self.assertEqual(page["Cache-Control"], "no-store")
+
+
+class SessionTests(Base):
+    def test_a_disabled_login_does_not_come_back_by_itself(self):
+        self.sign_in("staff")
+        old = self.client.cookies["sessionid"].value
+        staff = User.objects.get(username="staff")
+        self.sign_in("boss")
+        for action in ["disable", "enable"]:
+            self.client.post(reverse("admin_user", args=[staff.pk]), {"action": action})
+        self.client.cookies["sessionid"] = old
+        self.assertEqual(self.client.get(reverse("case_list")).status_code, 302)
+
+    def test_a_closed_office_is_signed_out(self):
+        self.sign_in("staff")
+        old = self.client.cookies["sessionid"].value
+        self.sign_in("boss")
+        for active in ["0", "1"]:
+            url = reverse("admin_office_status", args=[self.a.pk])
+            self.client.post(url, {"active": active})
+        self.assertEqual(self.client.get(reverse("admin_home")).status_code, 200)
+        self.client.cookies["sessionid"] = old
+        self.assertEqual(self.client.get(reverse("case_list")).status_code, 302)
+
+    def test_the_own_password_cannot_be_guessed(self):
+        self.sign_in("staff")
+        for _ in range(5):
+            form = {"old_password": "wrong", "new_password1": "x", "new_password2": "x"}
+            answer = self.client.post(reverse("password_change"), form)
+        self.assertRedirects(answer, reverse("login"))
+        self.assertEqual(self.client.get(reverse("case_list")).status_code, 302)
+
+    def test_control_characters_do_not_break_the_report(self):
+        case = self.make()
+        LeaseCase.objects.update(lessor="A\x0bB")
+        answer = self.client.get(reverse("case_report", args=[case.pk]))
+        self.assertEqual(answer.status_code, 200)

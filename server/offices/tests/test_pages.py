@@ -1,10 +1,12 @@
 """The pages around the work: overview, filters, messages and error pages."""
 
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from offices import sheetstore
 from offices.models import HistoryEntry, LeaseCase, SheetItem, User
@@ -74,6 +76,24 @@ class PageTests(Base):
         self.sign_in("other")
         page = self.client.get(reverse("history"), {"q": "created"})
         self.assertEqual(list(page.context["page"]), [])
+
+    def test_history_filters(self):
+        self.make()
+        self.sign_in("officer")
+
+        def shown(**wanted):
+            page = self.client.get(reverse("history"), wanted)
+            return {h.action for h in page.context["page"]}
+
+        today = timezone.localdate()
+        everything = {"Created", "Signed in"}
+        self.assertEqual(shown(), everything)
+        self.assertEqual(shown(action="Created"), {"Created"})
+        self.assertEqual(shown(action="work"), {"Created"})
+        self.assertEqual(shown(**{"from": today, "to": today}), everything)
+        self.assertEqual(shown(**{"from": today + timedelta(days=1)}), set())
+        self.assertEqual(shown(to=today - timedelta(days=1)), set())
+        self.assertEqual(shown(**{"from": "31.12.2026", "to": "x\0"}), everything)
 
     def test_approving_keeps_the_filter(self):
         self.sign_in("officer")

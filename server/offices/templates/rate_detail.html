@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load rates ui %}{% block title %}Building rates{% endblock %}
+{% block content %}<p class="back"><a href="{% url 'rate_list' %}">{% icon "arrow-left" %}Building rates</a></p>
+<div class="bar"><div class="title"><h1>Rates for {{ s|period }} <span class="tag approved">Published</span></h1>
+<p>{{ s.reference }}. ₹ per sq.ft.{% if before %} Compared with the rates for {{ before|period }}.{% endif %}</p></div></div>
+{% include "_rates.html" %}{% endblock %}

@@ -1,9 +1,11 @@
 {% extends "base.html" %}{% load ui %}{% block title %}History{% endblock %}
 {% block content %}<div class="bar"><div class="title"><h1>History</h1><p>Who did what in this office. Entries cannot be changed or deleted.</p></div></div>
-<div class="filters"><form class="search" role="search"><input type="search" name="q" value="{{ query }}" aria-label="Search" placeholder="Person, action, number or detail"><button class="plain">{% icon "search" %}Search</button></form></div>
+<div class="filters"><form class="search" role="search"><select name="action" aria-label="What"><option value="">Everything</option><option value="work"{% if action == "work" %} selected{% endif %}>Without sign-ins</option>{% for a in actions %}<option{% if a == action %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+<label>From <input type="date" name="from" value="{{ from }}"></label><label>To <input type="date" name="to" value="{{ to }}"></label>
+<input type="search" name="q" value="{{ query }}" aria-label="Search" placeholder="Person, action, number or detail"><button class="plain">{% icon "search" %}<span>Search</span></button></form></div>
 {% if page.object_list %}<div class="card scroll"><table class="list log">
 <thead><tr><th>When</th><th>Who</th><th>What</th><th>Item</th><th>Details</th></tr></thead>
 {% for h in page %}<tr><td class="nowrap" data-label="When">{{ h.at|date:"d-m-Y H:i:s" }}</td><td data-label="Who">{{ h.who }}</td><td data-label="What"><b>{{ h.action }}</b></td><td class="nowrap" data-label="Item">{% if h.case %}<a href="{% url 'case_detail' h.case_id %}">{{ h.case.number }}</a>{% endif %}</td><td class="detail" data-label="Details">{{ h.detail }}</td></tr>{% endfor %}
 </table></div>{% include "_pages.html" %}
-{% elif query %}<div class="card empty">{% icon "search" %}<h2>Nothing found</h2><p>Nothing matches “{{ query }}”. <a href="{% url 'history' %}">Show everything</a></p></div>
+{% elif query or action or from or to %}<div class="card empty">{% icon "search" %}<h2>Nothing found</h2><p>Nothing matches this filter. <a href="{% url 'history' %}">Show everything</a></p></div>
 {% else %}<div class="card empty">{% icon "history" %}<h2>Nothing yet</h2><p>Sign-ins, saved work and approvals will be listed here.</p></div>{% endif %}{% endblock %}

@@ -19,9 +19,11 @@ class WorkListTests(Base):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / "sheet.html"
+        self.path = Path(folder.name) / f"office-{self.a.pk}.html"
         self.path.write_text(START + json.dumps(ROWS) + END, encoding="utf-8")
-        settings = override_settings(SHEET_FILE=self.path)
+        general = self.path.with_name("sheet.html")
+        general.write_text(START + json.dumps(ROWS) + END, encoding="utf-8")
+        settings = override_settings(SHEET_FILE=general)
         settings.enable()
         self.addCleanup(settings.disable)
 
@@ -157,3 +159,17 @@ class WorkListTests(Base):
         WorkItem.objects.update(data=first | {"statusOv": code})
         self.assertEqual(self.rows("officer")[0]["statusOv"], "")
         self.save(first["_key"], 1, first | {"statusOv": "Refused"})
+
+    def test_no_other_office_gets_an_own_sheet(self):
+        general = START + json.dumps([{"tp": "SAMPLE"}]) + END
+        general += "<p>Sub Registrar Office, Villivakkam</p>"
+        self.path.with_name("sheet.html").write_text(general, encoding="utf-8")
+        self.assertEqual(len(self.rows("staff")), 2)
+        self.b.name = "Office <B> 'x'"
+        self.b.save()
+        self.assertEqual(self.rows("other"), [])
+        page = self.client.get(reverse("sheet_file")).content.decode()
+        self.assertNotIn(ROWS[0]["tp"], page)
+        self.assertNotIn("Villivakkam", page)
+        self.assertIn("<p>Office  B   x </p>", page)
+        self.assertFalse(WorkItem.objects.filter(office=self.b).exists())

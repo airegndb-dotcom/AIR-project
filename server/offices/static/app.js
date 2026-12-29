@@ -61,17 +61,33 @@ if (caps) for (const x of passwords) {
 
 // ---- Copy buttons: <button data-copy="#element"> ----
 document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
-  const from = document.querySelector(button.dataset.copy), label = button.querySelector('span'), before = label.dataset.before ??= label.textContent;
+  const from = [...document.querySelectorAll(button.dataset.copy)], label = button.querySelector('span'), before = label.dataset.before ??= label.textContent;
+  // Several are copied one below the other, each with its name.
+  const text = from.length === 1 ? from[0].textContent : from.map(x => `${x.closest('dd').previousElementSibling.textContent}: ${x.textContent}`).join('\n');
   let done = true;
-  try { await navigator.clipboard.writeText(from.textContent); } catch {
-    // The clipboard is closed to pages without HTTPS, so the text is selected and copied as by hand.
-    getSelection().selectAllChildren(from);
-    done = document.execCommand('copy');
+  try { await navigator.clipboard.writeText(text); } catch {
+    // The clipboard is closed to pages without HTTPS, so the text is copied from a box as by hand.
+    const box = Object.assign(document.createElement('textarea'), { value: text, className: 'sr' });
+    button.after(box); box.select(); done = document.execCommand('copy'); box.remove(); button.focus();
   }
   label.setAttribute('role', 'status');
-  label.textContent = done ? 'Copied' : 'Press Ctrl+C to copy';
+  label.textContent = done ? 'Copied' : 'Could not copy. Select the text above.';
   setTimeout(() => { label.textContent = before; }, 2500);
 }));
+
+// ---- Finding a row in a list that is all on the page: <input data-filter="#table"> ----
+document.querySelectorAll('[data-filter]').forEach(input => {
+  const rows = [...document.querySelectorAll(input.dataset.filter + ' tbody tr')], bar = input.closest('.filters');
+  bar.hidden = rows.length < 8;
+  const find = () => {
+    const words = input.value.trim().toLowerCase().split(/\s+/);
+    // Only the text is searched, not the names of the buttons.
+    rows.forEach(r => { const text = [...r.cells].filter(c => !c.matches('.actions')).map(c => c.textContent).join(' ').toLowerCase(); r.hidden = !words.every(w => text.includes(w)); });
+    bar.querySelector('[role=status]').textContent = input.value.trim() ? `${rows.filter(r => !r.hidden).length} of ${rows.length}` : '';
+  };
+  input.addEventListener('input', find); addEventListener('pageshow', find);
+});
+
 
 // Lease form: payment rows and live figures. The server does all the calculation.
 const form = document.getElementById('lease');
@@ -146,3 +162,64 @@ if (form) {
   total();
   refresh();
 }
+
+// Building rates: shows each change while typing. The server works it out again (rates.py, note).
+const rates = document.getElementById('rates');
+if (rates) {
+  const boxes = [...rates.querySelectorAll('input[data-old]')];
+  const note = (now, old) => {
+    if (now === old) return 'No change';
+    const by = Math.abs(now - old), sign = now > old ? '+' : '−', tenths = Math.floor((by * 2000 + old) / (2 * old));
+    return `${sign}₹ ${by} (${sign}${Math.floor(tenths / 10)}.${tenths % 10}%)`;
+  };
+  const show = box => {
+    const good = /^[1-9][0-9]{0,5}$/.test(box.value.trim()), text = box.nextElementSibling;
+    text.textContent = good ? note(+box.value, +box.dataset.old) : 'Whole rupees only';
+    text.className = good && +box.value !== +box.dataset.old ? 'changed' : '';
+    box.parentElement.classList.toggle('bad', !good);
+    box.toggleAttribute('aria-invalid', !good);
+  };
+  const count = () => { document.getElementById('rate-count').textContent = `${boxes.filter(b => b.value.trim() !== b.dataset.old).length} of ${boxes.length} rates changed`; };
+  let saved = true;
+  rates.addEventListener('input', e => {
+    saved = false;
+    if (e.target.dataset.old) { show(e.target); count(); }
+  });
+  rates.addEventListener('submit', () => { saved = true; });
+  addEventListener('beforeunload', e => { if (!saved) e.preventDefault(); });
+  // The browser may put back what was typed before a reload.
+  addEventListener('pageshow', () => { boxes.forEach(show); count(); });
+}
+
+if (rates) {
+  // Filling in is like in a spreadsheet: Enter and the arrows move in the column, and a copied block can be pasted.
+  const boxes = [...rates.querySelectorAll('input[data-old]')];
+  rates.addEventListener('focusin', e => { if (e.target.dataset.old) e.target.select(); });
+  rates.addEventListener('keydown', e => {
+    const at = boxes.indexOf(e.target), step = { Enter: 3, ArrowDown: 3, ArrowUp: -3 }[e.key];
+    if (at < 0 || !step) return;
+    e.preventDefault();
+    let next = boxes[at + step];
+    while (next && !next.offsetParent) next = boxes[boxes.indexOf(next) + step]; // hidden: only changed rates are shown
+    next?.focus();
+  });
+  rates.addEventListener('paste', e => {
+    const at = boxes.indexOf(e.target), lines = e.clipboardData.getData('text').trim().split(/\r?\n/).map(l => l.split('\t'));
+    if (at < 0 || (lines.length === 1 && lines[0].length === 1)) return;
+    e.preventDefault();
+    const table = e.target.closest('table');
+    lines.forEach((line, down) => line.forEach((text, right) => {
+      const box = at % 3 + right < 3 && boxes[at + down * 3 + right];
+      if (!box || box.closest('table') !== table) return; // never into the next kind of building
+      box.value = text.replace(/[₹,\s]/g, ''); box.dispatchEvent(new Event('input', { bubbles: true }));
+    }));
+  });
+}
+const onlyChanged = document.getElementById('only-changed');
+onlyChanged?.addEventListener('change', () => {
+  document.querySelectorAll('table.rates').forEach(table => {
+    let any = false;
+    for (const row of table.tBodies[0].rows) { row.hidden = onlyChanged.checked && !row.querySelector('.changed, .bad'); any ||= !row.hidden; }
+    table.closest('section').hidden = !any;
+  });
+});

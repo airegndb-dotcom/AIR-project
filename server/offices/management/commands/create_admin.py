@@ -1,3 +1,4 @@
+from axes.utils import reset
 from django.core.management.base import BaseCommand, CommandError
 
 from offices.models import User
@@ -20,6 +21,7 @@ class Command(BaseCommand):
         user.set_password(password)
         user.must_change_password = True
         user.save()
+        reset(username=username)  # ends a lock from wrong attempts
         self.stdout.write(f"Administrator: {username}")
         self.stdout.write(f"Temporary password: {password}")
         self.stdout.write("It must be changed at the first sign-in.")

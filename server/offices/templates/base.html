@@ -16,6 +16,7 @@
   {% if not user.must_change_password %}<button type="button" class="menu-button" aria-expanded="false" aria-controls="menu">{% icon "menu-2" %}Menu</button>
   <nav id="menu" aria-label="Main">
     {% if user.is_admin %}{% navlink "admin_home" "building" "Offices and logins" "admin_" %}
+    {% navlink "rate_list" "calculator" "Building rates" "rate_" %}
     {% else %}{% navlink "dashboard" "layout-dashboard" "Overview" %}
     {% navlink "sheet" "table" "Full sheet" %}
     {% navlink "case_list" "file-text" "Lease register" "case_" %}

@@ -38,10 +38,11 @@ jobs:
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # PostgreSQL is what a real installation uses.
+    # PostgreSQL is what a real installation uses. Not newer than the pg_dump of the
+    # runner, which refuses newer servers.
     services:
       postgres:
-        image: postgres:17
+        image: postgres:16
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
