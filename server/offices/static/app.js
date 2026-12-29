@@ -47,6 +47,34 @@ function ask(button, go) {
   box.showModal();
 }
 
+// ---- Long forms: <form data-session="a page for the same people"> with #not-sent ----
+// Signing in again in another tab changes this value, so the newest one is used.
+function token(form) {
+  const now = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+  if (now) form.elements.csrfmiddlewaretoken.value = now[1];
+}
+// Before saving, it is checked that the person is still signed in. Otherwise the sign-in page
+// would open in place of the form, and everything typed would be lost.
+function keepTyped(form, sending) {
+  const notSent = document.getElementById('not-sent');
+  let checking = false, checked = false;
+  form.addEventListener('submit', async e => {
+    if (checked) { token(form); checked = false; sending(); return; }
+    e.preventDefault(); e.stopPropagation();
+    if (checking) return;
+    checking = true;
+    let problem = '';
+    try {
+      const answer = await fetch(form.dataset.session, { method: 'HEAD', redirect: 'manual', cache: 'no-store' });
+      if (answer.type === 'opaqueredirect') problem = 'You were signed out. Sign in again in another tab, then press Save.';
+      else if (answer.status === 403) problem = 'Someone else has signed in on this browser. Sign in again with your own login in another tab, then press Save.';
+    } catch { problem = 'There is no connection to the server. Nothing was saved yet. Check it, then press Save again.'; }
+    checking = false;
+    notSent.hidden = !problem; notSent.textContent = problem;
+    if (!problem) { checked = true; form.requestSubmit(e.submitter); }
+  });
+}
+
 // ---- Passwords ----
 const passwords = document.querySelectorAll('input[type=password]'), caps = document.querySelector('.caps');
 document.querySelector('.show-password')?.addEventListener('change', e => passwords.forEach(x => { x.type = e.target.checked ? 'text' : 'password'; }));
@@ -99,11 +127,6 @@ if (form) {
     form.elements.maint_fixed.closest('.field').hidden = !fixed;
     form.elements.maint_rate.closest('.field').hidden = fixed;
   };
-  // Signing in again in another tab changes this value, so the newest one is used.
-  const token = () => {
-    const now = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
-    if (now) form.elements.csrfmiddlewaretoken.value = now[1];
-  };
   // The total stays in view beside the save button.
   const total = () => {
     const now = result.querySelector('.stats .main b'), bar = document.getElementById('live-total');
@@ -115,7 +138,7 @@ if (form) {
     const mine = ++latest;
     if (!form.elements.start_date.value || !form.elements.end_date.value) return;
     let html = '<p class="err">Could not update the figures. Check your connection, or sign in again.</p>';
-    token();
+    token(form);
     try {
       const answer = await fetch(form.dataset.preview, { method: 'POST', body: new FormData(form), redirect: 'error' });
       if (answer.ok) html = await answer.text();
@@ -125,24 +148,8 @@ if (form) {
     total();
   };
   const later = () => { show(); clearTimeout(timer); timer = setTimeout(refresh, 300); };
-  // Before saving, it is checked that the person is still signed in. Otherwise the sign-in page
-  // would open in place of the form, and everything typed would be lost.
-  const notSent = document.getElementById('not-sent');
-  let checking = false, checked = false, typed = false;
-  form.addEventListener('submit', async e => {
-    if (checked) { token(); typed = checked = false; return; }
-    e.preventDefault(); e.stopPropagation();
-    if (checking) return;
-    checking = true;
-    let problem = '';
-    try {
-      const answer = await fetch(form.dataset.session, { method: 'HEAD', redirect: 'manual', cache: 'no-store' });
-      if (answer.type === 'opaqueredirect') problem = 'You were signed out. Sign in again in another tab, then press Save.';
-    } catch { problem = 'There is no connection to the server. Nothing was saved yet. Check it, then press Save again.'; }
-    checking = false;
-    notSent.hidden = !problem; notSent.textContent = problem;
-    if (!problem) { checked = true; form.requestSubmit(e.submitter); }
-  });
+  let typed = false;
+  keepTyped(form, () => { typed = false; });
   form.addEventListener('input', () => { typed = true; later(); });
   document.addEventListener('click', e => {
     const link = e.target.closest('.leave');
@@ -182,10 +189,12 @@ if (rates) {
   const count = () => { document.getElementById('rate-count').textContent = `${boxes.filter(b => b.value.trim() !== b.dataset.old).length} of ${boxes.length} rates changed`; };
   let saved = true;
   rates.addEventListener('input', e => {
-    saved = false;
+    if (e.target.name) saved = false; // not "Only changed rates"
     if (e.target.dataset.old) { show(e.target); count(); }
   });
-  rates.addEventListener('submit', () => { saved = true; });
+  keepTyped(rates, () => { saved = true; });
+  // On the window, so that it runs after the question whether to discard the draft.
+  addEventListener('submit', e => { if (e.target.matches('.discard') && !e.defaultPrevented) saved = true; });
   addEventListener('beforeunload', e => { if (!saved) e.preventDefault(); });
   // The browser may put back what was typed before a reload.
   addEventListener('pageshow', () => { boxes.forEach(show); count(); });
@@ -204,14 +213,17 @@ if (rates) {
     next?.focus();
   });
   rates.addEventListener('paste', e => {
-    const at = boxes.indexOf(e.target), lines = e.clipboardData.getData('text').trim().split(/\r?\n/).map(l => l.split('\t'));
-    if (at < 0 || (lines.length === 1 && lines[0].length === 1)) return;
+    // Only line ends are cut away: an empty first cell still has its place.
+    const at = boxes.indexOf(e.target), lines = e.clipboardData.getData('text').replace(/[\r\n]+$/, '').split(/\r?\n/).map(l => l.split('\t'));
+    if (at < 0) return;
+    // One amount replaces the box, unless it is put between digits that are there.
+    if (lines.length === 1 && lines[0].length === 1 && e.target.selectionEnd - e.target.selectionStart < e.target.value.length) return;
     e.preventDefault();
     const table = e.target.closest('table');
     lines.forEach((line, down) => line.forEach((text, right) => {
       const box = at % 3 + right < 3 && boxes[at + down * 3 + right];
       if (!box || box.closest('table') !== table) return; // never into the next kind of building
-      box.value = text.replace(/[₹,\s]/g, ''); box.dispatchEvent(new Event('input', { bubbles: true }));
+      box.value = text.replace(/[₹,\s]/g, '').replace(/\.0*$/, ''); box.dispatchEvent(new Event('input', { bubbles: true }));
     }));
   });
 }

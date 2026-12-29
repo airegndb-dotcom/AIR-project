@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("offices", "0006_rate_withdrawal"),
+        ("offices", "0007_discarded_drafts"),
     ]
 
     operations = [

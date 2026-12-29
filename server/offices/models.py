@@ -156,8 +156,9 @@ class SheetItem(models.Model):
 class RateSchedule(models.Model):
     """Building rates for one period, entered by an administrator. See rates.py.
 
-    A draft can be changed or discarded. Once published it is used for figures, so its
-    rates stay as they are. A mistake is corrected by withdrawing it and publishing another.
+    A draft can be changed. Once published it is used for figures, so its rates stay as
+    they are. A mistake is corrected by withdrawing it and publishing another. A discarded
+    draft is kept as well: it is withdrawn without ever being published.
     """
 
     start = models.DateField()
@@ -184,13 +185,8 @@ class RateSchedule(models.Model):
             # The same value for every draft, so there cannot be a second one.
             models.UniqueConstraint(
                 models.Value(1),
-                condition=models.Q(published_at__isnull=True),
+                condition=models.Q(published_at__isnull=True, withdrawn_at__isnull=True),
                 name="one_rate_draft",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(withdrawn_at__isnull=True)
-                | models.Q(published_at__isnull=False),
-                name="only_published_rates_withdrawn",
             ),
             models.CheckConstraint(
                 condition=models.Q(end__gte=models.F("start")),
@@ -198,29 +194,36 @@ class RateSchedule(models.Model):
             ),
         ]
 
-    def _refuse_if_published(self):
-        kept = RateSchedule.objects.filter(pk=self.pk, published_at__isnull=False)
-        if kept.exists():
-            raise ValueError("Published rates cannot be changed.")
+    def _refuse_unless_draft(self):
+        """Looks at the saved row, not at what this object says."""
+        kept = RateSchedule.objects.filter(pk=self.pk)
+        if kept.exclude(published_at=None, withdrawn_at=None).exists():
+            raise ValueError("Only a draft can be changed.")
 
     def save(self, *args, **kwargs):
-        self._refuse_if_published()
+        self._refuse_unless_draft()
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
-        self._refuse_if_published()
+        self._refuse_unless_draft()
         return super().delete(*args, **kwargs)
 
-    def withdraw(self, user, reason):
-        """The only change to published rates. It is made once."""
+    def _end(self, user, reason, published):
+        """The last change to a row. It is made once."""
         now = RateSchedule.objects.filter(
-            pk=self.pk, published_at__isnull=False, withdrawn_at=None
+            pk=self.pk, published_at__isnull=not published, withdrawn_at=None
         )
         if not now.update(
             withdrawn_by=user, withdrawn_at=timezone.now(), withdrawn_reason=reason
         ):
-            raise ValueError("Only published rates can be withdrawn, and only once.")
+            raise ValueError("These rates cannot be withdrawn or discarded now.")
         self.refresh_from_db()
+
+    def withdraw(self, user, reason):
+        self._end(user, reason, published=True)
+
+    def discard(self, user):
+        self._end(user, "Discarded as a draft", published=False)
 
 
 class HistoryEntry(models.Model):

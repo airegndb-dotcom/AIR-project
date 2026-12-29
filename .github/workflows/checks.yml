@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: npm install
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm test
@@ -93,7 +93,7 @@ jobs:
           python build.py
           mkdir -p server/private
           cp dist/Lease_Calculation_Sheet.html server/private/sheet.html
-          npm install
+          npm ci
           npx playwright install --with-deps chromium
           npm run test:server
         env:

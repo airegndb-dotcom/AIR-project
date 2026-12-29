@@ -13,6 +13,9 @@ Set up your computer with the steps in the [README](README.md) first.
    git switch -c feature/short-description
    ```
 
+   Until the program is merged, `main` is almost empty. Then use
+   `feature/all-tabs-on-server` instead of `main`, here and in your pull request.
+
    Use `feature/` for new work, `fix/` for bugs and `docs/` for documentation.
 3. Commit in small steps, with messages that say what changed:
 

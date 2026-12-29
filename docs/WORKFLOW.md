@@ -75,11 +75,16 @@ cd server
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 export APP_DEV=1
-.venv/bin/python manage.py get_reader     # once, for Tamil scans
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py create_demo    # adds the sheet, prints the demo logins
 .venv/bin/python manage.py runserver      # http://localhost:8000
 ```
+
+Optional: `.venv/bin/python manage.py get_reader` once, for Tamil scans. If it fails, scans
+are read in English only.
+
+On Windows, use `py` for `python3`, `py build.py` for `npm run build`, `set APP_DEV=1` for
+`export APP_DEV=1`, and `.venv\Scripts\python` for `.venv/bin/python`.
 
 ## Making a change
 
@@ -87,13 +92,16 @@ export APP_DEV=1
 2. Change the code until these pass: `npm run build && npm test`, `npm run test:cases`
    (the sheet still gives the results the server is tested with), in `server/`
    `APP_DEV=1 .venv/bin/python manage.py test offices`, and `npm run test:server`.
+   The last one stops when `server/private/sheet.html` is an old build, and prints the
+   commands that renew it. `create_demo` never replaces a sheet that is there.
 3. Open a pull request. GitHub runs the same tests, the server ones with both
    SQLite and PostgreSQL.
 
 | To change | Edit | Remember |
 |---|---|---|
 | A lease rule or rate | `src/sheet.html`, then `server/offices/lease.py` | Follow "Tests" in `server/README.md`, and change `RULES_VERSION` |
-| Building rates | `src/building-inspection.html`, then `server/offices/inspection.py` | Also the period in `.period` and in the report heading. Run `node tests/make-inspection-cases.js` |
+| New building rates | Nothing. An administrator enters them under **Building rates** | The rules for that are in `server/offices/rates.py` |
+| The first, built-in rates (normally never) | `src/building-inspection.html`, then `server/offices/inspection.py` | Also the period in `.period` and in the report heading. Run `node tests/make-inspection-cases.js` |
 | An heir rule | `src/sheet.html`, then `server/offices/heirs.py` | Run `node tests/make-heir-cases.js` |
 | What the sheet saves on the server | `server/offices/sheetstore.py`, `static/sheet-store.js` | Every storage key of the sheet must be listed there |
 | What is found in documents | `server/offices/reader.py` | It must never guess |
