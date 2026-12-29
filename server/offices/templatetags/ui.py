@@ -29,3 +29,9 @@ def navlink(context, name, picture, text, family=""):
     return format_html(
         '<a href="{}"{}>{}{}</a>', reverse(name), current, icon(picture), text
     )
+
+
+@register.simple_tag
+def problem(field, error):
+    """An error with the name of its field, unless it says already what to enter."""
+    return error if error.startswith("Enter the ") else f"{field.label}: {error}"

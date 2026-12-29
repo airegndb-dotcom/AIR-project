@@ -1,0 +1,70 @@
+// Work without a mouse, work on a phone, the line about example figures, and names for screen readers.
+const path=require('path'),SHEET='file://'+path.join(__dirname,'../dist/Lease_Calculation_Sheet.html');
+const {chromium}=require('playwright');
+let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':'  '+JSON.stringify(x).slice(0,400)));};
+const TABS=['docCheck','buildInsp','lease','stampSlab','heir','target','guideline','acts','calc'];
+(async()=>{
+ const b=await chromium.launch(),open=async w=>{const c=await b.newContext({viewport:{width:w,height:800}});await c.route(u=>u.protocol.startsWith('http'),r=>r.abort());const p=await c.newPage();p.setDefaultTimeout(6000);p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(SHEET);return p;};
+ const tab=(p,t)=>p.click(`.tab-btn[data-tab="${t}"]`),wait=p=>p.waitForTimeout(250);
+ const note=(p,t)=>p.evaluate(t=>{const n=document.querySelector(`#${t} .exampleNote`);return n&&n.checkVisibility()?n.textContent.trim():'';},t);
+ let p=await open(1366);
+
+ // ---- keyboard ----
+ await tab(p,'heir');const icon=p.locator('.gender-icon').first(),chain=p.locator('.chain-container').first();
+ await icon.focus();
+ for(const key of ['Enter','Space']){await p.keyboard.press(key);ok(`heir: ${key} opens`,await chain.isVisible()&&await icon.getAttribute('aria-expanded')==='true');
+  await p.keyboard.press(key);ok(`heir: ${key} closes`,!await chain.isVisible()&&await icon.getAttribute('aria-expanded')==='false');}
+ await icon.click();ok('heir: one click still does nothing',!await chain.isVisible());
+ await icon.dblclick();ok('heir: a double click opens',await chain.isVisible());
+ await chain.locator('.heirDiedCk').first().check();ok('heir: the name of the button says deceased',/deceased:/.test(await icon.getAttribute('aria-label')),await icon.getAttribute('aria-label'));
+ await tab(p,'docCheck');const head=p.locator('#bnHead');
+ for(const key of ['Enter','Space']){await head.focus();await p.keyboard.press(key);await wait(p);ok(`Boundary Details: ${key} opens`,await p.isVisible('#bnCard')&&await head.getAttribute('aria-expanded')==='true'&&await p.evaluate(()=>document.activeElement.id)==='bnN');
+  await head.focus();await p.keyboard.press(key);await wait(p);ok(`Boundary Details: ${key} closes`,!await p.isVisible('#bnCard')&&await head.getAttribute('aria-expanded')==='false');}
+ await head.dblclick();ok('Boundary Details: a double click opens',await p.isVisible('#bnCard'));
+ await p.click('[data-dcsub=dcWorkPanel]');await p.locator('.dc-open').first().focus();await p.keyboard.press('Enter');ok('work list: Enter opens a row',await p.isVisible('#dcEditor'));
+ await tab(p,'calc');await p.fill('#ccExpr','5');await p.press('#ccExpr','Enter');await p.locator('.cc-x').first().focus();await p.keyboard.press('Enter');ok('calculator: Enter removes a line',await p.locator('.cc-x').count()===0);
+ await tab(p,'lease');await p.focus('#goStampTab');await p.keyboard.press('Enter');ok('Enter goes to the stamp duty tab',await p.isVisible('#stampSlab'));
+ ok('only the open tab is marked',await p.evaluate(()=>[...document.querySelectorAll('[aria-current]')].map(x=>x.dataset.tab).join())==='stampSlab');
+ await tab(p,'lease');await p.focus('#inStartDate');await p.keyboard.press('Shift+Tab');await p.keyboard.press('Tab');
+ ok('the field in use has a clear edge',await p.evaluate(()=>{const s=getComputedStyle(document.activeElement);return document.activeElement.id==='inStartDate'&&s.outlineStyle==='solid'&&parseFloat(s.outlineWidth)>=2;}));
+
+ // ---- example figures ----
+ p=await open(1366);await tab(p,'lease');
+ ok('lease: the line is there at the start',/example figures.*Lease Extent, Monthly Rent, Maintenance Rate/.test(await note(p,'lease')),await note(p,'lease'));
+ await tab(p,'stampSlab');ok('stamp duty: the line is there',/example/.test(await note(p,'stampSlab')));
+ await tab(p,'lease');await p.fill('#inLeaseExtent','900');await p.fill('#inMonthlyRent','25000');await wait(p);
+ ok('lease: it stays while one figure is left',/Not changed yet: Maintenance Rate\./.test(await note(p,'lease')),await note(p,'lease'));
+ await p.fill('#inMaintRate','2');await wait(p);ok('lease: it goes when none is left',await note(p,'lease')==='');
+ await p.waitForTimeout(600);await p.reload();await tab(p,'lease');await wait(p);ok('lease: it stays away after opening the sheet again',await note(p,'lease')==='',await note(p,'lease'));
+ await p.click('#btnReset');await wait(p);ok('lease: it is back with the original values',/example/.test(await note(p,'lease')));
+ await p.fill('#inLeaseExtent','900');await p.fill('#inMonthlyRent','25000');await p.selectOption('#inMaintMode','fixed');await wait(p);ok('lease: a rate that is not used does not count',await note(p,'lease')==='');
+ await tab(p,'heir');ok('heir: the line names what is left',/Purchaser's Name, Husband, Son 1, Son 2, Daughter 1/.test(await note(p,'heir')),await note(p,'heir'));
+ await p.fill('#heirPurchaserName','Test Person');await p.selectOption('#heirWife','No');await p.fill('#heirSons','0');await wait(p);ok('heir: it stays for the deceased daughter',/yet: Daughter 1\./.test(await note(p,'heir')),await note(p,'heir'));
+ await p.fill('#heirDaughters','0');await wait(p);ok('heir: it goes when no example is left',await note(p,'heir')==='',await note(p,'heir'));
+
+ // ---- phone ----
+ for(const w of [390,320]){
+  p=await open(w);
+  for(const t of TABS){
+   await p.evaluate(t=>{document.querySelector('nav.tabs').scrollLeft=0;document.querySelector(`.tab-btn[data-tab="${t}"]`).click();},t); // without the scrolling that a test click does
+   if(t==='buildInsp')await p.waitForTimeout(1300);await wait(p);
+   const wide=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);ok(`${t} fits ${w} px`,wide<=0,wide);
+   ok(`${t}: its tab is in sight at ${w} px`,await p.evaluate(()=>{const a=document.querySelector('.tab-btn.active').getBoundingClientRect();return a.left>=-1&&a.right<=innerWidth+1;}));
+   if(t==='buildInsp'){const f=p.frames()[1],in2=await f.evaluate(()=>document.documentElement.scrollWidth-innerWidth);ok(`the inspection form fits ${w} px`,in2<=0,in2);}
+  }
+ }
+
+ // ---- names and size of letters, in every tab ----
+ p=await open(1366);const look=()=>{const nameless=[],small=new Set();
+  for(const e of document.querySelectorAll('input:not([type=hidden]):not([type=file]),select,textarea'))if(!e.labels.length&&!e.getAttribute('aria-label'))nameless.push(e.id||e.outerHTML.slice(0,80));
+  const T=document.createTreeWalker(document.body,4);while(T.nextNode()){const e=T.currentNode.parentElement;if(T.currentNode.data.trim()&&e.checkVisibility()&&parseFloat(getComputedStyle(e).fontSize)<11)small.add(e.className||e.tagName);}
+  return {nameless:nameless.slice(0,5),small:[...small]};};
+ const CLICK={docCheck:['[data-dcsub=dcSavedPanel]','[data-dcsub=dcWorkPanel]','[data-dcsub=dcTokenPanel]'],target:['.subtab-btn >> nth=1','#dailyViewMonthBtn']};
+ for(const t of TABS){await tab(p,t);if(t==='buildInsp')await p.waitForTimeout(1300);
+  for(const c of ['',...(CLICK[t]||[])]){if(c)await p.click(c);await wait(p);const r=await p.evaluate(look);ok(`${t} ${c}: every field has a name`,!r.nameless.length,r.nameless);ok(`${t} ${c}: nothing under 11 px`,!r.small.length,r.small);}}
+ const r=await p.frames()[1].evaluate(look);ok('inspection: every field has a name',!r.nameless.length,r.nameless);
+ await tab(p,'target');await p.click('.subtab-btn >> nth=0');await wait(p);
+ const cell=await p.locator('#targetStampBody tr').first().locator('input').nth(1).getAttribute('aria-label');ok('a target cell is named by row and column',/ஆவணங்கள் மூலம், சென்ற மாதம் முடிய/.test(cell),cell);
+ ok('no page errors',!p.errs.length,p.errs);
+ if(bad)process.exitCode=1;await b.close();
+})().catch(e=>{console.log('FAIL '+e.message);process.exit(1);});

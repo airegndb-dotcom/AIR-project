@@ -15,7 +15,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ---- Every page ----
-document.querySelector('.errors')?.focus();
+document.querySelector('.errors, .field.bad :is(input, select, textarea)')?.focus();
 // A table that is wider than the screen can also be scrolled with the keyboard.
 const reach = () => document.querySelectorAll('.scroll').forEach(x => {
   if (x.scrollWidth > x.clientWidth) { x.tabIndex = 0; x.setAttribute('role', 'region'); x.setAttribute('aria-label', 'Table'); } else x.removeAttribute('tabindex');

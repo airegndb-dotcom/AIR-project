@@ -30,7 +30,7 @@
     --line:#e4e7ec;
     --navy:#1f3a5f;
     --navy-soft:#eef2f7;
-    --amber:#b3791d;
+    --amber:#8a5a0c;
     --amber-bg:#fbf3e3;
     --green:#1e7a4c;
     --green-bg:#eaf6ef;
@@ -56,10 +56,6 @@
   }
   header.top h1{font-size:22px;margin:0 0 4px;letter-spacing:-0.01em;}
   header.top p{margin:0;color:var(--ink-soft);font-size:13px;}
-  .source-tag{
-    font-size:11px;color:var(--ink-soft);background:var(--panel);border:1px solid var(--line);
-    padding:5px 10px;border-radius:999px;white-space:nowrap;
-  }
 
   nav.tabs{
     display:flex;gap:6px;margin-bottom:22px;border-bottom:1px solid var(--line);
@@ -122,7 +118,7 @@
   td.num, th.num{text-align:right;font-family:var(--mono);white-space:nowrap;}
   tr:last-child td{border-bottom:none;}
   tr.total-row td{font-weight:700;border-top:2px solid var(--navy);background:var(--navy-soft);}
-  tr.zero-row td{color:#aab0b9;}
+  tr.zero-row td{color:#5b6472;}
   .tablewrap{overflow-x:auto;}
 
   /* Guideline Value tab: mild background tint by broad land classification */
@@ -158,7 +154,7 @@
   .kv{display:grid;grid-template-columns:180px 1fr;gap:6px 12px;font-size:13.5px;margin-bottom:4px;}
   .kv .k{color:var(--ink-soft);}
   .kv .v{font-weight:600;font-family:var(--mono);}
-  .kv .v.blank{color:#aab0b9;font-family:inherit;font-weight:400;font-style:italic;}
+  .kv .v.blank{color:#5b6472;font-family:inherit;font-weight:400;font-style:italic;}
 
   .pill-err{
     display:inline-block;background:var(--red-bg);color:var(--red);
@@ -180,7 +176,7 @@
   .heir-card.is-deceased{border-color:#f0c3ca;background:#fdf6f7;}
   .heir-card .code{font-family:var(--mono);font-weight:700;font-size:15px;color:var(--navy);}
   .heir-card .rel{font-size:11px;color:var(--ink-soft);margin-top:2px;}
-  .heir-card .idx{font-size:10px;color:#aab0b9;margin-bottom:4px;}
+  .heir-card .idx{font-size:10px;color:#5b6472;margin-bottom:4px;}
   .heir-card .died-row{display:flex;align-items:center;justify-content:center;gap:5px;font-size:10.5px;color:var(--ink-soft);margin-top:6px;}
   .heir-card .died-row input[type="checkbox"]{margin:0;}
   .heir-card .nested-count{margin-top:6px;border-top:1px dashed var(--line);padding-top:6px;}
@@ -218,7 +214,7 @@
   #target .daily-grid-table th,#target .daily-grid-table td{border:1px solid #d4d4d4;}
   #target .daily-grid-table{border:1px solid #b7b7b7;}
   #target .tbl-input[readonly]{
-    background:#f0f0f0;color:#888;cursor:not-allowed;border-color:transparent;
+    background:#f0f0f0;color:#5b6472;cursor:not-allowed;border-color:transparent;
   }
   #target .tbl-input[readonly]:focus{
     box-shadow:none;background:#f0f0f0;border-color:transparent;
@@ -296,7 +292,7 @@
   button.gender-icon:hover{filter:brightness(0.96);}
   .gender-icon.is-alive{background:#e4f5ec;color:#1f7a4d;border-color:#bfe6d1;}   /* mild green = living */
   .gender-icon.is-dead{background:#fbe7e9;color:#b3384a;border-color:#f0c3ca;}    /* mild red = deceased */
-  .heir-die-hint{font-size:9px;color:#aab0b9;display:block;margin-top:2px;}
+  .heir-die-hint{font-size:9px;color:#5b6472;display:block;margin-top:2px;}
 
   .final-view-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px;}
   .final-view-table th,.final-view-table td{border:1px solid var(--line);padding:6px 8px;text-align:left;}
@@ -327,7 +323,7 @@
   .dot.son{background:var(--navy);}
   .dot.daughter{background:var(--amber);}
 
-  footer.foot{margin-top:28px;font-size:11.5px;color:#aab0b9;text-align:center;}
+  footer.foot{margin-top:28px;font-size:11.5px;color:#5b6472;text-align:center;}
 
   @media (max-width:600px){
     .kv{grid-template-columns:140px 1fr;}
@@ -339,7 +335,7 @@
   .field[hidden]{display:none;}
   [hidden]{display:none !important;}
   .field label{font-size:12px;color:var(--ink-soft);font-weight:600;}
-  .field .hint{font-size:10.5px;color:#aab0b9;font-weight:400;}
+  .field .hint{font-size:10.5px;color:#5b6472;font-weight:400;}
   .field .input-wrap{position:relative;}
   .field .prefix{
     position:absolute;left:10px;top:50%;transform:translateY(-50%);
@@ -514,6 +510,91 @@
   #calc .cc-past{margin-top:12px;}
   @media (max-width:760px){#calc .cc-wrap{grid-template-columns:1fr;}}
 </style>
+<style id="screenLook">
+/* How the sheet looks on a screen. Printing and the Word files do not use any of this. */
+@media screen{
+  :root{
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"Nirmala UI","Noto Sans Tamil",sans-serif;
+    --mono:var(--font); --edge:#8791a1;
+  }
+  body{font-family:var(--font);font-variant-numeric:tabular-nums;}
+  button,input,select,textarea{font-family:var(--font);font-variant-numeric:inherit;}
+  html{scroll-padding-top:64px;}
+  button,summary,[role=button]{touch-action:manipulation;}
+  input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{
+    outline:3px solid #2f74d0 !important;outline-offset:1px;
+  }
+  #a11yBar :focus-visible{outline-color:#ffd37a !important;}
+  nav.tabs:focus{outline:none !important;}
+  nav button:focus-visible,#target .tbl-input:focus-visible{outline-offset:-3px;}
+  h1,h2,h3{text-wrap:balance;}
+
+  /* Fields and buttons */
+  .field input,.field select{min-height:38px;padding-top:6px;padding-bottom:6px;font-size:14px;background-color:#fff;}
+  .field input,.field select,.field textarea,.btn-reset,.btn-remove,.pv-tabs button,.heir-card input,.heirs-ed input,
+  #docCheck textarea,#calc .cc-keys button,#calc #ccExpr,#target input.tbl-input[type=number]:not([readonly]){border-color:var(--edge) !important;}
+  .field label{color:var(--ink);font-size:12.5px;}
+  .field .hint,.heir-die-hint,.dc-hint{font-size:12px !important;}
+  .field input:disabled{background-color:#f0f1f3;}
+  .field .prefix{font-variant-numeric:inherit;}
+  .input-wrap input[type=number]{appearance:textfield;-moz-appearance:textfield;}
+  .input-wrap input[type=number]::-webkit-inner-spin-button,.input-wrap input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+  .form-grid .field{justify-content:flex-end;}
+  .form-grid + .note,.legend + .note{margin-top:12px;}
+  .form-grid + .flow-tree{margin-top:20px;}
+  .btn-reset{min-height:34px;color:var(--ink);}
+  .btn-reset:hover{background-color:var(--navy-soft);}
+  .btn-remove{font-size:12px;min-height:28px;}
+  #docCheck .dc-filters input,#docCheck .dc-filters select,.act-bar input{min-height:38px;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;font-size:14px;background:#fff;color:var(--ink);}
+  #docCheck textarea{font-family:var(--font) !important;font-size:14px !important;}
+  .dc-open{border:0;padding:3px 0;min-height:24px;background:none;color:var(--navy);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left;}
+  #calc .cc-x{border:0;background:none;font:inherit;font-weight:700;left:0;top:2px;min-width:28px;min-height:28px;}
+  .exampleNote{color:#6b4508;background:var(--amber-bg);border-color:#d9b877;font-weight:600;}
+  .exampleNote small{display:block;font-size:12px;font-weight:400;}
+
+  /* Nothing smaller than 11px */
+  .daily-grid-table th,.daily-grid-table td:first-child,.daily-grid-table th:first-child,.daily-grid-table input.tbl-input,
+  .heir-card .idx,.heir-card .died-row,.heir-card .nested-count label,.heir-card .name-field label,
+  .heirs-ed label,.heirs-ed .ttl,.mini-lbl,.chain-level .chain-box,.chain-level .nested-count label,
+  .hb-title,.hb-row label,.hb-total{font-size:11px;}
+  .daily-grid-table input.tbl-input{width:58px;}
+  .heir-card input,.heirs-ed input{min-height:28px;}
+  .flow-child{min-width:178px;}
+  #heirLawOut{overflow-x:auto;}
+  #docCheck .dc-stat .dc-pill{white-space:normal;}
+  #target .daily-grid-table th.num{white-space:normal;max-width:none;min-width:92px;}
+  #target .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));}
+  #target td:first-child .tbl-input{field-sizing:content;min-width:100%;}
+
+  /* The row of tabs moves sideways when it does not fit; the fade shows that there is more. */
+  nav.tabs{scrollbar-width:none;}
+  nav.tabs::-webkit-scrollbar{display:none;}
+  @media (max-width:900px){
+    nav.tabs{overflow-x:auto;}
+    nav.tabs button{flex:none;}
+    nav.tabs::before,nav.tabs::after{content:"";position:sticky;z-index:1;flex:none;width:36px;pointer-events:none;opacity:0;}
+    nav.tabs::before{left:0;margin-right:-42px;background:linear-gradient(to left,transparent,var(--bg) 70%);}
+    nav.tabs::after{right:0;margin-left:-42px;background:linear-gradient(to right,transparent,var(--bg) 70%);}
+    nav.tabs.moreLeft::before,nav.tabs.moreRight::after{opacity:1;}
+  }
+  @media (max-width:640px){
+    .wrap{padding:16px 12px 48px;}
+    .card{padding:16px 14px;}
+    /* A phone zooms the page in when a field has smaller letters than this. */
+    .field input,.field select,.field textarea,.heir-card input,.heirs-ed input,.tbl-input,.act-bar input,
+    #docCheck textarea,#docCheck .dc-filters input,#docCheck .dc-filters select{font-size:16px !important;}
+    .field input,.field select,.btn-reset{min-height:42px;}
+    #docCheck .dc-filters input[type=search],.act-bar input[type=search]{min-width:0;flex:1 1 100%;}
+    #target td:first-child,#target th:first-child{min-width:214px;}
+    #target td:first-child .tbl-input{field-sizing:fixed;}
+    #target td.num{min-width:104px;}
+    #target .daily-grid-table td:first-child,#target .daily-grid-table th:first-child{min-width:0;}
+    #target .daily-grid-table input.tbl-input{width:84px;}
+    .subtabs,.act-sub{overflow-x:auto;}
+    .subtabs button{white-space:nowrap;padding-left:9px !important;padding-right:9px !important;min-height:40px;}
+  }
+}
+</style>
 </head>
 <body>
 <div id="a11yBar" role="navigation" aria-label="Accessibility tools">
@@ -530,9 +611,8 @@
   <header class="top">
     <div>
       <h1>AIR</h1>
-      <p>Edit the inputs below to calculate the lease amount &mdash; other sheets are read-only</p>
+      <p>Lease, inspection, legal heir and target work of the office</p>
     </div>
-    <span class="source-tag">Lease_Calculation_Sheet.xlsx</span>
   </header>
 
 <style>
@@ -550,7 +630,7 @@
   <input type="file" id="svFile" accept=".json,application/json" hidden aria-label="Backup file">
 </div>
   <nav class="tabs" id="mainContent" tabindex="-1">
-    <button class="tab-btn active" data-tab="docCheck">Present less Document</button>
+    <button class="tab-btn active" data-tab="docCheck" aria-current="page">Present less Document</button>
     <button class="tab-btn" data-tab="buildInsp">Building Inspection</button>
     <button class="tab-btn" data-tab="lease">Lease Calculation</button>
     <button class="tab-btn" data-tab="stampSlab">Stamp Duty &amp; Registration Fee</button>
@@ -569,7 +649,7 @@
         <div class="label">Grand Total Payable</div>
         <div class="value" id="statGrandTotal">₹ 0</div>
       </div>
-      <div class="stat amber" id="goStampTab" style="cursor:pointer;">
+      <div class="stat amber" id="goStampTab" role="button" tabindex="0" style="cursor:pointer;">
         <div class="label">Stamp Duty &amp; Registration Fee</div>
         <div class="value" style="font-size:15px;">See separate tab →</div>
       </div>
@@ -1128,7 +1208,7 @@
           <input type="text" id="targetRefNo" value="" placeholder="e.g. மா.ப.கா.மு.எண். __/__/____">
         </div>
       </div>
-      <div class="note info">The Reference No. above is my best-effort reading of a legacy-font reference line from an uploaded file — the exact middle character was unclear, so please check and correct it if needed.</div>
+      <div class="note info">Check the reference number before printing.</div>
 
       <div class="rollover-bar">
         <button type="button" class="btn-reset" id="startNewMonthBtn">Close This Month &amp; Start Next Month &rarr;</button>
@@ -1449,7 +1529,7 @@
       <div class="ne-sub2">4. Building Details</div>
       <div class="card" id="bdOut" hidden></div>
       <div class="card" id="bfOut" hidden></div>
-      <div class="ne-sub2" id="bnHead" style="cursor:pointer" title="Double-click to open / close">5. Boundary Details <span style="font-weight:400;font-size:12px;color:var(--ink-soft)">&mdash; double-click to open</span></div>
+      <div class="ne-sub2" id="bnHead" role="button" tabindex="0" aria-expanded="false" aria-controls="bnCard" style="cursor:pointer" title="Double-click to open / close">5. Boundary Details <span style="font-weight:400;font-size:12px;color:var(--ink-soft)">&mdash; double-click to open</span></div>
       <div class="card" id="bnCard" hidden>
         <div class="dc-grid">
           <div class="field"><label>North</label><input id="bnN"></div>
@@ -1570,7 +1650,7 @@
     </div>
   </section>
 
-  <footer class="foot">Generated from the uploaded workbook · Lease Calculation figures update live as you edit the inputs above</footer>
+  <footer class="foot">The results change at once when you change an input.</footer>
 </div>
 
 <script>
@@ -1686,7 +1766,7 @@
   function render(list,terms){
     body.innerHTML=list.map(function(p){return '<div class="act-page" id="actp'+p.p+'"><div class="ap-h"><span>'+(p.s?'Section '+esc(p.s)+' (approx.)':'')+'</span><span>Page '+p.p+'</span></div><div class="ap-t">'+hl(p.t,terms||[])+'</div></div>';}).join('');
   }
-  function showAll(){$('actSearch').value='';render(D);info.textContent=D.length+' pages. Use the search box or jump to a section / page.';}
+  function showAll(){$('actSearch').value='';render(D);info.textContent=D.length+(D.length===1?' page':' pages')+'. Use the search box or jump to a section / page.';}
   function search(){
     var q=$('actSearch').value.trim();if(!q){showAll();return;}
     var terms=q.split(/\s+/).filter(Boolean),low=terms.map(function(t){return t.toLowerCase();});
@@ -1702,7 +1782,7 @@
     var p=D.filter(function(x){return (x.s||'').toUpperCase()===v;})[0];
     showAll();setTimeout(function(){if(p)go($('actp'+p.p));else info.textContent='Section '+v+' not found in the page headings \u2014 try the search box.';},30);
   });
-  render(D);info.textContent=D.length+' pages. Use the search box or jump to a section / page.';
+  render(D);info.textContent=D.length+(D.length===1?' page':' pages')+'. Use the search box or jump to a section / page.';
   document.querySelectorAll('.act-sub button').forEach(function(b){b.addEventListener('click',function(){
     document.querySelectorAll('.act-sub button').forEach(function(x){x.classList.toggle('active',x===b);});
     document.querySelectorAll('.act-panel').forEach(function(x){x.classList.toggle('active',x.id===b.dataset.act);});
@@ -1770,7 +1850,7 @@
   function renderHist(){
     var h='';
     if(tape.length){
-      h+=tape.map(function(x,i){return '<div class="cc-row"><span class="cc-x" data-d="'+i+'" title="Remove">&times;</span><small>'+(/^[\d.,\s]+$/.test(x.e)?'':esc(x.e))+'</small>'+inr(x.v)+'</div>';}).join('');
+      h+=tape.map(function(x,i){return '<div class="cc-row"><button type="button" class="cc-x" data-d="'+i+'" title="Remove" aria-label="Remove '+inr(x.v)+'">&times;</button><small>'+(/^[\d.,\s]+$/.test(x.e)?'':esc(x.e))+'</small>'+inr(x.v)+'</div>';}).join('');
       var tot=sum(tape.map(function(x){return x.v;})),ti=tdsInfo(tape.map(function(x){return x.v;}));
       h+='<div class="cc-row cc-total"><small>Total ('+tape.length+' amounts)</small>'+inr(tot)+(ti?'<small style="color:'+(ti.cls==='bad'?'#b42318':ti.cls==='ok'?'#067647':'inherit')+';font-weight:700">'+(ti.tag==='not'?'TDS not paid':ti.tag==='paid'?'TDS paid':'TDS n/a (below 50L)')+'</small>':'')+'</div>';
       h+='<button type="button" class="btn-reset" id="ccNew" style="margin:8px 0">New sum</button>';
@@ -1822,6 +1902,16 @@
   function showTab(tabName){
     document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.tabpanel').forEach(p=>p.classList.toggle('active', p.id === tabName));
+    markTabs();
+  }
+  // Tells a screen reader which tab is open, and keeps that tab in sight on a phone.
+  function markTabs(){
+    document.querySelectorAll('.tab-btn').forEach(function(b){
+      if (!b.classList.contains('active')) return b.removeAttribute('aria-current');
+      b.setAttribute('aria-current', 'page');
+      var row = b.parentNode;
+      row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;
+    });
   }
   document.querySelectorAll('.tab-btn').forEach(btn=>{
     btn.addEventListener('click',()=> showTab(btn.dataset.tab));
@@ -1917,7 +2007,7 @@
     });
     if (payments.length === 0){
       var emptyRow = document.createElement('tr');
-      emptyRow.innerHTML = '<td colspan="3" style="color:#aab0b9;">No payments added</td>';
+      emptyRow.innerHTML = '<td colspan="3" style="color:#5b6472;">No payments added</td>';
       body.appendChild(emptyRow);
     }
     document.getElementById('paymentsTotalOut').textContent = inr(forwardTotal);
@@ -2724,7 +2814,7 @@
             var chips = [];
             for (var w = 0; w < gen.heirs.wife; w++) chips.push('<span class="mini-chip" style="background:#6a4fb3">'+(spL === 'Husband' ? 'H' : spL === 'Wife' ? 'W' : 'Sp')+(gen.heirs.wife > 1 ? (w+1) : '')+'</span>');
             for (var i = 0; i < gen.heirs.sons; i++) chips.push('<span class="mini-chip" style="background:#1f3a5f">S'+(i+1)+'</span>');
-            for (var j = 0; j < gen.heirs.daughters; j++) chips.push('<span class="mini-chip" style="background:#b3791d">D'+(j+1)+'</span>');
+            for (var j = 0; j < gen.heirs.daughters; j++) chips.push('<span class="mini-chip" style="background:#8a5a0c">D'+(j+1)+'</span>');
             mini.innerHTML = chips.length ? '<div class="flow-stem" style="height:8px"></div><div class="mini-row">'+chips.join('')+'</div><div class="mini-lbl">'+chips.length+' legal heir'+(chips.length===1?'':'s')+'</div>' : '<div class="mini-lbl">No legal heirs entered</div>';
           };
           drawMini();
@@ -2787,7 +2877,7 @@
     if (motherYes) childrenEls.push({code:'M', label:'mother of ' + q1, color:'#2e7d5b', nameKey:'mother', chain:motherChain, gender:'F', personName:'Mother'});
     if (fatherYes) childrenEls.push({code:'F', label:'father of ' + q1, color:'#2e7d5b', nameKey:'father', chain:fatherChain, gender:'M', personName:'Father'});
     for (var s = 0; s < sonsCount; s++){ childrenEls.push({code:'S'+(s+1), label:'child of ' + q1, color:'#1f3a5f', chain:sonHeirs[s].chain, heirObj:sonHeirs[s], gender:'M', personName:'Son ' + (s+1)}); }
-    for (var d = 0; d < daughtersCount; d++){ childrenEls.push({code:'D'+(d+1), label:'child of ' + q1, color:'#b3791d', chain:daughterHeirs[d].chain, heirObj:daughterHeirs[d], gender:'F', personName:'Daughter ' + (d+1)}); }
+    for (var d = 0; d < daughtersCount; d++){ childrenEls.push({code:'D'+(d+1), label:'child of ' + q1, color:'#8a5a0c', chain:daughterHeirs[d].chain, heirObj:daughterHeirs[d], gender:'F', personName:'Daughter ' + (d+1)}); }
 
     if (childrenEls.length === 0){ updateHeirTotals(); return; }
 
@@ -2814,7 +2904,7 @@
       childDiv.className = 'flow-child';
       childDiv.innerHTML = '<div class="flow-child-inner">'+
         '<div class="heir-card'+(isDead ? ' is-deceased' : '')+'">'+
-        (c.chain ? '<button type="button" class="gender-icon '+(isDead ? 'is-dead' : 'is-alive')+'" title="'+(isDead ? 'Deceased' : 'Living')+' — double-click: mark deceased / legal heirs">'+genderSymbol+'</button><span class="heir-die-hint">dbl-click</span>' : '<div class="gender-icon is-alive">'+genderSymbol+'</div>')+
+        (c.chain ? '<button type="button" class="gender-icon '+(isDead ? 'is-dead' : 'is-alive')+'" title="'+(isDead ? 'Deceased' : 'Living')+' — double-click: deceased / heirs">'+genderSymbol+'</button><span class="heir-die-hint">double-click: deceased / heirs</span>' : '<div class="gender-icon is-alive">'+genderSymbol+'</div>')+
         '<div class="idx">#'+idx+'</div><div class="code" style="color:'+c.color+';">'+c.code+'</div><div class="rel">'+relText+'</div>'+
         (detailed ? '<div class="name-field"><label>Name</label><input type="text" class="heirNameInput" placeholder="Enter name" value="'+(existingName || '')+'"></div>' : '')+
         '</div>'+
@@ -2838,12 +2928,18 @@
         renderChain(chainContainer, c.chain, function(died){
           icon.classList.toggle('is-dead', died);
           icon.classList.toggle('is-alive', !died);
-          icon.title = (died ? 'Deceased' : 'Living') + ' — double-click: mark deceased / legal heirs';
+          icon.title = (died ? 'Deceased' : 'Living') + ' — double-click: deceased / heirs';
           cardDiv.classList.toggle('is-deceased', died);
+          nameIcon();
         }, c.gender, c.personName);
-        icon.addEventListener('dblclick', function(){
+        var openChain = function(){
           chainContainer.hidden = !chainContainer.hidden;
-        });
+          icon.setAttribute('aria-expanded', String(!chainContainer.hidden));
+        };
+        var nameIcon = function(){ icon.setAttribute('aria-label', c.personName + ', ' + (c.chain[0].died ? 'deceased' : 'living') + ': deceased / heirs'); };
+        icon.setAttribute('aria-expanded', 'false'); nameIcon();
+        icon.addEventListener('dblclick', openChain);
+        icon.addEventListener('click', function(e){ if (e.detail === 0) openChain(); }); // Enter or Space
       }
     });
 
@@ -3644,7 +3740,7 @@
       var list = visible();
       $d('dcBody').innerHTML = list.map(function(o){
         var r = o.r, s = dcStatus(r);
-        return '<tr class="dc-row'+(o.i===cur?' dc-sel':'')+'" data-i="'+o.i+'"><td>'+(o.i+1)+'</td><td class="dc-tp">'+dcEsc(r.tp)+'</td><td>'+dcEsc(r.nature)+'</td><td>'+dcEsc(r.village)+'</td><td>'+dcEsc([r.street,r.street2].filter(Boolean).join(' / '))+'</td><td>'+dcEsc([r.ts,r.sno].filter(Boolean).join(' \u00b7 '))+'</td><td>'+dcEsc(r.extent)+'</td><td>'+dcEsc(r.regno && !/draft|refus|porambol/i.test(r.regno) ? r.regno : '')+'</td><td><span class="dc-pill '+PILL[s]+'">'+s+'</span></td><td><div class="dc-rm">'+dcEsc(r.refusal||r.remark)+'</div></td></tr>';
+        return '<tr class="dc-row'+(o.i===cur?' dc-sel':'')+'" data-i="'+o.i+'"><td>'+(o.i+1)+'</td><td class="dc-tp"><button type="button" class="dc-open" title="View and edit">'+(dcEsc(r.tp)||'(new)')+'</button></td><td>'+dcEsc(r.nature)+'</td><td>'+dcEsc(r.village)+'</td><td>'+dcEsc([r.street,r.street2].filter(Boolean).join(' / '))+'</td><td>'+dcEsc([r.ts,r.sno].filter(Boolean).join(' \u00b7 '))+'</td><td>'+dcEsc(r.extent)+'</td><td>'+dcEsc(r.regno && !/draft|refus|porambol/i.test(r.regno) ? r.regno : '')+'</td><td><span class="dc-pill '+PILL[s]+'">'+s+'</span></td><td><div class="dc-rm">'+dcEsc(r.refusal||r.remark)+'</div></td></tr>';
       }).join('') || '<tr><td colspan="10" class="dc-hint" style="padding:14px">No documents match.</td></tr>';
     }
     function setTitle(){ var r = dcRows[cur]; $d('dcEdTitle').textContent = 'Document ' + (r.tp || '(new)') + ' \u2014 ' + (cur+1) + ' of ' + dcRows.length; }
@@ -5331,6 +5427,81 @@
         hold();replaceAll(u.data,null);};}
   }catch(e){}
   showClear();status();
+})();
+</script>
+
+<script id="easyUse">
+/* Small helps for reading and for work without a mouse. Nothing here changes a figure. */
+(function(){
+  var $=function(i){return document.getElementById(i);};
+
+  /* ---- a line that stays while example figures are still there ---- */
+  var NOTE='These are example figures. Replace all of them before you use the result.';
+  function label(id){var c=document.querySelector('label[for="'+id+'"]').cloneNode(true);c.querySelectorAll('.hint').forEach(function(x){x.remove();});return c.textContent.trim();}
+  function leaseLeft(){
+    var perExtent=$('inMaintMode').value==='extent',o=ORIGINAL;
+    return [['inLeaseExtent',o.leaseExtent,perExtent],['inMonthlyRent',o.monthlyRent,true],['inMaintRate',o.maintRate,perExtent]]
+      .filter(function(x){return x[2]&&parseFloat($(x[0]).value)===x[1];}).map(function(x){return label(x[0]);});
+  }
+  function heirLeft(){
+    var out=[],people=[['Son ',sonHeirs],['Daughter ',daughterHeirs]];
+    if($('heirPurchaserName').value.trim()==='Sample Owner')out.push(label('heirPurchaserName'));
+    if($('heirWife').value==='Yes'&&heirIsDetailed()&&heirNames.wife==='Sample Spouse')out.push($('heirWifeLabel').textContent.split(' ')[0]);
+    people.forEach(function(p){p[1].forEach(function(x,i){
+      if((heirIsDetailed()&&/^Sample (Son|Daughter)$/.test(x.name))||x.chain.some(function(g){return g.died&&/^202[01]-01-01$/.test(g.dateOfDeath);}))out.push(p[0]+(i+1));
+    });});
+    return out;
+  }
+  function line(tab,left){
+    var box=$(tab).querySelector('.exampleNote'),text='Not changed yet: '+left.join(', ')+'.';
+    if(!box){box=document.createElement('div');box.className='note exampleNote';box.hidden=true;box.innerHTML='<span></span> <small></small>';box.firstChild.textContent=NOTE;$(tab).prepend(box);}
+    if(box.lastChild.textContent!==text)box.lastChild.textContent=text;
+    box.hidden=!left.length;
+  }
+  function examples(){var l=leaseLeft();line('lease',l);line('stampSlab',l);line('heir',heirLeft());}
+
+  /* ---- Enter and Space do what the mouse does ---- */
+  function keys(el,run){el.addEventListener('keydown',function(e){if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();run();}});}
+  keys($('bnHead'),function(){$('bnHead').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));});
+  keys($('goStampTab'),function(){$('goStampTab').click();});
+  new MutationObserver(function(){$('bnHead').setAttribute('aria-expanded',String(!$('bnCard').hidden));}).observe($('bnCard'),{attributes:true,attributeFilter:['hidden']});
+
+  /* ---- every field has a name for a screen reader, every wide table can be moved with the keys ---- */
+  function text(el){return el?el.textContent.replace(/\s+/g,' ').trim():'';}
+  function cellName(el){
+    var td=el.closest('td'),tr=td&&td.parentNode,table=td&&td.closest('table');if(!table)return '';
+    var first=tr.cells[0],own=first.querySelector('input'),row=own?own.value:text(first),head=table.tHead&&table.tHead.rows[0]&&table.tHead.rows[0].cells[td.cellIndex];
+    return [td===first?'':row,text(head)].filter(Boolean).join(', ');
+  }
+  function names(){
+    document.querySelectorAll('.wrap input,.wrap select,.wrap textarea').forEach(function(el){
+      var given=el.getAttribute('aria-label');
+      if(given!==null&&el.dataset.named!==given)return;
+      if(el.id&&document.querySelector('label[for="'+CSS.escape(el.id)+'"]'))return;
+      if(el.closest('label'))return;
+      var near=el.previousElementSibling,box=el.closest('.field,.name-field,.nested-count,.hb-row,.heirs-ed > div'),one=box&&box.querySelector('label');
+      var name=cellName(el)||(el.id==='inEscUnit'?'Escalate every: years or months':'')||(near&&near.tagName==='LABEL'&&text(near))||text(one)
+        ||(el.type==='checkbox'&&text(el.nextElementSibling))||el.getAttribute('placeholder')||(el.tagName==='SELECT'&&el.options[0]&&el.options[0].text)||text(el.closest('.card')&&el.closest('.card').querySelector('h2'));
+      if(el.id==='tkDay')name='Day of the report';
+      if(name&&name!==given){el.setAttribute('aria-label',name);el.dataset.named=name;}
+    });
+    document.querySelectorAll('.tablewrap,.dc-tw,.gv-scroll,.flow-tree,#heirLawOut').forEach(function(x){
+      var wide=x.scrollWidth>x.clientWidth||x.scrollHeight>x.clientHeight;
+      if(wide&&x.clientWidth){x.tabIndex=0;x.setAttribute('role','region');x.setAttribute('aria-label',x.className==='flow-tree'?'Flow chart':x.id==='heirLawOut'?'Shares of the heirs':'Table: '+(text(x.closest('.card,.subtabpanel')&&x.closest('.card,.subtabpanel').querySelector('h2,h3'))||'list'));}
+      else{x.removeAttribute('tabindex');x.removeAttribute('role');x.removeAttribute('aria-label');}
+    });
+  }
+
+  /* ---- more tabs to the left or right ---- */
+  var row=document.querySelector('nav.tabs');
+  function more(){row.classList.toggle('moreLeft',row.scrollLeft>4);row.classList.toggle('moreRight',row.scrollLeft+row.clientWidth<row.scrollWidth-4);}
+  row.addEventListener('scroll',more,{passive:true});
+
+  var due;function soon(){clearTimeout(due);due=setTimeout(function(){examples();names();more();},120);}
+  ['input','change','click'].forEach(function(t){document.addEventListener(t,soon);});
+  window.addEventListener('resize',soon);
+  new MutationObserver(soon).observe(document.querySelector('.wrap'),{childList:true,subtree:true});
+  examples();names();markTabs();more();
 })();
 </script>
 </body>

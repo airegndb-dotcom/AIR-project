@@ -5,7 +5,7 @@ from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.core.exceptions import ValidationError
 
 from . import rates
-from .lease import PAYMENT_TYPES, quantity
+from .lease import PAYMENT_TYPES, inr, quantity
 from .models import LeaseCase, Office, RateSchedule, User
 
 MAX_AMOUNT = 1e12
@@ -25,7 +25,25 @@ class LoginForm(AuthenticationForm):
             raise ValidationError("This office account is closed.", code="closed")
 
 
+def ask(form, **words):
+    """Says what is missing in an empty field, for example "Enter the end date."."""
+    for name, field in form.fields.items():
+        what = words.get(name, "the " + short(field.label).lower())
+        field.error_messages["required"] = f"Enter {what}."
+
+
+def short(label):
+    """The label without the unit: "Monthly rent (₹)" becomes "Monthly rent"."""
+    return label.partition(" (")[0]
+
+
 class NewPasswordForm(PasswordChangeForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].label = "Current password"
+        self.fields["new_password2"].label = "New password again"
+        ask(self, old_password="your current password", new_password1="a new password")
+
     def validate_password_for_user(self, user, password_field_name=None):
         # A weak password is explained at the first box, where it has to be changed.
         super().validate_password_for_user(user, "new_password1")
@@ -112,6 +130,7 @@ class LeaseInputsForm(forms.Form):
 
     def __init__(self, data=None, *args, payments=(), **kwargs):
         super().__init__(data, *args, **kwargs)
+        ask(self)
         self.payment_rows = [(kind, plain(amount)) for kind, amount in payments]
         if data is not None:
             kinds, amounts = data.getlist("pay_type"), data.getlist("pay_amount")
@@ -162,6 +181,45 @@ class CaseForm(forms.ModelForm):
         model = LeaseCase
         fields = ["document_ref", "lessor", "lessee", "property_details"]
         widgets = {"property_details": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        ask(self, lessor="the lessor's name", lessee="the lessee's name")
+
+
+AMOUNTS = {"monthly_rent", "car_rate", "bike_rate", "maint_rate", "maint_fixed"}
+AMOUNTS |= {"stamp_paid"}
+
+
+def describe(name, value):
+    """A value of the lease form as people read it: "₹ 25,000" or "01-04-2026"."""
+    field = LeaseInputsForm.base_fields.get(name)
+    if name == "payments":
+        kinds = dict(PAYMENT_TYPES)
+        return ", ".join(f"{kinds.get(k, k)} {inr(n)}" for k, n in value or ()) or "none"
+    if value in (None, ""):
+        return "empty"
+    if isinstance(field, forms.DateField):
+        return date.fromisoformat(value).strftime("%d-%m-%Y")
+    if isinstance(field, forms.ChoiceField):
+        return dict(field.choices).get(value, value)
+    if name in AMOUNTS:
+        # Paise are kept, or a change of 50 paise would read like no change.
+        return inr(value) if value == int(value) else f"₹ {quantity(value)}"
+    if isinstance(field, forms.FloatField):
+        return quantity(value) + ("%" if "(%)" in field.label else "")
+    return value
+
+
+def changes(before, after):
+    """What was changed in a lease, for the history."""
+    fields = CaseForm.base_fields | LeaseInputsForm.base_fields
+    return "; ".join(
+        f"{short(fields[name].label) if name in fields else name.capitalize()}: "
+        f"{describe(name, before.get(name))} → {describe(name, value)}"
+        for name, value in after.items()
+        if before.get(name) != value
+    )
 
 
 class OfficeForm(forms.ModelForm):
@@ -227,11 +285,13 @@ class NewUserForm(forms.ModelForm):
         fields = ["first_name", "username", "role"]
         help_texts = {
             "username": "Letters, numbers and . _ - only. Used to sign in.",
-            "role": "An officer can do everything staff can, and also sees the history.",
+            "role": "An officer can do everything staff can, and also approves, "
+            "reopens and sees the history.",
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        ask(self, username="a username")
         # Shorter than in the model, so that they are not cut off on a phone.
         self.fields["role"].choices = [
             (User.OFFICER, "Officer: approves"),

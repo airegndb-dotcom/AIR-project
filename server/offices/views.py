@@ -36,6 +36,7 @@ from .forms import (
     OfficeForm,
     RateScheduleForm,
     WithdrawForm,
+    changes,
     to_json,
 )
 from .lease import PAYMENT_TYPES, calculate, inr
@@ -221,14 +222,6 @@ def next_number(office):
         .first()
     )
     return f"{prefix}{int(last.number.rsplit('/', 1)[1]) + 1 if last else 1:04d}"
-
-
-def changes(before, after):
-    return "; ".join(
-        f"{key}: {before.get(key)} → {value}"
-        for key, value in after.items()
-        if before.get(key) != value
-    )
 
 
 def typed(case_form, inputs):
@@ -443,8 +436,8 @@ GOOGLE = (
 )
 SHEET_CSP = (
     f"default-src 'none'; script-src 'self' 'unsafe-inline' {GOOGLE}; "
-    f"style-src 'unsafe-inline' https://fonts.googleapis.com {GOOGLE}; "
-    "font-src data: https://fonts.gstatic.com; "
+    f"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com {GOOGLE}; "
+    "font-src 'self' data: https://fonts.gstatic.com; "
     f"img-src data: blob: https://fonts.gstatic.com https://www.google.com {GOOGLE}; "
     f"connect-src 'self' {GOOGLE}; frame-src 'self'; frame-ancestors 'self'; "
     "form-action 'none'; base-uri 'none'; object-src 'none'"
@@ -486,7 +479,10 @@ def sheet_file(request):
         page = file.read()
     page, saving = worklist.fill(page, request.user)
     store = format_html(
+        '<link rel="stylesheet" id="srvLook" href="{}"><script src="{}" defer></script>'
         '<script src="{}" data-url="{}" data-token="{}"></script>',
+        static("sheet-look.css"),
+        static("sheet-look.js"),
         static("sheet-store.js"),
         reverse("sheet_store"),
         get_token(request),

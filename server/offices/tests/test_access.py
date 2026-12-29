@@ -340,7 +340,7 @@ class CaseTests(Base):
         )
         entry = HistoryEntry.objects.filter(case=case).first()
         self.assertEqual(entry.action, "Edited")
-        self.assertEqual(entry.detail, "monthly_rent: 10000.0 → 12000.0")
+        self.assertEqual(entry.detail, "Monthly rent: ₹ 10,000 → ₹ 12,000")
         with self.assertRaises(ValueError):
             entry.save()
         with self.assertRaises(ValueError):

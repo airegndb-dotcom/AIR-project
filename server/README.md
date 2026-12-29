@@ -144,6 +144,10 @@ helpers, and `static/vendor/` holds the fonts and icons with their licences (`NO
 Nothing is loaded from elsewhere, and the pages have no inline script or style.
 A new page extends `base.html` (blocks `title`, `width`, `content`) and uses these parts:
 
+The full sheet has its own look in `src/` (the block `screenLook`, only for screens, so that
+printing and Word files stay the same). On the server `static/sheet-look.css` and
+`sheet-look.js` add our letters and the short top line; `sheet-store.js` only saves.
+
 | Part | Use |
 |---|---|
 | `.bar` | Heading with its buttons. `.title` holds an `h1` and one line of explanation |
