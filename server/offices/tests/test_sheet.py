@@ -50,6 +50,12 @@ class SheetTests(Base):
                 "unsafe-inline" in answer["Content-Security-Policy"], loose
             )
 
+    def test_the_sheet_may_use_our_look_and_letters(self):
+        self.sign_in("staff")
+        rules = self.client.get(reverse("sheet_file"))["Content-Security-Policy"]
+        for kind in ("style-src", "font-src"):
+            self.assertIn(f"{kind} 'self' ", rules)
+
     def test_first_page_after_sign_in(self):
         for name, first in [("staff", "sheet"), ("boss", "admin_home")]:
             self.sign_in(name)

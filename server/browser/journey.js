@@ -157,6 +157,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     let sent = 0; viewer.page.on('request', r => { if (r.method() === 'POST') sent++; });
     await viewer.tab('target'); await viewer.type('targetRefNo', 'viewer'); await viewer.page.waitForTimeout(900);
     ok('a viewer sends nothing', sent === 0, sent);
+    ok('a viewer has no Clear and no Restore', !await viewer.frame.isVisible('#svClear') && !await viewer.frame.isVisible('#svUp') && await viewer.frame.isVisible('#svDown'));
 
     // ---- Clearing a tab ----
     await staff.tab('lease'); await staff.type('lrLessor', 'To clear'); await staff.saved();
@@ -273,13 +274,18 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const wide = [];
     for (const [me, ...urls] of pages) for (const url of urls) {
       await me.page.goto(new URL(url, site).href);
-      for (const width of [390, 683, 1024]) {
+      for (const width of [320, 390, 683, 768, 1024]) {
         await me.page.setViewportSize({ width, height: 800 });
-        const over = await me.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        const over = await me.page.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.scroll')].map(x => x.scrollWidth - x.clientWidth)));
         if (over > 0) wide.push(`${url} at ${width}: ${over}`);
       }
     }
-    ok('every page fits at 390, 683 and 1024 px', !wide.length && pages[0][5] !== site, wide);
+    ok('every page and table fits from 320 to 1024 px', !wide.length && pages[0][5] !== site, wide);
+    await officer.page.setViewportSize({ width: 1366, height: 768 }); await officer.sheet(); await officer.tab('target'); await officer.page.waitForTimeout(300);
+    const top = await officer.frame.evaluate(() => ({ rows: new Set([...document.querySelectorAll('nav.tabs button')].map(b => Math.round(b.getBoundingClientRect().height))).size, tab: document.querySelector('nav.tabs button').offsetHeight, end: document.querySelector('nav.tabs').getBoundingClientRect().bottom, heading: document.querySelector('h1').checkVisibility() && document.querySelector('h1').textContent, fonts: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replaceAll('"', '')) }));
+    ok('the top of the sheet is short and all tabs are on one line', top.rows === 1 && top.tab < 45 && top.end < 100 && top.heading === 'AIR', top);
+    ok('the sheet has the same letters as the other pages', top.fonts.includes('Inter') && top.fonts.includes('Noto Sans Tamil'), top.fonts);
+    ok('and none are smaller than 11 px', await officer.frame.evaluate(() => { const T = document.createTreeWalker(document.body, 4); while (T.nextNode()) { const e = T.currentNode.parentElement; if (T.currentNode.data.trim() && e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 11) return false; } return true; }));
     await officer.page.setViewportSize({ width: 390, height: 800 }); await officer.sheet();
     const tabs = await officer.frame.locator('nav.tabs button').evaluateAll(all => all.map(b => b.dataset.tab)), wideTabs = [];
     for (const name of tabs) {
