@@ -614,12 +614,15 @@ def back_to_records(request):
 
 
 def dates_note(data):
-    """The sheet keeps the earlier term when the dates are the wrong way round."""
+    """Without two dates in the right order, the sheet goes on with an earlier term."""
     fields = json.loads(data["text"])["d"].get("f")
     fields = fields if isinstance(fields, dict) else {}
     start, end = (str(fields.get(n) or "") for n in ("inStartDate", "inEndDate"))
     if start and end and end < start:
         return "The end date is before the start date, so the figures are wrong."
+    if bool(start) != bool(end):
+        missing = "end" if start else "start"
+        return f"The {missing} date is missing, so the figures do not follow the dates."
     return ""
 
 
