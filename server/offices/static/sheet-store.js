@@ -223,8 +223,16 @@
       button('Keep mine', () => { if (!x.stuck) return; x.version = x.stuck.version; x.key = x.stuck.key || x.key; x.stuck = null; flush(); }),
       button('Use theirs', () => reload(() => { x.local = x.text = x.stuck.data === null ? null : JSON.stringify(x.stuck.data); x.stuck = null; })));
     else if (no) say(`NOT SAVED: ${title(no)}. ${no.refused.error}`, true);
-    else if (waiting().length) say('Saving…');
+    else if (window.__workListState && window.__workListState !== 'saving') say('Work List: NOT SAVED.', true, button('Open the Work List', openWorkList));
+    else if (window.__workListState || waiting().length) say('Saving…');
     else say('✓ Saved on the server');
+  }
+  // doc-reader.js saves the work list. It puts its state in __workListState and then calls this.
+  window.__showSaving = show;
+  function openWorkList() {
+    document.querySelector('.tab-btn[data-tab="docCheck"]').click();
+    document.querySelector('[data-dcsub="dcWorkPanel"]').click();
+    document.getElementById('upState').scrollIntoView({ block: 'center' });
   }
   // The sheet read its lists at the start, so it has to start again to show other ones. It would
   // save its old copy while closing, so nothing more is taken from it.

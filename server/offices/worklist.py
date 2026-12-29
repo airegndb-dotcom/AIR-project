@@ -9,12 +9,27 @@ from django.conf import settings
 from django.utils import timezone
 
 from .models import Office, WorkItem, record
-from .sheetstore import follows, who_changed
+from .sheetstore import follows, storable, who_changed
 
-FIELDS = (
-    "tp nature pr village street street2 ts sno extent built floor ref regno "
-    "remark refusal statusOv"
-).split()
+# The names are those of the sheet, so that a message can say which box is meant.
+FIELDS = {
+    "tp": "TP No.",
+    "nature": "Nature of document",
+    "pr": "PR No.",
+    "village": "Village",
+    "street": "Street name",
+    "street2": "Street name 2 / project",
+    "ts": "T.S. No.",
+    "sno": "S. No.",
+    "extent": "Extent",
+    "built": "Built-up area",
+    "floor": "Floor / other ref.",
+    "ref": "Linked doc ref / apartment name",
+    "regno": "Registered no. / draft note",
+    "remark": "Schedule / remark",
+    "refusal": "Refusal slip no.",
+    "statusOv": "Status",
+}
 START = re.compile(r"\bvar dcRows\s*=\s*(?=\[)")
 # The sheet also keeps its rows in the browser and puts them back when it opens. Here the
 # server has the right rows, so that copy is dropped first. It could be out of date, or
@@ -23,7 +38,6 @@ FORGET = ';try{localStorage.removeItem("sheetSave.worklist")}catch(e){}'
 MAX_TEXT = 5000
 # The sheet prints the status as page code, so nothing else may be stored in it.
 STATUSES = {"", "Registered", "Refused", "Present less Document", "Pending", "Returned"}
-UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")  # PostgreSQL refuses these
 QUIET = timedelta(minutes=10)
 
 
@@ -37,10 +51,11 @@ def _clean(row):
         raise ValueError("This row has too many files.")
     if not all(isinstance(v, str) for v in [*data.values(), *files]):
         raise ValueError("This row could not be understood.")
-    data = {name: UNSTORABLE.sub("", value) for name, value in data.items()}
-    files = [UNSTORABLE.sub("", name) for name in files]
-    if any(len(v) > MAX_TEXT for v in [*data.values(), *files]):
-        raise ValueError(f"A field is longer than {MAX_TEXT} characters.")
+    data, files = storable(data), storable(files)
+    for name, value in [*data.items(), *(("", name) for name in files)]:
+        if len(value) > MAX_TEXT:
+            what = f"“{FIELDS[name]}”" if name else "A file name"
+            raise ValueError(f"{what} is longer than {MAX_TEXT} characters. Shorten it.")
     if data["statusOv"] not in STATUSES:
         data["statusOv"] = ""
     return data | {"files": files}
@@ -119,6 +134,17 @@ def parse(body):
     return key, version, None if delete else _clean(row), prev
 
 
+def _number(data):
+    return data["tp"].strip()[:200] or "No number"
+
+
+def _log(user, item, action, before=None):
+    """before: the number the row had until now, if that was another one."""
+    number = _number(item.data)
+    record(user, action, detail=f"{number}, before: {before}" if before else number)
+    item.logged_at = timezone.now()
+
+
 def save(user, key, version, data, prev=None):
     """Saves a row, or deletes it when data is None. Never overwrites newer work.
 
@@ -130,9 +156,13 @@ def save(user, key, version, data, prev=None):
         if data is None:
             return {"version": 0}, 200
         item = WorkItem.objects.create(
-            office_id=user.office_id, key=key, data=data, updated_by=user
+            office_id=user.office_id,
+            key=key,
+            data=data,
+            updated_by=user,
+            logged_at=timezone.now(),
         )
-        record(user, "Added work list row", detail=data["tp"])
+        _log(user, item, "Added work list row")
         return {"version": item.version}, 200
     unchanged = data == (None if item.deleted else item.data)
     if unchanged and not prev:
@@ -148,17 +178,26 @@ def save(user, key, version, data, prev=None):
             "version": item.version,
             "row": None if item.deleted else item.data,
         }, 409
-    # Typing saves often, so the history gets one line for each spell of editing.
-    recent = item.updated_at > timezone.now() - QUIET and item.updated_by == user
+    # Typing saves often, so the history gets one line for each spell of editing. A new
+    # number is always written down, because the first one saved is often half typed.
+    recent = (
+        item.logged_at
+        and item.logged_at > timezone.now() - QUIET
+        and item.updated_by == user
+    )
     if unchanged:
         pass  # only a new version, which keeps out an earlier text that is still on its way
     elif data is None:
-        record(user, "Deleted work list row", detail=item.data["tp"])
+        _log(user, item, "Deleted work list row")
         item.deleted = True
     else:
-        if item.version == 1 or not recent:
-            record(user, "Changed work list row", detail=data["tp"])
+        before = _number(item.data)
+        action = "Brought back work list row" if item.deleted else "Changed work list row"
+        renumbered = _number(data) != before
+        log = item.deleted or renumbered or not recent
         item.data, item.deleted = data, False
+        if log:
+            _log(user, item, action, before if renumbered else None)
     item.version += 1
     item.updated_by = user
     item.save()

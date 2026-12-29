@@ -221,7 +221,7 @@ class AccessTests(Base):
     def test_old_usernames_with_capitals_can_still_sign_in(self):
         User.objects.filter(username="staff").update(username="Staff")
         User.objects.filter(username="viewer").update(username="OTHER")  # a clash
-        lower = import_module("offices.migrations.0008_lower_case_usernames").lower
+        lower = import_module("offices.migrations.0009_lower_case_usernames").lower
         lower(apps, None)
         self.assertEqual(self.sign_in("Staff").status_code, 302)
         viewer = User.objects.get(role="viewer")

@@ -15,5 +15,5 @@ def lower(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("offices", "0007_discarded_drafts")]
+    dependencies = [("offices", "0008_work_list_log")]
     operations = [migrations.RunPython(lower, migrations.RunPython.noop)]

@@ -115,8 +115,10 @@ The rules are in `offices/rates.py`. The offline sheet only has the first schedu
 
 Officers and staff also see an **Upload file** column in Present less Document →
 Work List. It reads a PDF, photo, scan, Word or text file (15 MB, 30 pages, 200,000
-letters; a note says when something was left out) and fills in the empty fields of that row. A field that already has a different value
-is never changed without asking, and neither is a row with another TP No.
+letters; a note says when something was left out) and fills in the empty fields of that
+row. A field that already has a different value is never changed without asking, and
+neither is a row with another TP No. **Upload to new row** adds a row only when something
+was found in the file.
 
 The reading happens on this server with `pypdfium2` and `rapidocr`. No outside
 service sees the file and it is not kept. The rules are in `offices/reader.py`.
@@ -132,7 +134,8 @@ If the office has its own version of the sheet, the first officer or staff membe
 it moves its work list rows into the database. After that, every added, changed or deleted row is
 saved automatically and is there after a refresh, for everyone in the office. If
 two people change one row, the second is asked which version to keep. Deleted rows
-are hidden, not erased.
+are hidden, not erased. The line at the top of the sheet says **Saved** only when the
+work list is saved too. A row that the server refuses is named, and the others still go.
 
 The list always comes from the server. The sheet's own **Restore backup**, **Undo** and
 **Clear this tab** buttons therefore do not change the work list here.

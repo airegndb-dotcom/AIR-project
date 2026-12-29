@@ -12,7 +12,11 @@ from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView, PasswordChangeView
 from django.contrib.sessions.models import Session
-from django.core.exceptions import PermissionDenied, TooManyFieldsSent
+from django.core.exceptions import (
+    PermissionDenied,
+    RequestDataTooBig,
+    TooManyFieldsSent,
+)
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
@@ -242,7 +246,7 @@ def case_edit(request, pk=None):
         initial = {}
     else:
         case = get_object_or_404(cases_for(request.user).select_for_update(), pk=pk)
-        if case.status == LeaseCase.APPROVED:
+        if case.status == LeaseCase.APPROVED and request.method != "POST":
             messages.error(request, "This calculation is approved and locked.")
             return redirect("case_detail", pk=pk)
         initial = dict(case.inputs)
@@ -261,6 +265,13 @@ def case_edit(request, pk=None):
         elif valid and pk and old == typed(case_form, inputs):
             messages.success(request, f"{case.number} saved.")  # sent twice, or no change
             return redirect("case_detail", pk=pk)
+        elif case.status == LeaseCase.APPROVED:
+            case_form.add_error(
+                None,
+                "This calculation was approved while you were editing, so it is locked and "
+                "nothing was saved. Copy what you typed. Then ask an officer to reopen it, "
+                "open it again and enter your changes.",
+            )
         elif pk and version != str(case.version):
             case_form.add_error(
                 None,
@@ -505,13 +516,21 @@ def sheet_file(request):
     return response
 
 
+def body_of(request):
+    """Django refuses a very large request with a page, which the sheet cannot read."""
+    try:
+        return request.body
+    except RequestDataTooBig:
+        raise ValueError(sheetstore.TOO_LARGE) from None
+
+
 @same_person
 @editor
 @require_POST
 def work_list_save(request):
     """Saves or deletes one row of the work list."""
     try:
-        item = worklist.parse(request.body)
+        item = worklist.parse(body_of(request))
     except ValueError as error:
         return JsonResponse({"error": str(error)}, status=400)
     answer, status = worklist.save(request.user, *item)
@@ -525,7 +544,7 @@ def sheet_store(request):
     """Saves or deletes one item of the other tabs."""
     try:
         answer, status = sheetstore.save(
-            request.user, **sheetstore.parse(request.body)
+            request.user, **sheetstore.parse(body_of(request))
         )
     except ValueError as error:
         return JsonResponse({"error": str(error)}, status=400)
