@@ -123,6 +123,76 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await Promise.all([staff.saved(), officer.saved()]); await staff.sheet();
     ok('tokens added by two people at once are both kept', /\(4\)/.test(await staff.frame.textContent('#dcTokenBtn')), await staff.frame.textContent('#dcTokenBtn'));
 
+    // ---- The Work List, with two people ----
+    const work = async me => { await me.tab('docCheck'); await me.frame.click('[data-dcsub="dcWorkPanel"]'); };
+    const openRow = (me, tp) => me.frame.click(`#dcBody tr:has-text("${tp}") .dc-open`);
+    const rowsOf = me => me.frame.evaluate(() => window.__dcRows().map(r => r.tp));
+    const field = (me, name) => me.frame.inputValue(`#dcEditor [data-f="${name}"]`);
+    const put = (me, name, value) => me.frame.fill(`#dcEditor [data-f="${name}"]`, value);
+    const says = (me, id, text) => me.frame.waitForFunction(([id, text]) => document.getElementById(id).textContent.includes(text), [id, text]);
+    const listState = me => me.frame.textContent('#upState');
+    const addRow = async (me, tp) => { await me.frame.click('#dcAdd'); await put(me, 'tp', tp); await put(me, 'nature', 'Sale'); await me.saved(); };
+    await staff.sheet(); await work(staff); await addRow(staff, 'TP/100000021/2026'); await addRow(staff, 'TP/100000022/2026');
+    await officer.sheet(); await work(officer);
+    ok('a colleague sees the new rows', (await rowsOf(officer)).join() === 'TP/100000021/2026,TP/100000022/2026', await rowsOf(officer));
+    await openRow(officer, 'TP/100000021'); await put(officer, 'village', 'Officer village'); await officer.saved();
+    await openRow(staff, 'TP/100000021'); await put(staff, 'village', 'Staff village'); await says(staff, 'upState', 'also changed');
+    ok('a clash in the list names the person and the row', /Demo Officer also changed TP\/100000021\/2026/.test(await listState(staff)), await listState(staff));
+    ok('and the top line does not say "Saved"', /^Work List: NOT SAVED/.test(await staff.state()), await staff.state());
+    await staff.tab('lease'); await staff.type('lrLessor', 'During a clash'); await staff.page.waitForTimeout(1200);
+    ok('also not on another tab, after that one was saved', /^Work List: NOT SAVED/.test(await staff.state()), await staff.state());
+    await staff.frame.click('#srvState button:has-text("Open the Work List")');
+    ok('its button opens the list', await staff.frame.isVisible('#upState'));
+    await staff.frame.click('#upState button:has-text("Keep mine")'); await staff.saved();
+    await officer.sheet(); await work(officer); await openRow(officer, 'TP/100000021');
+    ok('"Keep mine" reaches the colleague', await field(officer, 'village') === 'Staff village', await field(officer, 'village'));
+    await staff.context.route('**/sheet/work-list/', r => r.abort());
+    await put(staff, 'remark', 'Typed without a connection'); await says(staff, 'upState', 'Not saved');
+    ok('when the list cannot be saved, the top line says so', /^Work List: NOT SAVED/.test(await staff.state()), await staff.state());
+    await staff.context.unroute('**/sheet/work-list/'); await staff.frame.click('#upState button:has-text("Try again")'); await staff.saved();
+    // One row that the server refuses does not hold back the others. This one is also more than a closing page may send.
+    await put(staff, 'remark', 'அ'.repeat(30000)); await says(staff, 'srvState', 'NOT SAVED');
+    const refusal = await listState(staff);
+    ok('a refused row is named, with its field', /TP\/100000021\/2026.*Schedule \/ remark.*longer than 5000/.test(refusal), refusal);
+    await openRow(staff, 'TP/100000022'); await put(staff, 'remark', 'Still arrives'); await staff.page.waitForTimeout(1500);
+    ok('and the message stays', /^Work List: NOT SAVED/.test(await staff.state()) && await listState(staff) === refusal, [await staff.state(), await listState(staff)]);
+    await officer.sheet(); await work(officer); await openRow(officer, 'TP/100000022');
+    ok('a later row is still saved', await field(officer, 'remark') === 'Still arrives', await field(officer, 'remark'));
+    await openRow(staff, 'TP/100000021'); await put(staff, 'remark', 'Short'); await staff.saved();
+    await openRow(staff, 'TP/100000022'); await staff.frame.click('#dcDel'); await staff.saved();
+    await put(officer, 'remark', 'Changed too late'); await says(officer, 'upState', '(deleted it)');
+    await officer.frame.click('#upState button:has-text("Use theirs")'); await officer.saved(); await officer.sheet();
+    ok('a deleted row is gone for the colleague', (await rowsOf(officer)).join() === 'TP/100000021/2026', await rowsOf(officer));
+
+    // ---- Uploading a document to the Work List ----
+    const upload = async (press, name, content) => {
+      const [chooser] = await Promise.all([staff.page.waitForEvent('filechooser'), press()]);
+      await chooser.setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
+      await staff.frame.waitForFunction(name => { const p = document.getElementById('upPanel'); return !p.inert && p.textContent.includes(name); }, name);
+      return staff.frame.textContent('#upPanel');
+    };
+    const toNew = () => staff.frame.click('button:text-is("Upload to new row")');
+    const toRow = tp => () => staff.frame.locator('#dcBody tr', { hasText: tp }).locator('.up-cell button').click();
+    const deed = tp => `DEED OF ABSOLUTE SALE\n${tp}\nSCHEDULE OF PROPERTY\nSamplevakkam Village, Survey No. 45/2A, T.S. No. 12/3,\nan extent of 1,200 sq.ft and built-up area of 850 sq.ft.\n`;
+    let seen = await upload(toNew, 'empty.txt', ' ');
+    ok('a file that cannot be read adds no row, and says why', /No text was found/.test(seen) && await staff.frame.isVisible('#upPanel') && (await rowsOf(staff)).length === 1, [seen, await rowsOf(staff)]);
+    let uploads = 0; staff.page.on('request', r => { if (r.url().endsWith('/sheet/read/')) uploads++; });
+    seen = await upload(toNew, 'large.txt', Buffer.alloc(15 * 1024 * 1024 + 1, 'a'));
+    ok('a file over 15 MB is not sent, and says what to do', /larger than 15 MB\. Scan it at a lower quality or split it/.test(seen) && !uploads, [seen, uploads]);
+    seen = await upload(toNew, 'other.txt', 'Nothing of use here.');
+    ok('a file without details adds no row', /no row was added/.test(seen) && (await rowsOf(staff)).length === 1, [seen, await rowsOf(staff)]);
+    seen = await upload(toNew, 'new.txt', deed('TP/100000023/2026')); await staff.saved();
+    ok('a file fills in a new row', await field(staff, 'tp') === 'TP/100000023/2026' && await field(staff, 'village') === 'Samplevakkam' && (await rowsOf(staff)).length === 2, [seen, await rowsOf(staff)]);
+    seen = await upload(toRow('TP/100000021'), 'same.txt', deed('TP/100000021/2026'));
+    ok('a file fills in only the empty fields of a row', await field(staff, 'sno') === '45/2A' && await field(staff, 'village') === 'Staff village' && /row has “Staff village”, file has “Samplevakkam”/.test(seen), [seen, await field(staff, 'sno'), await field(staff, 'village')]);
+    await staff.saved(); await staff.frame.click('#upPanel button:text-is("Undo")'); await staff.saved();
+    ok('Undo empties them again', await field(staff, 'sno') === '' && await field(staff, 'village') === 'Staff village' && await field(staff, 'nature') === 'Sale', await field(staff, 'sno'));
+    seen = await upload(toRow('TP/100000021'), 'wrong.txt', deed('TP/100000099/2026'));
+    ok('a file for another TP number changes nothing', /This file is for TP\/100000099\/2026, but this row is TP\/100000021\/2026/.test(seen) && await field(staff, 'tp') === 'TP/100000021/2026' && await field(staff, 'sno') === '', seen);
+    await officer.sheet(); await work(officer); await openRow(officer, 'TP/100000023');
+    ok('the colleague gets the row that was read', await field(officer, 'sno') === '45/2A', await field(officer, 'sno'));
+    await staff.sheet();
+
     // ---- Building inspection, in its own frame ----
     await staff.tab('buildInsp');
     const inspect = async me => { const f = await (await me.frame.waitForSelector('#biFrame')).contentFrame(); await f.waitForSelector('#saveBtn', { state: 'attached' }); return f; };
