@@ -34,6 +34,7 @@ from .forms import (
     NewUserForm,
     OfficeForm,
     RateScheduleForm,
+    changes,
     to_json,
 )
 from .lease import PAYMENT_TYPES, calculate, inr
@@ -219,14 +220,6 @@ def next_number(office):
         .first()
     )
     return f"{prefix}{int(last.number.rsplit('/', 1)[1]) + 1 if last else 1:04d}"
-
-
-def changes(before, after):
-    return "; ".join(
-        f"{key}: {before.get(key)} → {value}"
-        for key, value in after.items()
-        if before.get(key) != value
-    )
 
 
 @editor

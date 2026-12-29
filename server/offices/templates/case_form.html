@@ -3,8 +3,7 @@
 <p class="back leave">{% if case.pk %}<a href="{% url 'case_detail' case.pk %}">{% icon "arrow-left" %}{{ case.number }}</a>{% else %}<a href="{% url 'case_list' %}">{% icon "arrow-left" %}Lease register</a>{% endif %}</p>
 <h1>{% if case.pk %}Edit {{ case.number }}{% else %}New lease calculation{% endif %}</h1>
 <form method="post" id="lease" novalidate data-preview="{% url 'preview' %}" data-session="{% url 'password_change' %}">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}"><input type="hidden" name="opened_by" value="{{ opened_by }}">
-{% include "_errors.html" with form=case_form %}
-{% include "_errors.html" with form=inputs %}
+{% include "_errors.html" with form=case_form also=inputs %}
 <div class="split"><div>
 <section class="card"><h2>Document</h2><div class="grid two doc">{% for field in case_form %}{% include "_field.html" %}{% endfor %}</div></section>
 <section class="card">{% for title, fields in inputs.groups %}<fieldset><legend>{{ title }}</legend><div class="grid two">{% for field in fields %}{% include "_field.html" %}{% endfor %}</div></fieldset>{% endfor %}</section>

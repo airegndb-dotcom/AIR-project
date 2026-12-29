@@ -11,10 +11,10 @@
 </ul>
 <div class="halves">
 <section class="card scroll"><h2>Draft leases</h2>
-{% if drafts %}<table><thead><tr><th>Number</th><th>Lessor and lessee</th><th class="num">Payable</th></tr></thead>{% for c in drafts %}<tr><td class="nowrap"><a href="{% url 'case_detail' c.pk %}">{{ c.number }}</a></td><td>{{ c.lessor }}<small class="under">{{ c.lessee }}</small></td><td class="num">{{ c.result.total_payable|inr }}</td></tr>{% endfor %}</table>
+{% if drafts %}<table class="list"><thead><tr><th>Number</th><th>Lessor and lessee</th><th class="num">Payable</th></tr></thead>{% for c in drafts %}<tr><td class="lead nowrap"><a href="{% url 'case_detail' c.pk %}">{{ c.number }}</a></td><td data-label="Lessor and lessee"><span>{{ c.lessor }}<small class="under">{{ c.lessee }}</small></span></td><td class="num" data-label="Payable">{{ c.result.total_payable|inr }}</td></tr>{% endfor %}</table>
 {% else %}<p class="hint">No drafts are open.{% if user.can_edit %} <a href="{% url 'case_new' %}">Start a calculation</a>{% endif %}</p>{% endif %}</section>
 <section class="card scroll"><h2>Records to check</h2>
-{% if to_check %}<table><thead><tr><th>Number or name</th><th>Type</th><th>Last changed</th></tr></thead>{% for i in to_check %}<tr><td><a href="{% url 'sheet' %}?open={{ i.pk }}">{{ i.title }}</a></td><td class="nowrap">{{ i.kind }}</td><td class="nowrap">{{ i.updated_by.display_name }}<small class="under nowrap">{{ i.updated_at|date:"d-m-Y H:i" }}</small></td></tr>{% endfor %}</table>
+{% if to_check %}<table class="list"><thead><tr><th>Number or name</th><th>Type</th><th>Last changed</th></tr></thead>{% for i in to_check %}<tr><td class="lead"><a href="{% url 'sheet' %}?open={{ i.pk }}">{{ i.title }}</a></td><td class="nowrap" data-label="Type">{{ i.kind }}</td><td data-label="Last changed"><span>{{ i.updated_by.display_name }}<small class="under nowrap">{{ i.updated_at|date:"d-m-Y H:i" }}</small></span></td></tr>{% endfor %}</table>
 {% else %}<p class="hint">Nothing is waiting. What the office saves in the full sheet appears here until it is approved.</p>{% endif %}</section>
 </div>
 {% if user.is_officer %}<section class="card scroll"><h2>Recent history</h2>

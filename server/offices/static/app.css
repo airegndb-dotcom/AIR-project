@@ -54,7 +54,7 @@ main.narrow{max-width:488px;padding-top:min(9vh,80px)}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:start}.split>*,.halves>*{min-width:0}
 .halves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:start}
 .filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
-.search{display:flex;gap:8px}.search input{width:330px}.search select{width:auto;min-width:170px}
+.search{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.search input{width:330px}.search select{width:auto;min-width:170px}
 .tabs{display:flex;border:1px solid var(--edge);border-radius:6px;background:var(--paper);overflow:hidden}
 .tabs a{display:flex;align-items:center;min-height:38px;padding:0 16px;color:var(--text);font-size:14px;text-decoration:none}.tabs a+a{border-left:1px solid var(--line)}
 .tabs a:hover{background:var(--tint)}.tabs a[aria-current]{background:var(--navy);color:#fff;font-weight:600}.tabs :focus-visible{outline-offset:-3px}
@@ -98,12 +98,11 @@ form.inline,.inline{display:flex;gap:12px;align-items:flex-end}.inline .field{ma
 
 /* ---- Tables ---- */
 table{border-collapse:collapse;width:100%;font-size:14px}
-td{overflow-wrap:anywhere}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
 thead th{padding-top:0;color:var(--soft);font-size:13px;font-weight:600;vertical-align:bottom;border-bottom-color:var(--edge)}
 .card>table tbody tr:last-child td{border-bottom:0}.list tbody tr:hover{background:#f6f8fb;box-shadow:-20px 0 #f6f8fb,20px 0 #f6f8fb}
-.list td{vertical-align:middle}.list td:not(.num,.nowrap,.count){min-width:7em}.count{width:36px}.list .lead{font-weight:600}.actions{text-align:right}.actions form{display:inline-flex;gap:8px;justify-content:flex-end}
+.list td{vertical-align:middle}.list:not(.ledger) td:not(.num,.nowrap,.count){min-width:7em}.count{width:36px}.list .lead{font-weight:600;max-width:26em}.ledger .lead{font-weight:400}.phone-only{display:none}.actions{text-align:right}.actions form{display:inline-flex;gap:8px;justify-content:flex-end}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.nowrap{white-space:nowrap}.detail{font-size:13px;overflow-wrap:anywhere}
 .under{display:block}td input{min-width:11em}td small.ok,td small.bad{display:flex;gap:4px;align-items:center;font-weight:400}td small .icon{width:15px;height:15px}
 .ok{color:var(--ok)}small.bad,b.bad{color:var(--bad);font-weight:600}
@@ -124,7 +123,7 @@ thead th{padding-top:0;color:var(--soft);font-size:13px;font-weight:600;vertical
 .errors{margin:0 0 16px;padding:16px 20px;border:2px solid var(--bad);border-radius:var(--radius);background:var(--paper)}.errors h2{display:flex;gap:8px;align-items:center;margin:0 0 8px;color:var(--bad)}.errors ul{margin:0;padding-left:20px}.errors a{color:var(--bad);font-weight:600}
 .empty,.notice{text-align:center}.empty{padding:40px 20px}.empty h2{margin:0 0 4px}.empty p{max-width:52ch;margin:0 auto 12px;color:var(--soft)}.empty p:last-child{margin-bottom:0}
 .empty>.icon,.notice>.icon{width:32px;height:32px;margin-bottom:10px;color:var(--edge);stroke-width:1.5}.notice{padding:32px 28px 24px}
-dl{display:grid;grid-template-columns:minmax(110px,auto) minmax(0,1fr);margin:0 0 16px;font-size:14px}dt,dd{margin:0;padding:8px 20px 8px 0;border-bottom:1px solid var(--line)}dt{color:var(--soft)}dd{overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:minmax(110px,auto) minmax(0,1fr);margin:0 0 16px;font-size:14px}dt,dd{margin:0;padding:8px 20px 8px 0;border-bottom:1px solid var(--line)}dt{color:var(--soft)}dd{overflow-wrap:break-word}
 code{font:600 17px/1.5 ui-monospace,Consolas,"DejaVu Sans Mono",monospace;user-select:all}
 .secret{display:block;padding:14px 16px;background:var(--bg);border-radius:6px}.secret dt,.secret dd{padding:0;border:0}.secret dt{font-size:13px}.secret dd+dt{margin-top:10px}.secret code{font-size:20px}
 .sign{display:flex;gap:12px;align-items:center;margin:0 0 20px;color:var(--navy)}.sign .icon{width:40px;height:40px;padding:8px;border-radius:8px;background:var(--navy);color:#e9bf6c}.sign span{display:grid;line-height:1.35}.sign strong{font-size:17px}
@@ -139,7 +138,7 @@ dialog{width:min(440px,calc(100vw - 32px));padding:24px;border:0;border-radius:1
 .rates{table-layout:fixed}.rates th:first-child{width:27%}.rates thead th{position:sticky;top:var(--head);z-index:1;padding:8px 12px;background:var(--paper);box-shadow:inset 0 -1px var(--edge)}.rates thead th:first-child{padding-left:0}
 .rates th[scope=row]{font-size:14px;font-weight:400;color:inherit;vertical-align:middle}.rates tbody tr:hover{background:#f6f8fb}
 .rates td{display:table-cell;vertical-align:middle;padding:6px 12px;font-variant-numeric:tabular-nums}.rates td b{display:inline-block;min-width:78px;font-size:15px}.rates td input{float:left;width:86px;min-width:0;min-height:36px;margin-right:10px;padding:5px 10px;text-align:right}
-.rates small{font-size:12px}.rates .box small{display:block;line-height:18px}.rates td:not(.box) small+small{margin-left:10px}.rates .changed{color:var(--wait);font-weight:600}.rates td.bad small:first-of-type{color:var(--bad);font-weight:600}
+.rates small{font-size:12px;white-space:nowrap}.rates .box small{display:block;line-height:18px}.rates td:not(.box) small+small{margin-left:10px}.rates .changed{color:var(--wait);font-weight:600}.rates td.bad small:first-of-type{color:var(--bad);font-weight:600}
 .rates td:has(.changed){background:var(--wait-bg)}
 .stickybar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:0;padding:12px 20px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 -6px 20px #16294a14}
 html:has(.rates){scroll-padding:calc(var(--head) + 56px) 0 90px}.tick{margin:0;height:auto}.last{margin:0}
@@ -180,12 +179,12 @@ body.full{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow
   /* Rows of a list become blocks with a label before each value. */
   .list,.list tbody,.list tr,.list td{display:block}.list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .list tr{padding:12px 0;border-bottom:1px solid var(--line)}.list tr:first-child{padding-top:0}.list tr:last-child{border:0;padding-bottom:0}
-  .list td{display:flex;gap:12px;padding:3px 0;border:0;text-align:left;white-space:normal}.list td.lead{display:block;font-size:16px;padding-bottom:4px}
+  .list td,.ledger.list td:not(:first-child,:last-child){display:flex;gap:12px;padding:3px 0;border:0;text-align:left;white-space:normal}.list td.lead{display:block;max-width:none;font-size:16px;font-weight:600;padding-bottom:4px}.ledger.list td.lead{font-size:14px}.phone-only{display:inline}
   .list td[data-label]::before{content:attr(data-label);flex:0 0 108px;color:var(--soft);font-size:13px;line-height:21px}.list td:empty{display:none}
   .list td:not(.num,.nowrap){min-width:0}.list tr:has(.corner) .lead{padding-right:100px}.list .wide-only{display:none}.list tr{position:relative}.list .corner{position:absolute;right:0;top:10px}.list tr:first-child .corner{top:0}.list .corner::before{content:none!important}
   /* The history: what, then who and when, without labels. */
   .log tr{display:flex;flex-direction:column}.log td{padding:1px 0}.log td[data-label]::before{content:none}.log td[data-label=What]{order:-1;font-size:15px}.log td[data-label=When],.log td[data-label=Who]{color:var(--soft);font-size:13px}
-  .list .count{display:none}.list .total{border-top:1px solid var(--text)!important;border-bottom:3px double var(--text)}.list .total td{border:0}.list .total td[colspan]{display:block}
+  .list .count{display:none}.list .total{border-top:1px solid var(--text)!important;border-bottom:3px double var(--text)}.list .total td{border:0}.list .total td[colspan]{display:block}.card>.list tbody tr.total:last-child td{border:0}.list tbody tr.total:last-child{border-bottom:3px double var(--text)}
   /* Rates: the three places side by side under each class; their names stay at the top. */
   .rates,.rates tbody{display:block}.rates tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px;padding:8px 0;border-bottom:1px solid var(--line)}.rates thead{display:block;position:sticky;top:0;z-index:2;background:var(--paper)}.rates thead th{position:static;padding:0;font-size:12px;line-height:1.3;box-shadow:none;border:0}.rates thead th:first-child{display:none}
   .rates th[scope=row]{grid-column:1/-1;width:auto;border:0;padding:0 0 4px;font-weight:600;font-size:13px}.rates td,.rates td:first-of-type{display:block;border:0;padding:4px 6px;border-radius:5px}.rates td input{float:none;display:block;width:100%;min-height:42px;margin:0 0 4px;font-size:16px}.rates small,.rates .box small{display:block;font-size:11.5px;line-height:1.4}.rates td:not(.box) small+small{margin:0}
@@ -196,7 +195,7 @@ body.full{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow
 
 /* ---- Paper ---- */
 @media print{
-  @page{margin:15mm}
+  @page{margin:15mm}@page wide{size:A4 landscape;margin:12mm}main:has(.filters){page:wide}
   body{background:#fff;font-size:11pt}.print-only{display:block}.full,.full main{display:block;height:auto;overflow:visible}.full iframe,.strip,form.card,.top,.skip,.back,.btn,button,.filters,.pages,.savebar,.stickybar,.jump,.reopen,.msg,.more,.actions{display:none!important}
   main{max-width:none;padding:0}.card,.counts{border:0;padding:0;margin:0 0 16pt}.split{display:block}.scroll,#result,.result,.side{overflow:visible;position:static;max-height:none}
   h2{break-after:avoid}tr,.stats{break-inside:avoid}thead{display:table-header-group}a{color:inherit;text-decoration:none}.tag{border:1px solid currentColor;background:none}

@@ -209,6 +209,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const boxes = admin.page.locator('#rates input[data-old]');
     ok('there is a box for each of the 135 rates', await boxes.count() === 135, await boxes.count());
     await boxes.nth(0).fill('12.5');
+    await boxes.nth(0).locator('..').locator('text="Whole rupees only"').waitFor().catch(() => {});
     ok('a rate that is not whole is pointed out at once', /Whole rupees only/.test(await boxes.nth(0).locator('..').textContent()));
     await boxes.evaluateAll(all => all.forEach(b => { b.value = +b.dataset.old + 100; b.dispatchEvent(new Event('input', { bubbles: true })); }));
     const typing = await boxes.nth(0).locator('..').locator('small').first().textContent(), counted = await admin.page.textContent('#rate-count');
@@ -244,6 +245,32 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('an inspection saved before keeps its figures and is pointed out', /Saved with the building rates for 16\.08\.2025/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
     await officer.page.goto(site + '/history/');
     ok('publishing is in the history', /Building rates published/.test(await officer.page.textContent('table')));
+
+    // ---- No page is wider than the screen ----
+    const lease = page.url(), chart = await officer.page.goto(site + '/records/?kind=heir').then(() => officer.page.getAttribute('a[href$="/heirs/"]', 'href'));
+    const drafts = await admin.page.goto(site + '/admin/rates/').then(() => admin.page.locator('table a').evaluateAll(all => all.map(a => a.pathname)));
+    const pages = [
+      [officer, '/dashboard/', '/lease/', '/lease/?q=nothing', '/lease/new/', lease, lease + 'edit/', '/records/', chart, '/history/', '/password/', '/sheet/', '/nothing/'],
+      [admin, '/admin/', new URL(await admin.page.getAttribute('.brand', 'href'), site).pathname, '/admin/office/1/', '/admin/rates/', ...drafts, '/password/'],
+    ];
+    const wide = [];
+    for (const [me, ...urls] of pages) for (const url of urls) {
+      await me.page.goto(new URL(url, site).href);
+      for (const width of [390, 683, 1024]) {
+        await me.page.setViewportSize({ width, height: 800 });
+        const over = await me.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        if (over > 0) wide.push(`${url} at ${width}: ${over}`);
+      }
+    }
+    ok('every page fits at 390, 683 and 1024 px', !wide.length && pages[0][5] !== site, wide);
+    await officer.page.setViewportSize({ width: 390, height: 800 }); await officer.sheet();
+    const tabs = await officer.frame.locator('nav.tabs button').evaluateAll(all => all.map(b => b.dataset.tab)), wideTabs = [];
+    for (const name of tabs) {
+      await officer.tab(name); await officer.page.waitForTimeout(name === 'buildInsp' ? 1500 : 100);
+      const over = await officer.frame.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, (d => d?.body ? d.documentElement.scrollWidth - d.defaultView.innerWidth : 0)(document.querySelector('.tabpanel.active iframe')?.contentDocument)));
+      if (over > 0) wideTabs.push(`${name}: ${over}`);
+    }
+    ok('all nine tabs of the sheet fit at 390 px', tabs.length === 9 && !wideTabs.length, wideTabs);
 
     ok('no script errors', !errors.length, errors);
     const fault = log.search(/" 500 /); ok('no server errors', fault < 0, log.slice(Math.max(0, fault - 300), fault + 3500));

@@ -1,0 +1,2 @@
+{% load ui %}{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}
+{% for field in form %}{% for e in field.errors %}<li><a href="#{{ field.id_for_label }}">{% problem field e %}</a></li>{% endfor %}{% endfor %}
