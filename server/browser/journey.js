@@ -12,7 +12,15 @@ let bad = 0;
 const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen))); };
 
 (async () => {
-  if (!fs.existsSync(path.join(server, 'private/sheet.html'))) throw new Error('Copy the built sheet to server/private/sheet.html first.');
+  // An older copy would pass or fail for the wrong reason. This is what build.py makes now.
+  const root = path.join(server, '..'), read = f => fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n') : '';
+  const now = read('src/sheet.html').replace('{{BUILDING_INSPECTION_BASE64}}', () => fs.readFileSync(path.join(root, 'src/building-inspection.html')).toString('base64'));
+  if (read('dist/Lease_Calculation_Sheet.html') !== now || read('server/private/sheet.html') !== now) {
+    console.error('server/private/sheet.html is not the sheet in src/, so this would test an old one. In the main folder run:\n'
+      + '  npm run build && mkdir -p server/private && cp dist/Lease_Calculation_Sheet.html server/private/sheet.html\n'
+      + 'On Windows:\n  py build.py\n  if not exist server\\private mkdir server\\private\n  copy dist\\Lease_Calculation_Sheet.html server\\private\\sheet.html');
+    process.exitCode = 1; return;
+  }
   manage('migrate', '-v0'); manage('create_demo');
   const app = spawn(python, ['manage.py', 'runserver', String(port), '--noreload'], { cwd: server, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; app.stdout.on('data', d => log += d); app.stderr.on('data', d => log += d);

@@ -74,6 +74,7 @@ stop)
     : >"$T/pid" ;;
 start)
     if [ -e "$T/no-start" ]; then rm "$T/no-start"; exit 1; fi
+    if [ -e "$T/no-answer" ]; then rm "$T/no-answer"; exit 0; fi
     set -a; . /etc/airoffice/env; set +a
     cd /opt/airoffice/app/server
     setpriv --reuid=airoffice --regid=airoffice --clear-groups \
@@ -162,6 +163,25 @@ sql postgres "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query
 touch "$T/no-start"
 fails "the service does not start" "$GOOD" After
 
+touch "$T/no-answer"
+fails "the service starts but does not answer" "$GOOD" After
+
+# A backup from before the newest change of the tables.
+before_last=$(find /opt/airoffice/app/server/offices/migrations -name '0*.py' | sort | tail -n 2 | head -n 1)
+as_postgres createdb --owner=airoffice --template=template0 --encoding=UTF8 --locale=C.UTF-8 older
+as_postgres pg_restore --no-owner --role=airoffice -d older <"$GOOD"
+USE_DB=older $manage migrate -v0 offices "$(basename "$before_last" .py)"
+if USE_DB=older $manage migrate --check >/dev/null; then expect "the older backup" "up to date" "older"; fi
+sleep 1
+USE_DB=older $manage backup "$T/backups"
+as_postgres dropdb older
+$restore "$(newest)" >"$T/out" 2>&1 || expect "an older backup" "a failure" "it works"
+if $manage migrate --check >>"$T/out" 2>&1; then state=ready; else state="tables of the older version"; fi
+expect "an older backup is brought up to date" "$state" ready
+expect "an older backup: live data" "$(sql airoffice 'SELECT name FROM offices_office')" Before
+sql airoffice "UPDATE offices_office SET name = 'After'"
+sleep 1
+
 for time in first second; do
     $restore "$GOOD" >"$T/out" 2>&1 || expect "the $time restore" "a failure" "it works"
     expect "the $time restore: live data" "$(sql airoffice 'SELECT name FROM offices_office')" Before
@@ -171,6 +191,6 @@ for time in first second; do
     sql airoffice "UPDATE offices_office SET name = 'After'"
     sleep 1
 done
-expect "every old database is kept" "$(names | wc -w)" 3
+expect "every old database is kept" "$(names | wc -w)" 4
 fails "a damaged file later" "$T/backups/damaged" After
 echo "All restore checks passed."

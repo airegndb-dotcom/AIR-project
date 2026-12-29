@@ -23,14 +23,20 @@ Never commit the office version, a backup file or a real report.
 | Path | What it is |
 |---|---|
 | `original/Original.html` | The owner's first version (0.1), cleaned, for comparison only |
-| `docs/samples/` | Sample Word reports and screenshots, with invented data |
+| `docs/samples/` | Sample Word reports and screenshots, with invented data. The two pictures of the office server show an earlier look |
 | `src/sheet.html` | The main sheet: all tabs, styles and scripts |
 | `src/building-inspection.html` | The Building Inspection tab, shown in an iframe |
 | `build.py` | Puts both into `dist/Lease_Calculation_Sheet.html` |
-| `tests/` | Browser tests (Playwright), run side by side by `tests/run.js` |
+| `tests/` | Browser tests of the sheet (Playwright), run side by side by `tests/run.js`, and the scripts that take figures from the sheet for the server tests |
+| `server/` | The office server (Django). [server/README.md](server/README.md) explains it |
+| `server/deploy/` | Files for a real server. [docs/HOSTING.md](docs/HOSTING.md) uses them |
+| `server/browser/journey.js` | The whole office server in a browser, with several logins |
+| `server/offices/static/vendor/` | Fonts and icons of the office server, with their licences (`NOTICE`) |
+| `.claude/` | The agent team and its front-end guides, see below |
 
-Plain JavaScript with no libraries. The main sheet makes no web requests on
-load; Google Translate loads on click, and the inspection page loads Google Fonts.
+The sheet is plain JavaScript with no libraries. It makes no web requests on
+load; Google Translate loads on click, and the inspection page loads Google Fonts. The
+office server uses its own copies of its fonts.
 
 ## What was added to the original sheet
 
@@ -43,6 +49,9 @@ load; Google Translate loads on click, and the inspection page loads Google Font
 - **0.6** Building Inspection Word report (last script in `building-inspection.html`).
 - **0.7** Target and Daily Feed Word reports (`#targetReportAddon`). A name or status in
   a restored backup can no longer act as page code.
+- **Since then** Larger letters, names for all fields, use without a mouse and on a phone
+  (`#screenLook`, only for the screen), and the inspection page can take other rates from
+  the office server (`window.__rateHistory`).
 
 The reports copy what is on screen and calculate nothing themselves.
 
@@ -74,8 +83,8 @@ inside `#saveBackupAddon`.
    the page is opened by itself, and it is readable in the page source. Anyone
    who can open the file can see everything in it. Online use needs a real login
    on a server.
-5. Two open windows can overwrite each other. The sheet warns, but the last
-   change wins.
+5. In the offline sheet, two open windows can overwrite each other. It warns, but the
+   last change wins. On the office server, the second person is asked.
 6. The "Check" worksheet in Building Inspection is not saved.
 7. On the office server, the sheet's own figures are worked out in the browser. Lease
    pages calculate on the server, and the Records page works out each inspection again
@@ -127,6 +136,9 @@ The multi-user version is in `server/`. Every tab of the sheet works there with 
 `air-reviewer` scores each finished task; only above 9 out of 10 counts as done.
 Start it with `claude --agent air-lead`.
 
+`.claude/skills/air-frontend/` has the rules for the look and wording of the pages, and five
+guides copied from elsewhere (`SOURCES.md`).
+
 ## Start here
 
 1. Clone the newest branch, `feature/all-tabs-on-server`. `main` has no program yet, and
@@ -137,7 +149,15 @@ Start it with `claude --agent air-lead`.
    ```
 
 2. Follow [server/README.md](server/README.md) to run it with the demo logins.
-3. Run `manage.py get_reader` once, then the server tests, then `npm test`.
+3. Run the tests. In the main folder, with Node.js:
+
+   ```bash
+   npm install && npx playwright install chromium && npm run build && npm test
+   ```
+
+   Where `python3` is missing, as on Windows, run `py build.py` instead of
+   `npm run build`. Then run the server tests as in [server/README.md](server/README.md).
+   The Tamil ones are skipped until `manage.py get_reader` has worked once.
 4. Read [docs/WORKFLOW.md](docs/WORKFLOW.md) for how the parts fit together.
 5. Review and merge the work. Start with 1:
 

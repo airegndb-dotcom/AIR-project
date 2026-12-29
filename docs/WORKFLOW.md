@@ -75,11 +75,16 @@ cd server
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 export APP_DEV=1
-.venv/bin/python manage.py get_reader     # once, for Tamil scans
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py create_demo    # adds the sheet, prints the demo logins
 .venv/bin/python manage.py runserver      # http://localhost:8000
 ```
+
+Optional: `.venv/bin/python manage.py get_reader` once, for Tamil scans. If it fails, scans
+are read in English only.
+
+On Windows, use `py` for `python3`, `py build.py` for `npm run build`, `set APP_DEV=1` for
+`export APP_DEV=1`, and `.venv\Scripts\python` for `.venv/bin/python`.
 
 ## Making a change
 
@@ -87,6 +92,8 @@ export APP_DEV=1
 2. Change the code until these pass: `npm run build && npm test`, `npm run test:cases`
    (the sheet still gives the results the server is tested with), in `server/`
    `APP_DEV=1 .venv/bin/python manage.py test offices`, and `npm run test:server`.
+   The last one stops when `server/private/sheet.html` is an old build, and prints the
+   commands that renew it. `create_demo` never replaces a sheet that is there.
 3. Open a pull request. GitHub runs the same tests, the server ones with both
    SQLite and PostgreSQL.
 
