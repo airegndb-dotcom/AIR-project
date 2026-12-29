@@ -1,7 +1,6 @@
 // Runs every *.test.js side by side against the built sheet.
 const { spawn } = require('child_process'), fs = require('fs'), path = require('path');
-const sheet = path.join(__dirname, '../dist/Lease_Calculation_Sheet.html');
-if (!fs.existsSync(sheet)) { console.error('Run "npm run build" first.'); process.exit(1); }
+require('./built.js');
 fs.mkdirSync(path.join(__dirname, '../dist/test-output'), { recursive: true });
 Promise.all(fs.readdirSync(__dirname).filter(f => f.endsWith('.test.js')).map(f => new Promise(done => {
   let out = ''; const p = spawn(process.execPath, [path.join(__dirname, f)], { timeout: 90000 });
