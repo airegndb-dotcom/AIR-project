@@ -1,0 +1,138 @@
+import contextlib
+import os
+import re
+import sqlite3
+import subprocess
+import time
+from pathlib import Path
+
+from django.core.management.base import BaseCommand, CommandError
+from django.db import Error, connection
+from django.db.migrations.recorder import MigrationRecorder
+from django.utils import timezone
+
+SUFFIX = {"postgresql": ".dump", "sqlite": ".sqlite3"}
+
+
+def file_name():
+    now = timezone.localtime()
+    return f"office-{now:%Y%m%d-%H%M%S}{SUFFIX[connection.vendor]}"
+
+
+def is_ready():
+    return bool(MigrationRecorder(connection).applied_migrations())
+
+
+def run_postgres(*command, database):
+    """Runs a PostgreSQL program. The password is not visible in the process list."""
+    db = connection.settings_dict
+    env = os.environ | {
+        "PGHOST": db["HOST"],
+        "PGPORT": str(db["PORT"]),
+        "PGUSER": db["USER"],
+        "PGPASSWORD": db["PASSWORD"],
+        "PGDATABASE": database,
+    }
+    try:
+        return subprocess.run(command, env=env, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise CommandError(
+            f"{command[0]} was not found. Install the PostgreSQL client programs."
+        ) from None
+
+
+class Command(BaseCommand):
+    help = "Saves the whole database as one dated file, and removes the oldest ones."
+
+    def add_arguments(self, parser):
+        parser.add_argument("folder", type=Path)
+        parser.add_argument(
+            "--keep", type=int, default=30, help="how many backups to keep (30)"
+        )
+
+    def handle(self, folder, keep, **options):
+        if keep < 1:
+            raise CommandError("--keep must be 1 or more.")
+        folder = Path(folder)
+        try:
+            file = self.save(folder)
+        except (OSError, Error, sqlite3.Error) as error:
+            raise CommandError(f"No backup was made: {error}") from error
+        self.stdout.write(f"Saved {file} ({file.stat().st_size:,} bytes)")
+        try:
+            self.tidy(folder, keep)
+        except OSError as error:
+            raise CommandError(
+                f"The backup was saved, but an old one could not be removed: {error}"
+            ) from error
+
+    def save(self, folder):
+        if not is_ready():
+            raise CommandError(
+                "No backup was made: this database has no office data. "
+                "Check the APP_DB settings."
+            )
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        file = folder / file_name()
+        partial = folder / f".{file.name}.partial"
+        try:
+            # Only the owner can read it, from the first moment.
+            os.close(os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        except FileExistsError:
+            raise CommandError("Another backup is running now.") from None
+        try:
+            if file.exists():
+                raise CommandError(f"{file} already exists.")
+            self.write(partial)
+            self.verify(partial)
+            with open(partial, "rb+") as saved:
+                os.fsync(saved.fileno())
+            partial.rename(file)
+        finally:
+            partial.unlink(missing_ok=True)
+        if os.name == "posix":  # so that the new name survives a power cut
+            handle = os.open(folder, os.O_RDONLY)
+            try:
+                os.fsync(handle)
+            finally:
+                os.close(handle)
+        return file
+
+    def write(self, partial):
+        if connection.vendor == "sqlite":
+            with contextlib.closing(sqlite3.connect(partial)) as copy:
+                connection.ensure_connection()
+                connection.connection.backup(copy)
+            return
+        done = run_postgres(
+            "pg_dump",
+            "--format=custom",
+            "--no-owner",
+            "--no-privileges",
+            "--no-password",
+            f"--file={partial}",
+            database=connection.settings_dict["NAME"],
+        )
+        if done.returncode:
+            raise CommandError(f"No backup was made. {done.stderr.strip()}")
+
+    def verify(self, partial):
+        """Reads the new file back once. restore_check does the full test."""
+        if connection.vendor == "sqlite":
+            with contextlib.closing(sqlite3.connect(partial)) as copy:
+                good = copy.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        else:
+            done = run_postgres("pg_restore", "--list", str(partial), database="")
+            good = not done.returncode
+        if not good:
+            raise CommandError("No backup was made: the new file could not be read.")
+
+    def tidy(self, folder, keep):
+        name = re.compile(r"office-\d{8}-\d{6}" + re.escape(SUFFIX[connection.vendor]))
+        saved = sorted(p for p in folder.iterdir() if name.fullmatch(p.name))
+        for old in saved[:-keep]:
+            old.unlink()
+        # A backup that was killed can leave its unfinished file.
+        for partial in folder.glob(".office-*.partial*"):
+            if partial.stat().st_mtime < time.time() - 86400:
+                partial.unlink()

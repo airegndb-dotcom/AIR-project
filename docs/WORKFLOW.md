@@ -96,9 +96,9 @@ export APP_DEV=1
 
 ## What to build next
 
-1. **New building rates.** The current ones ended on 15.08.2026. Needs the new
-   schedule from the owner. Keep the old rates for earlier inspections.
-2. **Rates in the database**, with a start date and an administrator screen.
-3. **Check target figures** when an officer approves them.
-4. **Before real data:** an independent security test, hosting with HTTPS, and
-   daily database backups that have been restored once as a trial.
+1. **New building rates.** The current ones ended on 15.08.2026. When the owner has the
+   new schedule, an administrator enters it under **Building rates**.
+2. **Check target figures** when an officer approves them.
+3. **Before real data:** an independent security test, hosting as in
+   [HOSTING.md](HOSTING.md), and daily backups that are copied to another place and have
+   been restored once as a trial.
