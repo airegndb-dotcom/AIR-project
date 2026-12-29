@@ -590,6 +590,7 @@
           <label for="inLeaseYears">Lease Term (years)</label>
           <input type="text" id="inLeaseYears" value="3" disabled>
         </div>
+        <div class="note" id="leaseDateNote" role="status" style="grid-column:1/-1;margin:0" hidden></div>
         <div class="field">
           <label for="inLeaseExtent">Lease Extent <span class="hint">(sq. ft)</span></label>
           <input type="number" id="inLeaseExtent" value="8" min="0" step="0.01">
@@ -1960,6 +1961,20 @@
     return {years:Math.floor(total / 12), months:total % 12, days:Math.round((endNext - afterMonths(total)) / DAY)};
   }
 
+  // Without two usable dates the term that was there before stays in use, so
+  // the Lease tab and the Word report say so. Text only: no figure uses it.
+  function leaseDateProblem(){
+    var s = val('inStartDate'), e = val('inEndDate');
+    if (termBreakdown(s, e)) return '';
+    var used = document.getElementById('periodMonthsOut').textContent + '.';
+    if (!s && !e) return 'The start and end dates are not entered. The figures are for ' + used;
+    var why = !s ? 'The start date is missing or not complete'
+      : !e ? 'The end date is missing or not complete'
+      : new Date(e) < new Date(s) ? 'The end date is before the start date'
+      : 'The dates cannot be used';
+    return why + '. The figures do not follow these dates: they are for ' + used;
+  }
+
   function calculate(){
     // Start/End date -> Years / Months / Days breakdown, and auto-derive the
     // lease term used in the rent table when both dates are set. A trailing
@@ -2044,6 +2059,10 @@
 
     document.getElementById('periodMonthsOut').textContent =
       periodMonths + ' months' + (periodDays > 0 ? ' + ' + periodDays + ' days' : '');
+    var dateNote = document.getElementById('leaseDateNote'), dateProblem = leaseDateProblem();
+    dateNote.textContent = dateProblem ? '⚠ ' + dateProblem : '';
+    dateNote.hidden = !dateProblem;
+    dateNote.classList.toggle('info', !val('inStartDate') && !val('inEndDate')); // red only when a date is wrong
 
     // Year-by-year rent escalation. A day-rate of monthly/30 prorates any
     // leftover days in a partial final year (e.g. the 27 days in 5y 10m 27d).
@@ -4804,7 +4823,8 @@
 })();
 </script>
 <script id="leaseReportAddon">
-/* Lease Calculation Report (Word). Copies the figures shown on the Lease Calculation tab; does no calculation of its own. */
+/* Lease Calculation Report (Word). Copies the figures shown on the Lease Calculation tab; does no calculation of its own.
+   "Points to check" lists gaps in the entries that change, or could change, the result. */
 (function(){
   function $(i){return document.getElementById(i);}
   function txt(e){return e?e.textContent.replace(/\s+/g,' ').trim():'';}
@@ -4834,19 +4854,33 @@
         }).join('')+'</w:tr>';
       }).join('')+'</w:tbl>';
   }
-  function body(){
+  function points(){
+    var out=[],d=leaseDateProblem(),every=parseFloat(v('inEscInterval')),months=v('inEscUnit')==='month';
+    if(d)out.push(d);
+    var low=[['inLeaseExtent','Lease extent'],['inMonthlyRent','Monthly rent'],['inEscalation','Escalation'],['inCarCount','Car parking count'],['inCarRate','Car parking rate'],['inBikeCount','Two-wheeler parking count'],['inBikeRate','Two-wheeler rate'],
+      v('inMaintMode')==='fixed'?['inMaintFixed','Fixed maintenance']:['inMaintRate','Maintenance rate'],['inServiceTax','Service tax'],['inStampNJ','Stamp already paid']].filter(function(x){return parseFloat(v(x[0]))<0;}).map(function(x){return x[1];});
+    if(low.length)out.push('Below zero, and used as entered: '+low.join(', ')+'.');
+    if(!parseFloat(v('inMonthlyRent')))out.push('The monthly rent is not entered, so the rent is 0.');
+    if(parseFloat(v('inEscalation'))&&(!(every>=1)||every%1||(months&&every%12)))out.push('The rent goes up only after whole years. \u201cEscalate every '+(v('inEscInterval')||'(empty)')+' '+(months?'month(s)':'year(s)')+'\u201d is rounded, as the rent table shows.');
+    if([].some.call($('stampSummaryBody').rows,function(r){return /^net stamp/i.test(txt(r.cells[0]))&&/-/.test(txt(r.cells[1]));}))out.push('The net stamp duty is below zero, and this lowers the total payable.');
+    var miss=[['lrLessor','lessor name'],['lrLessee','lessee name'],['lrProp','property']].filter(function(x){return !v(x[0]);}).map(function(x){return x[1];});
+    if(miss.length)out.push('Not entered: '+miss.join(', ')+'.');
+    return out;
+  }
+  function body(pts){
     var unit=v('inEscUnit')==='month'?'month(s)':'year(s)',fixed=v('inMaintMode')==='fixed',b='';
     var hasDates=!$('inLeaseYears').dataset.rows?false:true;
     b+=para('Lease Calculation Report','Title');
     var info=[['Date of report',dmy(new Date().getFullYear()+'-'+('0'+(new Date().getMonth()+1)).slice(-2)+'-'+('0'+new Date().getDate()).slice(-2))]];
     [['Document / Reference No.','lrRef'],['Lessor','lrLessor'],['Lessee','lrLessee'],['Property','lrProp']].forEach(function(x){if(v(x[1]))info.push([x[0],v(x[1])]);});
     b+=table(info,{w:[3000,6638],label:1});
+    if(pts.length)b+=para('Points to check before using this report','Heading1')+pts.map(bullet).join('');
     b+=para('Result','Heading1');
     b+=table([['Grand Total',txt($('statGrandTotal'))],['Total Payable (Stamp Duty + Registration Fee + BG Stamp Duty)',txt($('statTotalPayable2'))]],{w:[7038,2600],num:[1],total:[0,1]});
     b+=para('1. Lease details','Heading1');
     b+=table([
       ['Start date',dmy(v('inStartDate'))],['End date',dmy(v('inEndDate'))],
-      ['Lease term',hasDates?txt($('termYears'))+' years, '+txt($('termMonths'))+' months, '+txt($('termDays'))+' days':v('inLeaseYears')+' years'],
+      ['Lease term',hasDates?txt($('termYears'))+' years, '+txt($('termMonths'))+' months, '+txt($('termDays'))+' days':v('inLeaseYears')+(/^\d+$/.test(v('inLeaseYears'))?' years':'')],
       ['Months used in calculation',txt($('periodMonthsOut'))],
       ['Lease extent',num(parseFloat(v('inLeaseExtent'))||0)+' sq. ft'],['Monthly rent',rs('inMonthlyRent')],
       ['Escalation',(v('inEscalation')||'0')+'% every '+(v('inEscInterval')||'1')+' '+unit],
@@ -4908,7 +4942,8 @@
   $('lrGo').addEventListener('click',function(){
     try{
       calculate();
-      $('lrMsg').textContent='Report created: '+save(body(),'Lease_Calculation_Report',v('lrRef'));
+      var pts=points(),name=save(body(pts),'Lease_Calculation_Report',v('lrRef'));
+      $('lrMsg').textContent='Report created: '+name+(pts.length?'. '+pts.length+' point'+(pts.length>1?'s':'')+' to check, listed in the report.':'');
     }catch(e){$('lrMsg').textContent='The report could not be created: '+e.message;}
   });
 })();

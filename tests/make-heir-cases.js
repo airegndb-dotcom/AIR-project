@@ -44,7 +44,8 @@ for (const heirLaw of LAWS) {
 cases.push(base({ heirLaw: 'muslim', heirQ1: 'Mother', heirWife: 'Yes', heirSis: '2', heirMother: 'Yes' }), base({ heirLaw: 'muslim', heirWife: 'Yes', heirWives: '500', heirMother: 'Yes', heirFather: 'Yes' }, [], many(3)));
 
 (async () => {
-  const b = await chromium.launch(), p = await b.newPage();
+  const b = await chromium.launch(), p = await b.newPage({ timezoneId: 'Asia/Kolkata', locale: 'en-IN' });
+  await p.clock.setFixedTime('2026-01-15T06:00:00Z'); // the same result on any day and computer
   const open = async () => { await p.goto('file://' + path.resolve(process.env.SHEET || path.join(__dirname, '../dist/Lease_Calculation_Sheet.html'))); await p.click('.tab-btn[data-tab="heir"]'); };
   await open();
   // What the page shows, and the points that its Word report lists.
@@ -111,6 +112,6 @@ cases.push(base({ heirLaw: 'muslim', heirQ1: 'Mother', heirWife: 'Yes', heirSis:
     for (const k of ['wife', 'mother', 'father']) c.d[k] = c.d[k].map(g => number(gens, JSON.stringify(g)));
   }
   const lines = a => '[\n' + a.join(',\n') + '\n]';
-  fs.writeFileSync(path.join(__dirname, '../server/offices/tests/heir_cases.json'), '{"texts":' + lines(texts.map(x => JSON.stringify(x))) + ',"gens":' + lines(gens) + ',"cases":' + lines(out.map(o => JSON.stringify(o))) + '}\n');
+  fs.writeFileSync(path.join(process.env.OUT || path.join(__dirname, '../server/offices/tests'), 'heir_cases.json'), '{"texts":' + lines(texts.map(x => JSON.stringify(x))) + ',"gens":' + lines(gens) + ',"cases":' + lines(out.map(o => JSON.stringify(o))) + '}\n');
   console.log(out.length, 'cases written');
 })().catch(e => { console.error(e); process.exit(1); });

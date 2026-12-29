@@ -22,8 +22,9 @@ const IDS = { extent: 'inLeaseExtent', monthly_rent: 'inMonthlyRent', escalation
   car_count: 'inCarCount', car_rate: 'inCarRate', bike_count: 'inBikeCount', bike_rate: 'inBikeRate', maint_mode: 'inMaintMode', maint_rate: 'inMaintRate',
   maint_fixed: 'inMaintFixed', service_tax: 'inServiceTax', stamp_paid: 'inStampNJ', start_date: 'inStartDate', end_date: 'inEndDate' };
 (async () => {
-  const b = await chromium.launch(), p = await b.newPage();
-  await p.goto('file://' + path.join(__dirname, '../dist/Lease_Calculation_Sheet.html'));
+  const b = await chromium.launch(), p = await b.newPage({ timezoneId: 'Asia/Kolkata', locale: 'en-IN' });
+  await p.clock.setFixedTime('2026-01-15T06:00:00Z'); // the same result on any day and computer
+  await p.goto('file://' + path.resolve(process.env.SHEET || path.join(__dirname, '../dist/Lease_Calculation_Sheet.html')));
   const out = await p.evaluate(([cases, IDS]) => cases.map(c => {
     const $ = id => document.getElementById(id);
     document.querySelectorAll('#paymentsBody .btn-remove').forEach(() => document.querySelector('#paymentsBody .btn-remove').click());
@@ -38,6 +39,6 @@ const IDS = { extent: 'inLeaseExtent', monthly_rent: 'inMonthlyRent', escalation
   await b.close();
   // Rent rows are long for 100-year leases: keep the first, the last and a middle one.
   out.forEach(o => { const r = o.sheet.rent; o.sheet.rent_rows = r.length; o.sheet.rent = [...new Set([0, r.length >> 1, r.length - 1])].map(i => r[i]); });
-  fs.writeFileSync(path.join(__dirname, '../server/offices/tests/lease_cases.json'), '[\n' + out.map(o => JSON.stringify(o)).join(',\n') + '\n]\n');
+  fs.writeFileSync(path.join(process.env.OUT || path.join(__dirname, '../server/offices/tests'), 'lease_cases.json'), '[\n' + out.map(o => JSON.stringify(o)).join(',\n') + '\n]\n');
   console.log(out.length, 'cases written');
 })();

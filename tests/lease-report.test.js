@@ -1,0 +1,104 @@
+// The Word report of the Lease tab against the figures on the screen, and its points to check.
+const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), { execFileSync } = require('child_process');
+const SHEET = 'file://' + path.join(__dirname, '../dist/Lease_Calculation_Sheet.html'), OUT = path.join(__dirname, '../dist/test-output') + path.sep;
+let bad = 0; const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen))); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Reads every part with a real XML parser, which throws if one is not well formed.
+const read = f => JSON.parse(execFileSync('python3', ['-I', '-c', `import zipfile,sys,json
+import xml.etree.ElementTree as E
+z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None
+d={n:E.fromstring(z.read(n)) for n in z.namelist()}['word/document.xml']
+W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+t=lambda e:''.join(x.text or '' for x in e.iter(W+'t'))
+T=[[[t(c) for c in r.findall(W+'tc')] for r in b.findall(W+'tr')] for b in d.iter(W+'tbl')]
+S=[len({sum(int(c.find(W+'tcPr/'+W+'tcW').get(W+'w')) for c in r.findall(W+'tc')) for r in b.findall(W+'tr')}) for b in d.iter(W+'tbl')]
+print(json.dumps({'tables':T,'widths':S,'text':[t(p) for p in d.find(W+'body').findall(W+'p')]}))`, f], { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }).toString());
+const dmy = s => (s ? s.split('-').reverse().join('-') : 'Not entered');
+const NAMES = { lrRef: 'TP/12/2026', lrLessor: 'திரு. மாதிரி <b>One</b> & "Co"', lrLessee: "Sample 'Two' > 1", lrProp: 'மனை 4, Test <Street> & Lane' };
+const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent: '100', inMonthlyRent: '10000', inEscalation: '5', inEscInterval: '1', inEscUnit: 'year', inCarCount: '2', inCarRate: '1000', inBikeCount: '3', inBikeRate: '500',
+  inMaintMode: 'extent', inMaintRate: '2', inMaintFixed: '0', inServiceTax: '18', inStampNJ: '100', ...NAMES };
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const b = await chromium.launch(), c = await b.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 900 } }), p = await c.newPage(), errors = [];
+  await c.route(/^https?:/, r => r.abort()); p.setDefaultTimeout(6000); p.on('pageerror', e => errors.push(e.message));
+  await p.goto(SHEET); await p.click('.tab-btn[data-tab="lease"]');
+  const note = async () => (await p.isVisible('#leaseDateNote')) ? (await p.textContent('#leaseDateNote')).replace(/^⚠ /, '') : '';
+  const screen = () => p.evaluate(() => {
+    const $ = id => document.getElementById(id), t = e => e.textContent.replace(/\s+/g, ' ').trim(), rows = id => [...$(id).rows].map(r => [...r.cells].map(t)), head = id => [...$(id).closest('table').tHead.rows[0].cells].map(t);
+    const foot = [...$('paymentsBody').closest('table').tFoot.rows].filter(r => !r.hidden).map(r => [...r.cells].map(t)), now = new Date();
+    return { today: [now.getDate(), now.getMonth() + 1, now.getFullYear()].map(n => String(n).padStart(2, '0')).join('-'), grand: t($('statGrandTotal')), payable: t($('statTotalPayable2')), term: ['termYears', 'termMonths', 'termDays'].map(i => t($(i))), months: t($('periodMonthsOut')), slab: t($('slabOut')),
+      rent: [head('rentYearsBody'), ...rows('rentYearsBody'), ['Total Rent', t($('totalRentOut'))]], charges: [head('chargesBody'), ...rows('chargesBody')],
+      payments: payments.length ? [head('paymentsBody').slice(0, 2), ...rows('paymentsBody').map(r => r.slice(0, 2)), ...foot] : null, summary: [['Item', 'Amount'], ...rows('summaryBody')], duty: [['Item', 'Amount'], ...rows('stampSummaryBody')] };
+  });
+
+  // Types a lease, makes its report and compares every table with the screen. Returns both.
+  const lease = async (name, changes = {}, pays = []) => {
+    const f = { ...FULL, ...changes };
+    while (await p.locator('#paymentsBody .btn-remove').count()) await p.locator('#paymentsBody .btn-remove').first().click();
+    for (const k of ['inEscUnit', 'inMaintMode']) await p.selectOption('#' + k, f[k]);
+    for (const k in f) if (k !== 'inEscUnit' && k !== 'inMaintMode') if (await p.isVisible('#' + k)) await p.fill('#' + k, f[k]);
+    for (const [type, amount] of pays) { await p.selectOption('#inPaymentType', type); await p.fill('#inPaymentAmount', String(amount)); await p.click('#btnAddPayment'); }
+    const before = await screen(), [d] = await Promise.all([p.waitForEvent('download'), p.click('#lrGo')]), file = OUT + 'lease-report_' + name.replace(/\W+/g, '-') + '.docx';
+    await d.saveAs(file); const r = read(file), s = await screen(), money = k => '₹ ' + Number(f[k] || 0).toLocaleString('en-IN'), fixed = f.inMaintMode === 'fixed';
+    const usable = f.inStartDate && f.inEndDate && f.inStartDate <= f.inEndDate, [info, result, details, rent, charges, ...rest] = r.tables, given = [['Document / Reference No.', f.lrRef], ['Lessor', f.lrLessor], ['Lessee', f.lrLessee], ['Property', f.lrProp]].filter(x => x[1].trim());
+    ok(`${name}: making the report changes no figure`, same(before, s));
+    ok(`${name}: names, symbols and Tamil`, same(info, [['Date of report', s.today], ...given]), info);
+    ok(`${name}: result`, same(result, [['Grand Total', s.grand], ['Total Payable (Stamp Duty + Registration Fee + BG Stamp Duty)', s.payable]]) && s.grand === s.summary.at(-1)[1] && s.payable === s.duty.at(-1)[1], result);
+    const term = details[2][1]; details[2] = details[2].slice(0, 1);
+    ok(`${name}: lease details`, same(details, [['Start date', dmy(f.inStartDate)], ['End date', dmy(f.inEndDate)], ['Lease term'], ['Months used in calculation', s.months], ['Lease extent', f.inLeaseExtent + ' sq. ft'], ['Monthly rent', money('inMonthlyRent')],
+      ['Escalation', `${f.inEscalation}% every ${f.inEscInterval} ${f.inEscUnit}(s)`], ['Maintenance', fixed ? money('inMaintFixed') + ' per month (fixed)' : money('inMaintRate') + ' per sq. ft per month'], ['Service tax', f.inServiceTax + '%']]), details);
+    ok(`${name}: lease term`, usable ? term === `${s.term[0]} years, ${s.term[1]} months, ${s.term[2]} days` : /^(\d+ years|\d+y \d+m \d+d)$/.test(term), term);
+    ok(`${name}: rent of every year`, same(rent, s.rent) && rent.length > 2, [rent, s.rent]);
+    ok(`${name}: other charges`, same(charges, s.charges) && charges.length === 4, charges);
+    ok(`${name}: payments`, s.payments ? rest.length === 3 && same(rest[0], s.payments) : rest.length === 2 && r.text.includes('No deposits or other payments.'), rest);
+    ok(`${name}: summary, stamp duty and slab`, same(rest.slice(-2), [s.summary, s.duty]) && r.text.includes('Applicable slab: ' + s.slab), rest.slice(-2));
+    ok(`${name}: rows of each table have one width`, r.widths.every(w => w === 1), r.widths);
+    const heads = ['Lease Calculation Report', 'Points to check before using this report', 'Result'], at = heads.map(h => r.text.indexOf(h));
+    r.points = at[1] < 0 ? [] : r.text.slice(at[1] + 1, at[2]).map(x => x.replace(/^•/, ''));
+    ok(`${name}: points come first and are counted beside the button`, at[0] === 0 && at[2] > 0 && (at[1] < 0 || at[1] === 1) && (await p.textContent('#lrMsg')) === `Report created: ${d.suggestedFilename()}` + (r.points.length ? `. ${r.points.length} point${r.points.length > 1 ? 's' : ''} to check, listed in the report.` : ''), [at, await p.textContent('#lrMsg')]);
+    return { ...r, s, term, note: await note(), file: d.suggestedFilename() };
+  };
+
+  // ---- Correct leases. The figures of the first are worked out by hand ----
+  let r = await lease('both guarantees', {}, [['Advance', 50000], ['Bank Guarantee', 100000], ['Bank Guarantee Reverse', 200000]]);
+  // Rent 1,20,000 + 1,26,000 + 1,32,300; parking 72,000 + 54,000; maintenance 7,200; tax 18% of 5,04,300; payments 1,50,000.
+  ok('worked out by hand', r.tables[1][0][1] === '₹ 7,52,274' && r.tables[3].at(-1)[1] === '₹ 3,78,300' && r.tables[4][3][4] === '₹ 7,200', r.tables.slice(1, 5));
+  ok('each guarantee is on its own line', same(r.tables[5].slice(2).map(x => x[1]), ['₹ 1,00,000', '₹ 2,00,000', '₹ 1,50,000', '₹ 2,00,000']), r.tables[5]);
+  ok('a complete lease has no points and no message', !r.points.length && r.note === '' && r.file === 'Lease_Calculation_Report_TP_12_2026.docx', [r.points, r.note, r.file]);
+  r = await lease('fixed maintenance', { inMaintMode: 'fixed', inMaintFixed: '7500' }, [['Security Deposit', 1234567]]);
+  ok('fixed maintenance is shown as such', same(r.tables[4][3], ['Maintenance (fixed rate × months)', '—', '₹ 7,500', '36', '₹ 2,70,000']), r.tables[4][3]);
+  r = await lease('no payments'); ok('no payments: no points', !r.points.length, r.points);
+  r = await lease('one month', { inStartDate: '2026-04-01', inEndDate: '2026-04-30' });
+  ok('one month: one row of rent', r.tables[3].length === 3 && r.tables[3][1][5] === '₹ 10,000' && r.term === '0 years, 1 months, 0 days', r.tables[3]);
+  r = await lease('part of a year', { inEndDate: '2032-02-27', inEscInterval: '2', inStampNJ: '0' }); ok('part of a year: days are shown', r.tables[3].length === 8 && /5 years, 10 months, 27 days/.test(r.term), r.term);
+
+  // ---- Dates that give no term: the figures stay, and it is said on screen and at the top of the report ----
+  const kept = await lease('kept term');
+  const wrong = 'The end date is before the start date. The figures do not follow these dates: they are for 36 months.';
+  r = await lease('dates the wrong way round', { inEndDate: '2025-03-31' });
+  ok('wrong dates: message on screen', r.note === wrong && await p.evaluate(() => !document.getElementById('leaseDateNote').classList.contains('info')), r.note);
+  ok('wrong dates: first point in the report', same(r.points, [wrong]), r.points);
+  ok('wrong dates: no figure changes', same(r.tables.slice(3), kept.tables.slice(3)) && same(r.tables[1], kept.tables[1]));
+  ok('wrong dates: the term has no extra word', r.term === '3y 0m 0d', r.term);
+  for (const [name, x] of [['start', { inStartDate: '' }], ['end', { inEndDate: '' }]]) {
+    r = await lease(`no ${name} date`, x); const say = `The ${name} date is missing or not complete. The figures do not follow these dates: they are for 36 months.`;
+    ok(`no ${name} date: said in both places`, r.note === say && same(r.points, [say]), [r.note, r.points]);
+  }
+  r = await lease('no dates', { inStartDate: '', inEndDate: '' }); ok('no dates: said in both places', r.note === 'The start and end dates are not entered. The figures are for 36 months.' && same(r.points, [r.note]), [r.note, r.points]);
+  r = await lease('dates put right'); ok('correct dates: the message goes', r.note === '' && !r.points.length, r.note);
+  r = await lease('one day', { inEndDate: '2026-04-01' }); ok('the same day twice is a term of one day', r.note === '' && r.term === '0 years, 0 months, 1 days', [r.note, r.term]);
+
+  // ---- Other points ----
+  r = await lease('gaps', { lrLessor: '', lrProp: ' ', lrRef: '', lrLessee: '' }); ok('missing names and property', same(r.points, ['Not entered: lessor name, lessee name, property.']) && r.file === 'Lease_Calculation_Report.docx', r.points);
+  await p.fill('#inMonthlyRent', '-500'); r = await p.evaluate(() => { document.getElementById('lrGo').click(); return document.getElementById('lrMsg').textContent; }); ok('a point more for a negative rent', /\. 2 points to check/.test(r), r);
+  const points = async f => { for (const k in f) await p.fill('#' + k, f[k]); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#lrGo')]); await d.saveAs(OUT + 'lease-report_points.docx'); const t = read(OUT + 'lease-report_points.docx').text; return t.slice(2, t.indexOf('Result')).map(x => x.replace(/^•/, '')); };
+  r = await points({ ...NAMES, inCarRate: '-1', inServiceTax: '-2' }); ok('negative amounts are named', r[0] === 'Below zero, and used as entered: Monthly rent, Car parking rate, Service tax.', r);
+  r = await points({ inMonthlyRent: '', inCarRate: '1', inServiceTax: '0', inStampNJ: '0' }); ok('no rent', same(r, ['The monthly rent is not entered, so the rent is 0.']), r);
+  r = await points({ inMonthlyRent: '100', inStampNJ: '99999999' }); ok('more stamp paid than due', same(r, ['The net stamp duty is below zero, and this lowers the total payable.']), r);
+  await p.selectOption('#inEscUnit', 'month'); r = await points({ inStampNJ: '0', inEscInterval: '18' }); ok('escalation that is not whole years', same(r, ['The rent goes up only after whole years. “Escalate every 18 month(s)” is rounded, as the rent table shows.']), r);
+  await p.selectOption('#inEscUnit', 'year'); await p.fill('#inEscInterval', '1'); await p.fill('#inEndDate', '2025-01-01'); await p.locator('#leaseDateNote').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + 'lease-report_note.png' });
+  await p.click('#btnReset'); ok('after a reset: no dates, 36 months', await note() !== '' && (await p.textContent('#periodMonthsOut')) === '36 months', await note());
+  ok('no page errors', !errors.length, errors);
+  await b.close(); if (bad) process.exitCode = 1;
+})().catch(e => { console.error(e); process.exit(1); });
