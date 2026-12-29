@@ -151,4 +151,4 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # The office's own sheet, shown unchanged to signed-in office staff. Never commit it.
-SHEET_FILE = BASE_DIR / "private" / "sheet.html"
+SHEET_FILE = Path(os.environ.get("APP_SHEETS") or BASE_DIR / "private") / "sheet.html"

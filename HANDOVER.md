@@ -134,7 +134,8 @@ The multi-user version is in `server/`. Every tab of the sheet works there with 
 `.claude/agents/` has a team for Claude Code: `air-lead` plans and hands out work,
 `air-builder` builds, and `air-rules-checker`, `air-security` and `air-tester` check it.
 `air-reviewer` scores each finished task; only above 9 out of 10 counts as done.
-Start it with `claude --agent air-lead`.
+Start it with `claude --agent air-lead`. The command `/audit` scores every part of the project
+and repeats fixing until each is above 9 (`.claude/commands/audit.md`).
 
 `.claude/skills/air-frontend/` has the rules for the look and wording of the pages, and five
 guides copied from elsewhere (`SOURCES.md`).
@@ -159,14 +160,15 @@ guides copied from elsewhere (`SOURCES.md`).
    `npm run build`. Then run the server tests as in [server/README.md](server/README.md).
    The Tamil ones are skipped until `manage.py get_reader` has worked once.
 4. Read [docs/WORKFLOW.md](docs/WORKFLOW.md) for how the parts fit together.
-5. Review and merge the work. Start with 1:
+5. Review and merge the work. `feature/all-tabs-on-server` already contains the branches of
+   pull requests 1, 3 and 4, but not 2. Start with 1:
 
    | Pull request | What | Goes into |
    |---|---|---|
    | 1 | The sheet | `main` |
    | 3 | The office server | `main`, after 1 |
-   | 4 | More of the office server | `feature/office-server`, the branch of 3. Merge it before 3 |
-   | none yet | `feature/all-tabs-on-server`: open one | See its history for what it adds |
+   | 4 | More of the office server | `feature/office-server`, the branch of 3. It is a draft: mark it ready first, and merge it before 3 |
+   | none yet | `feature/all-tabs-on-server`: open one after these | `main` |
    | 2 | Record Room page | Separate from the others |
 
 Ask the owner privately for the office version of the sheet if you need it.

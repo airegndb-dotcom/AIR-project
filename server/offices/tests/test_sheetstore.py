@@ -273,7 +273,6 @@ class SheetStoreTests(Base):
             (sheetstore.INSPECTION, CHECK | {"date": 5}),
             (sheetstore.INSPECTION, CHECK | {"rows": ["x"]}),
             (sheetstore.ENTRY, ["x"]),
-            (sheetstore.ENTRY, {"tp": "a\0"}),
             (sheetstore.ENTRY, {"tp": "a", "x": float("nan")}),
             (sheetstore.ENTRY, {"tp": "x" * sheetstore.MAX_SIZE}),
             (sheetstore.INSPECTION, {"docFull": "1"}),
@@ -297,6 +296,48 @@ class SheetStoreTests(Base):
             )
             self.assertEqual(answer.status_code, 400)
         self.assertFalse(SheetItem.objects.exists())
+
+    def test_characters_the_database_refuses_are_left_out(self):
+        me = User.objects.get(username="staff")
+        lease = sheetstore.single_key(me, "sheetSave.lease")
+        self.sign_in("staff")
+        for half in ["a\ud83d", "a\0"]:
+            chart = {"v": 1, "d": {"f": {"heirPurchaserName": half}}}
+            for area, sent, key, kept in [
+                (sheetstore.ENTRY, ENTRY | {half: [half], "tp": half}, None)
+                + (ENTRY | {"a": ["a"], "tp": "a"},),
+                ("sheetSave.lease", half, lease, "a"),
+                (sheetstore.RECORD, HEIR | {"title": ascii(half)}, None)
+                + ({"v": 1, "d": {"f": {"heirPurchaserName": "a"}}},),
+            ]:
+                with self.subTest(area=area, half=ascii(half)):
+                    if area == sheetstore.RECORD:
+                        sent["text"] = json.dumps(chart)
+                    key = key or uuid.uuid4()
+                    self.assertEqual(self.save(area, sent, key=key).status_code, 200)
+                    # The same again is a repeated save, not a change.
+                    self.assertEqual(self.save(area, sent, 1, key).json(), {"version": 1})
+                    item = SheetItem.objects.get(key=key)
+                    if area == sheetstore.RECORD:
+                        self.assertEqual(json.loads(item.data["text"]), kept)
+                        url = reverse("record_heirs", args=[item.pk])
+                        self.assertEqual(self.client.get(url).status_code, 200)
+                    else:
+                        self.assertEqual(item.data, kept)
+
+    def test_large_tamil_text_is_refused_in_words(self):
+        # A million of these letters are three million bytes, which Django itself refuses.
+        self.sign_in("staff")
+        for size in [900_000, sheetstore.MAX_SIZE + 1]:
+            body = {"area": sheetstore.ENTRY, "key": str(uuid.uuid4()), "version": 0}
+            body["data"] = ENTRY | {"remark": "அ" * size}
+            answer = self.client.post(
+                reverse("sheet_store"),
+                json.dumps(body, ensure_ascii=False).encode(),
+                content_type="application/json",
+            )
+            self.assertEqual(answer.status_code, 400)
+            self.assertEqual(answer.json()["error"], "This is too large to save.")
 
     def test_page_code_in_an_entry_cannot_run(self):
         self.add(data=ENTRY | {"tp": "</script><script>alert(1)</script>"})

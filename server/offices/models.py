@@ -95,6 +95,8 @@ class WorkItem(models.Model):
     deleted = models.BooleanField(default=False)
     updated_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(auto_now=True)
+    # When the row was last written to the history.
+    logged_at = models.DateTimeField(null=True)
 
     class Meta:
         ordering = ["id"]

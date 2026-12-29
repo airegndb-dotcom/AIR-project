@@ -236,3 +236,21 @@ class PageTests(Base):
         page = self.client.get(reverse("dashboard"))
         self.assertTrue(HistoryEntry.objects.filter(action="Signed in").exists())
         self.assertEqual([h.action for h in page.context["recent"]], ["Created"])
+
+    def test_approval_while_someone_is_editing_keeps_what_they_typed(self):
+        case = self.make()
+        url = reverse("case_edit", args=[case.pk])
+        self.sign_in("officer")
+        self.status(case)
+        self.sign_in("staff")
+        typed = {"lessor": "Typed for an hour", "monthly_rent": "12345", "version": 1}
+        reply = self.client.post(url, FORM | typed)
+        self.assertContains(reply, "approved while you were editing", status_code=400)
+        self.assertContains(reply, 'value="Typed for an hour"', status_code=400)
+        self.assertContains(reply, 'value="12345"', status_code=400)
+        case.refresh_from_db()
+        self.assertEqual((case.lessor, case.status), (FORM["lessor"], "approved"))
+        # Also when the form is not complete. Opening the form is still refused.
+        reply = self.client.post(url, FORM | typed | {"lessee": ""})
+        self.assertContains(reply, "approved while you were editing", status_code=400)
+        self.assertRedirects(self.client.get(url), reverse("case_detail", args=[case.pk]))
