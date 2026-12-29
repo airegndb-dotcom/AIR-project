@@ -101,5 +101,6 @@ export APP_DEV=1
 3. **Work out heir shares on the server.** Copy the inspection pattern: a rules module,
    and figures from the sheet as tests.
 4. **Check heir and target figures** when an officer approves them.
-5. **Before real data:** an independent security test, hosting with HTTPS, and
-   daily database backups that have been restored once as a trial.
+5. **Before real data:** an independent security test, hosting as in
+   [HOSTING.md](HOSTING.md), and daily backups that are copied to another place and have
+   been restored once as a trial.

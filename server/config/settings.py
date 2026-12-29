@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "offices",
 ]
 MIDDLEWARE = [
+    "config.health.HealthMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -119,6 +120,26 @@ if not DEBUG:
     # Only when a proxy in front always sets this header itself.
     if flag("APP_BEHIND_PROXY"):
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+    # Warnings and errors go to the server log, without personal data.
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {
+            "private": {
+                "()": "config.logs.PrivateFormatter",
+                "format": "%(levelname)s %(name)s: %(message)s",
+            }
+        },
+        "handlers": {"log": {"class": "logging.StreamHandler", "formatter": "private"}},
+        "root": {"handlers": ["log"], "level": "WARNING"},
+        "loggers": {
+            # Below this level are only pages that were not found or not allowed.
+            "django.request": {"level": "ERROR"},
+            # Requests with a wrong host name, mostly from scanners.
+            "django.security.DisallowedHost": {"level": "CRITICAL"},
+        },
+    }
 
 LANGUAGE_CODE = "en"
 TIME_ZONE = "Asia/Kolkata"

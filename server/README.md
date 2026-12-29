@@ -112,13 +112,30 @@ The list always comes from the server. The sheet's own **Restore backup**, **Und
 | `APP_SECRET_KEY` | Long random text, kept private. Required |
 | `APP_HOSTS` | Address of the site, for example `lease.example.in` |
 | `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD`, `APP_DB_HOST`, `APP_DB_PORT` | PostgreSQL database |
-| `APP_BEHIND_PROXY=1` | Only when a web server in front handles HTTPS and always sets `X-Forwarded-Proto` itself |
+| `APP_BEHIND_PROXY=1` | Only without Waitress `--trusted-proxy`, when a web server in front handles HTTPS and always sets `X-Forwarded-Proto` itself. Not needed with [HOSTING.md](../docs/HOSTING.md) |
 
-Leave `APP_DEV` unset. Run `migrate` and `collectstatic`, then serve
-`config.wsgi:application` with Waitress behind a web server that provides HTTPS.
-Pass the real client address through (Waitress `--trusted-proxy`), because the
-sign-in lock counts wrong passwords by username and address. Back up the
-database daily.
+Leave `APP_DEV` unset. [docs/HOSTING.md](../docs/HOSTING.md) has every step for a real
+server, with the files in `deploy/`: HTTPS, daily backup, restore, updates and monitoring.
+
+Waitress behind a web server on the same computer needs all of this. Without the second
+`trusted-proxy` option, five wrong passwords lock that login for everyone:
+
+```bash
+waitress-serve --listen=127.0.0.1:8000 \
+  --trusted-proxy=127.0.0.1 \
+  "--trusted-proxy-headers=x-forwarded-proto x-forwarded-for" \
+  --max-request-body-size=16777216 --threads=16 \
+  config.wsgi:application
+```
+
+| Command or address | What it does |
+|---|---|
+| `manage.py backup FOLDER --keep 30` | Saves the whole database as one dated file and removes the oldest ones |
+| `manage.py restore_check FILE` | Restores a backup into a new temporary database, checks it and removes it |
+| `/health/` | Says `ok`, or `fails` when the database does not answer |
+
+In production the server log shows where an error happened and its type, but not its
+text, which can quote a record (`config/logs.py`).
 
 ## Tests
 
