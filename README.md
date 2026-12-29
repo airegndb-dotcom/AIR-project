@@ -14,11 +14,13 @@ The office server, a version with logins for several offices, is in
 You need [Git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
-git clone https://github.com/airegndb-dotcom/AIR-project.git
+git clone --branch feature/all-tabs-on-server https://github.com/airegndb-dotcom/AIR-project.git
 cd AIR-project
 uv tool install pre-commit
 pre-commit install
 ```
+
+`main` has no program yet. After the merge, leave `--branch feature/all-tabs-on-server` out.
 
 The last command runs the project's checks each time you commit.
 
@@ -32,6 +34,8 @@ npx playwright install chromium
 npm run build
 npm test
 ```
+
+On Windows, where `python3` is missing, run `py build.py` instead of `npm run build`.
 
 Open `dist/Lease_Calculation_Sheet.html` in Chrome or Edge.
 
