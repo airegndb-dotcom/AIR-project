@@ -1,26 +1,18 @@
 // Uses the whole application the way an office does: several logins in Chromium against a real
 // server with a new, temporary database. Run from the main folder: npm run test:server
+// create_demo builds the sheet from src/ into the same temporary folder, so server/private/ is not used.
 // JOURNEY_DB names an empty PostgreSQL database to use instead of SQLite.
 const { chromium } = require('playwright'), { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const server = path.join(__dirname, '..'), port = 8100 + process.pid % 800, site = `http://localhost:${port}`;
 const python = process.env.PYTHON || [path.join(server, '.venv/bin/python')].find(fs.existsSync) || 'python3';
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-'));
-const env = { ...process.env, APP_DEV: '1', APP_DB_NAME: process.env.JOURNEY_DB || '', APP_DB_FILE: path.join(folder, 'test.sqlite3'), PYTHONUNBUFFERED: '1' };
+const env = { ...process.env, APP_DEV: '1', APP_DB_NAME: process.env.JOURNEY_DB || '', APP_DB_FILE: path.join(folder, 'test.sqlite3'), APP_SHEETS: path.join(folder, 'sheets'), PYTHONUNBUFFERED: '1' };
 const manage = (...args) => execFileSync(python, ['manage.py', ...args], { cwd: server, env, encoding: 'utf8' });
 let bad = 0;
 const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen))); };
 
 (async () => {
-  // An older copy would pass or fail for the wrong reason. This is what build.py makes now.
-  const root = path.join(server, '..'), read = f => fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n') : '';
-  const now = read('src/sheet.html').replace('{{BUILDING_INSPECTION_BASE64}}', () => fs.readFileSync(path.join(root, 'src/building-inspection.html')).toString('base64'));
-  if (read('dist/Lease_Calculation_Sheet.html') !== now || read('server/private/sheet.html') !== now) {
-    console.error('server/private/sheet.html is not the sheet in src/, so this would test an old one. In the main folder run:\n'
-      + '  npm run build && mkdir -p server/private && cp dist/Lease_Calculation_Sheet.html server/private/sheet.html\n'
-      + 'On Windows:\n  py build.py\n  if not exist server\\private mkdir server\\private\n  copy dist\\Lease_Calculation_Sheet.html server\\private\\sheet.html');
-    process.exitCode = 1; return;
-  }
   manage('migrate', '-v0'); manage('create_demo');
   const app = spawn(python, ['manage.py', 'runserver', String(port), '--noreload'], { cwd: server, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; app.stdout.on('data', d => log += d); app.stderr.on('data', d => log += d);

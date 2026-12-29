@@ -1,6 +1,8 @@
 import re
 import secrets
+import tempfile
 from io import BytesIO, StringIO
+from pathlib import Path
 
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
@@ -199,7 +201,9 @@ class AdminPortalTests(Base):
     def test_admin_role_cannot_be_given_to_an_office_login(self):
         self.sign_in("boss")
         url = reverse("admin_office", args=[self.a.pk])
-        self.client.post(url, {"first_name": "X", "username": "sneaky", "role": "admin"})
+        self.client.post(
+            url, {"first_name": "X", "username": "sneaky", "role": "admin"}
+        )
         self.assertFalse(User.objects.filter(username="sneaky").exists())
 
     def test_disable_signs_the_person_out(self):
@@ -225,6 +229,27 @@ class DemoTests(TestCase):
         with self.assertRaises(CommandError):
             call_command("create_demo", stdout=StringIO())
         self.assertFalse(User.objects.exists())
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.sheet = Path(folder.name) / "sheets" / "sheet.html"
+        changed = override_settings(SHEET_FILE=self.sheet)
+        changed.enable()
+        self.addCleanup(changed.disable)
+
+    @override_settings(DEBUG=True)
+    def test_a_sheet_is_only_replaced_when_asked(self):
+        call_command("create_demo", stdout=StringIO())
+        office = Office.objects.get()
+        own = self.sheet.with_name(f"office-{office.pk}.html")
+        built = self.sheet.read_bytes()
+        for file in (self.sheet, own):
+            file.write_text("older")
+        call_command("create_demo", stdout=StringIO())
+        self.assertEqual({self.sheet.read_text(), own.read_text()}, {"older"})
+        call_command("create_demo", "--new-sheet", stdout=StringIO())
+        self.assertEqual({self.sheet.read_bytes(), own.read_bytes()}, {built})
 
     @override_settings(DEBUG=True)
     def test_demo_logins_work_and_can_be_created_twice(self):
@@ -253,7 +278,9 @@ class CaseTests(Base):
         self.sign_in("officer")
         self.status(case)
         case.refresh_from_db()
-        self.assertEqual((case.status, case.approved_by.username), ("approved", "officer"))
+        self.assertEqual(
+            (case.status, case.approved_by.username), ("approved", "officer")
+        )
         url = reverse("case_edit", args=[case.pk])
         self.client.post(url, FORM | {"lessor": "Changed", "version": case.version})
         case.refresh_from_db()
@@ -310,7 +337,9 @@ class CaseTests(Base):
             self.sign_in(name)
             reply = self.client.post(target, form)
             self.assertContains(reply, "Someone else has signed in", status_code=400)
-            self.assertContains(reply, f'name="opened_by" value="{me}"', status_code=400)
+            self.assertContains(
+                reply, f'name="opened_by" value="{me}"', status_code=400
+            )
         self.assertEqual(LeaseCase.objects.count(), 1)
         self.sign_in("staff")
         self.assertEqual(self.client.post(url, form).status_code, 302)

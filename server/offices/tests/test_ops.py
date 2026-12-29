@@ -112,7 +112,8 @@ class BackupTests(TransactionTestCase):
 
         def run(*command, **options):
             done = real(*command, **options)
-            done.returncode = done.returncode or command[0] == program
+            if command[0] == program:
+                done.returncode, done.stderr = 1, f"COPY table, line 1: {SECRET}"
             return done
 
         return mock.patch.object(module, "run_postgres", run)
@@ -131,9 +132,10 @@ class BackupTests(TransactionTestCase):
         file, before = self.make(), databases()
         with (
             self.pretend_failure(restore_check, "pg_restore"),
-            self.assertRaisesMessage(CommandError, "pg_restore stopped"),
+            self.assertRaisesMessage(CommandError, "pg_restore stopped") as caught,
         ):
             manage("restore_check", str(file))
+        self.assertNotIn(SECRET, str(caught.exception))
         self.assertEqual(databases(), before)
 
     def test_a_new_file_that_cannot_be_read_back_is_no_backup(self):

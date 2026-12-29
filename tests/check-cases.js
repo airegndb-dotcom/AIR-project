@@ -1,6 +1,7 @@
 // Fails when the built sheet no longer gives the figures the server is checked against, so that a
 // rule changed in the sheet alone is noticed. Run: npm run build && npm run test:cases
 // Changes no file. After a wanted change, run the make-*-cases.js named below and update the server.
+if (!process.env.SHEET) require('./built.js');
 const { spawnSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const kept = path.join(__dirname, '../server/offices/tests'), OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'cases-'));
 const read = (folder, file) => { const x = JSON.parse(fs.readFileSync(path.join(folder, file), 'utf8')); return Array.isArray(x) ? { cases: x } : x; };
