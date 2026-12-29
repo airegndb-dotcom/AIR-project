@@ -2034,11 +2034,13 @@
   // Lease period with BOTH the start and end dates counted as lease days:
   // 01-04-2026 to 31-03-2029 is exactly 3 years. Uses UTC day numbers, so the
   // result does not depend on the computer's time zone.
+  function yearFits(d){ var y = d.getUTCFullYear(); return y >= 1900 && y <= 9999; }
+  var MAX_TERM = 999; // years. A longer term is a typing mistake.
   function termBreakdown(startStr, endStr){
     if (!startStr || !endStr) return null;
     var DAY = 86400000;
     var start = new Date(startStr), end = new Date(endStr);
-    if (isNaN(start) || isNaN(end) || end < start) return null;
+    if (isNaN(start) || isNaN(end) || end < start || !yearFits(start) || !yearFits(end)) return null;
     var endNext = end.getTime() + DAY; // first day after the lease
     var y0 = start.getUTCFullYear(), m0 = start.getUTCMonth(), d0 = start.getUTCDate();
     function afterMonths(m){ // same day m months later, or that month's last day
@@ -2048,6 +2050,7 @@
     var e = new Date(endNext);
     var total = (e.getUTCFullYear() - y0) * 12 + e.getUTCMonth() - m0;
     if (afterMonths(total) > endNext) total -= 1;
+    if (total >= (MAX_TERM + 1) * 12) return null;
     return {years:Math.floor(total / 12), months:total % 12, days:Math.round((endNext - afterMonths(total)) / DAY)};
   }
 
@@ -2061,10 +2064,37 @@
     if (!s && !e) return 'The start and end dates are not entered. The figures are for ' + used;
     var why = !s ? 'The start date is missing or not complete'
       : !e ? 'The end date is missing or not complete'
+      : !yearFits(new Date(s)) ? 'The year of the start date cannot be right'
+      : !yearFits(new Date(e)) ? 'The year of the end date cannot be right'
       : new Date(e) < new Date(s) ? 'The end date is before the start date'
-      : 'The dates cannot be used';
+      : 'The dates give a term of more than ' + MAX_TERM + ' years';
     return why + '. The figures do not follow these dates: they are for ' + used;
   }
+
+  // The example entries that are still there. The line at the top of the tabs and
+  // the points to check in the Word reports both come from these two lists.
+  function fieldLabel(id){
+    var c = document.querySelector('label[for="' + id + '"]').cloneNode(true);
+    c.querySelectorAll('.hint').forEach(function(x){ x.remove(); });
+    return c.textContent.trim();
+  }
+  function leaseExamples(){
+    var perExtent = val('inMaintMode') === 'extent', o = ORIGINAL;
+    return [['inLeaseExtent', o.leaseExtent, perExtent], ['inMonthlyRent', o.monthlyRent, true], ['inMaintRate', o.maintRate, perExtent]]
+      .filter(function(x){ return x[2] && parseFloat(val(x[0])) === x[1]; }).map(function(x){ return fieldLabel(x[0]); });
+  }
+  function heirExamples(){ // names count in the Rough view too: the lists and the report show them
+    var out = [];
+    if (val('heirPurchaserName').trim() === 'Sample Owner') out.push(fieldLabel('heirPurchaserName'));
+    if (val('heirWife') === 'Yes' && heirNames.wife === 'Sample Spouse') out.push(purchaserGender(val('heirQ1')) === 'F' ? 'Husband' : 'Wife');
+    [['Son ', sonHeirs], ['Daughter ', daughterHeirs]].forEach(function(p){ p[1].forEach(function(x, i){
+      if (/^Sample (Son|Daughter)$/.test(x.name) || x.chain.some(function(g){ return g.died && /^202[01]-01-01$/.test(g.dateOfDeath); })) out.push(p[0] + (i + 1));
+    }); });
+    return out;
+  }
+
+  // A percentage with up to 2 decimals and no needless zeros: 5, 2.25, 12.5.
+  function pct(n){ return String(parseFloat(n.toFixed(2))); }
 
   function calculate(){
     // Start/End date -> Years / Months / Days breakdown, and auto-derive the
@@ -2173,7 +2203,7 @@
       var tr = document.createElement('tr');
       if (isPartial) tr.title = 'Partial year — ' + monthsThisYear + ' month(s) ' + daysThisYear + ' day(s)';
       tr.innerHTML = '<td>Year '+y+(isPartial ? ' <span class="hint">(partial)</span>' : '')+'</td>'+
-        '<td class="num">'+(esc*100).toFixed(esc*100 % 1 === 0 ? 0 : 1)+'%</td>'+
+        '<td class="num">'+pct(esc*100)+'%</td>'+
         '<td class="num">'+inr(monthly)+'</td>'+
         '<td class="num">'+monthsThisYear+'</td>'+
         '<td class="num">'+daysThisYear+'</td>'+
@@ -2243,7 +2273,7 @@
       {label:'Total Rent (Years 1–'+leaseYears+')', value:totalRent},
       {label:'Maintenance', value:maintTotal},
       {label:'Parking (Car + Two-Wheeler)', value:carTotal + bikeTotal},
-      {label:'Service Tax ('+(serviceTaxPct*100).toFixed(1).replace(/\.0$/,'')+'%)', value:serviceTax},
+      {label:'Service Tax ('+pct(serviceTaxPct*100)+'%)', value:serviceTax},
       {label:'Deposits & Other Payments (Lessee → Lessor)', value:depositsTotal}
     ];
     var summaryBody = document.getElementById('summaryBody');
@@ -4933,7 +4963,10 @@
   function run(t,b,color,sz){return '<w:r><w:rPr>'+(b?'<w:b/>':'')+(color?'<w:color w:val="'+color+'"/>':'')+(sz?'<w:sz w:val="'+sz+'"/>':'')+'</w:rPr><w:t xml:space="preserve">'+esc(t)+'</w:t></w:r>';}
   function para(t,style){return '<w:p>'+(style?'<w:pPr><w:pStyle w:val="'+style+'"/></w:pPr>':'')+run(t)+'</w:p>';}
   /* o: {w:[column widths], num:[right-aligned columns], head:bool, total:[bold row numbers]} */
+  var BAD=/NaN|Infinity|\u221e|undefined|\de[,+]/;
   function table(data,o){
+    if(data.some(function(r){return r.some(function(c,k){return k&&(o.num||[]).indexOf(o.w.length-r.length+k)>-1&&BAD.test(c);});}))
+      throw new Error('a figure is too large or cannot be worked out. Check the numbers entered.');
     var W=o.w.reduce(function(a,b){return a+b;},0);
     return '<w:tbl><w:tblPr><w:tblW w:w="'+W+'" w:type="dxa"/><w:tblBorders>'+
       ['top','left','bottom','right','insideH','insideV'].map(function(s){return '<w:'+s+' w:val="single" w:sz="4" w:space="0" w:color="BFC7D1"/>';}).join('')+
@@ -4954,6 +4987,10 @@
   function points(){
     var out=[],d=leaseDateProblem(),every=parseFloat(v('inEscInterval')),months=v('inEscUnit')==='month';
     if(d)out.push(d);
+    var ex=leaseExamples();
+    if(ex.length)out.push('Still example figures: '+ex.join(', ')+'.');
+    var due=parseFloat(v('inPaymentAmount'))||0;
+    if(due)out.push('An amount is typed under Deposits but not added: '+(Math.abs(due)<1e15?inr(due):v('inPaymentAmount'))+'.');
     var low=[['inLeaseExtent','Lease extent'],['inMonthlyRent','Monthly rent'],['inEscalation','Escalation'],['inCarCount','Car parking count'],['inCarRate','Car parking rate'],['inBikeCount','Two-wheeler parking count'],['inBikeRate','Two-wheeler rate'],
       v('inMaintMode')==='fixed'?['inMaintFixed','Fixed maintenance']:['inMaintRate','Maintenance rate'],['inServiceTax','Service tax'],['inStampNJ','Stamp already paid']].filter(function(x){return parseFloat(v(x[0]))<0;}).map(function(x){return x[1];});
     if(low.length)out.push('Below zero, and used as entered: '+low.join(', ')+'.');
@@ -5065,16 +5102,31 @@
     daughterHeirs.forEach(function(h,i){a.push({l:'Daughter '+(i+1),name:h.name,chain:h.chain,sex:'F'});});
     return a;
   }
+  /* the share table and the list of legal heirs are made separately, so they are compared here */
+  function shareRows(){var t=$('heirLawOut').querySelector('table');return t&&t.tFoot?[].map.call(t.tBodies[0].rows,function(r){return txt(r.cells[1]);}):[];}
+  function siblings(I){return [I.bros?(I.bros>1?'brothers':'brother'):'',I.sis?(I.sis>1?'sisters':'sister'):''].filter(Boolean).join(' and ');}
+  function siblingsShare(){return shareRows().some(function(r){return /^(Brothers|Sister)/.test(r);});}
+  function nobody(){return siblingsShare()?'No spouse, parent or child is entered. The shares below go to the '+siblings(lawInputs())+'.':'No heirs are entered.';}
+  function wivesCount(I){return v('heirLaw')==='muslim'&&I.g==='M'&&I.spouse;}
+  function badDate(s){var d=new Date(),now=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);return !!s&&(s.length!==10||s<'1800'||s>now);}
+  function gone(p){var n=p.chain.findIndex(function(g){return !g.died;});return n<0?p.chain:p.chain.slice(0,n);}
   function checks(){
     var f=family(),law=v('heirLaw'),g=purchaserGender(v('heirQ1')),dod=v('heirPurchaserDod'),out=[];
     function add(list,one,many){if(list.length)out.push(list.map(function(p){return p.l+(p.name?' ('+p.name+')':'');}).join(', ')+': '+(list.length>1?many:one));}
     var dead=f.filter(function(p){return p.chain[0].died;}),kids=dead.filter(function(p){return p.sex;}),ended=dead.filter(function(p){return effectiveHeirCount(p.chain)===0;});
+    var I=lawInputs(),ex=heirExamples();
+    function sonsKids(p){return p.sex==='F'?0:p.chain[0].heirs.sons+p.chain[0].heirs.daughters;}
+    /* Muslim law: children of sons stand in only when no child is alive. Otherwise a note under the shares explains it. */
+    var stand=I.kids.every(function(k){return !k.alive;})&&kids.some(sonsKids);
+    function takers(p){return law!=='muslim'?branchRecipients(law,p,g):stand?sonsKids(p):1;}
+    if(ex.length)out.push('Still example figures: '+ex.join(', ')+'.');
     if(!v('heirPurchaserName'))out.push('The name of the deceased owner is not entered.');
     if(!dod)out.push('The owner\u2019s date of death is not entered'+(dead.length?', so the order of deaths cannot be checked.':'.'));
+    if(badDate(dod))out.push('The owner\u2019s date of death cannot be right: '+dmy(dod)+'.');
     add(ended.filter(function(p){return p.sex;}),
       'marked deceased, but no heirs are entered. This branch is counted as 0 heirs and has no share in the table.',
       'marked deceased, but no heirs are entered. These branches are counted as 0 heirs and have no share in the table.');
-    if(law!=='muslim')add(kids.filter(function(p){return ended.indexOf(p)<0&&branchRecipients(law,p,g)===0;}),
+    add(kids.filter(function(p){return ended.indexOf(p)<0&&takers(p)===0;}),
       'heirs are entered and counted, but none of them takes a share under the selected law, so this branch is not in the share table.',
       'heirs are entered and counted, but none of them takes a share under the selected law, so these branches are not in the share table.');
     add(dead.filter(function(p){return !p.sex;}),
@@ -5084,7 +5136,19 @@
       'died on or after the owner\u2019s date of death, but the share table assumes death before the owner. The share may pass to different heirs.',
       'died on or after the owner\u2019s date of death, but the share table assumes death before the owner. These shares may pass to different heirs.');
     add(dead.filter(function(p){return !p.chain[0].dateOfDeath;}),'date of death is not entered.','dates of death are not entered.');
+    add(dead.filter(function(p){return gone(p).slice(1).some(function(x){return !x.dateOfDeath;});}),
+      'a later generation has also died, but a date of death is not entered.','later generations have also died, but a date of death is not entered.');
+    add(dead.filter(function(p){return gone(p).some(function(x){return badDate(x.dateOfDeath);});}),'a date of death cannot be right.','dates of death cannot be right.');
     add(f.filter(function(p){return !p.name;}),'name is not entered.','names are not entered.');
+    var rows=shareRows();
+    add(f.filter(function(p){return (p.l==='Mother'||p.l==='Father')&&rows.indexOf(p.l)<0;}),
+      'counted in the list of legal heirs, but takes no share under the selected law.','counted in the list of legal heirs, but take no share under the selected law.');
+    if(f.length&&siblingsShare())out.push('The share table also gives a share to the '+siblings(I)+'. The list of legal heirs does not count them.');
+    if(wivesCount(I)&&I.wives>1)out.push('The shares are for '+I.wives+' wives, but the list of legal heirs counts one wife.');
+    [['heirBros','Surviving brothers',I.bros],['heirSis','Surviving sisters',I.sis],['heirWives','Wives surviving',wivesCount(I)?I.wives:null],['heirSons','Sons',sonHeirs.length],['heirDaughters','Daughters',daughterHeirs.length]].forEach(function(x){
+      if(v(x[0])&&x[2]!==null&&Number(v(x[0]))!==x[2])out.push(x[1]+': \u201c'+v(x[0])+'\u201d is counted as '+x[2]+'.');
+    });
+    if(parseFloat(v('heirPropVal'))<0)out.push('The property value is below zero, so the amounts are below zero too.');
     return out;
   }
   function body(pts){
@@ -5094,13 +5158,16 @@
     if(v('hrProp'))info.push(['Property',v('hrProp')]);
     info.push(['Deceased owner (purchaser)',(v('heirPurchaserName')||'Name not entered')+' ('+v('heirQ1')+')'],['Date of death',dmy(v('heirPurchaserDod'))],
       ['Governing law',txt($('heirLaw').selectedOptions[0])],['Legal Heir Certificate',{Yes:'Available',No:'Not yet available'}[v('heirQ3')]||'Not stated']);
+    var I=lawInputs();
+    if(I.bros+I.sis)info.push(['Surviving brothers / sisters',I.bros+' / '+I.sis]);
+    if(wivesCount(I))info.push(['Wives surviving',String(I.wives)]);
     if(pv)info.push(['Property value','\u20b9 '+pv.toLocaleString('en-IN')]);
     b+=W.table(info,{w:[3000,6638],label:1});
-    b+=W.para('Result','Heading1')+W.para(shown?txt($('heirFlowCount')):'No heirs are entered.');
+    b+=W.para('Result','Heading1')+W.para(shown?txt($('heirFlowCount')):nobody());
     if(pts.length)b+=W.para('Points to check before using this report','Heading1')+pts.map(W.bullet).join('');
     b+=W.para('1. Legal heirs','Heading1');
     if(shown){var r=grid($('heirFinalView').querySelector('table'));b+=W.table(r,{w:[600,3300,4338,1400],num:[3],head:1,keepEnd:1,total:[r.length-1]});}
-    else b+=W.para('No heirs are entered.');
+    else b+=W.para(nobody());
     b+=W.para('2. Shares','Heading1')+W.lead(txt(out.querySelector('.law-title')));
     if(out.querySelector('.law-step.on'))b+=W.lead('Stage of succession: '+txt(out.querySelector('.law-step.on')));
     var t=out.querySelector('table');
@@ -5437,28 +5504,13 @@
 
   /* ---- a line that stays while example figures are still there ---- */
   var NOTE='These are example figures. Replace all of them before you use the result.';
-  function label(id){var c=document.querySelector('label[for="'+id+'"]').cloneNode(true);c.querySelectorAll('.hint').forEach(function(x){x.remove();});return c.textContent.trim();}
-  function leaseLeft(){
-    var perExtent=$('inMaintMode').value==='extent',o=ORIGINAL;
-    return [['inLeaseExtent',o.leaseExtent,perExtent],['inMonthlyRent',o.monthlyRent,true],['inMaintRate',o.maintRate,perExtent]]
-      .filter(function(x){return x[2]&&parseFloat($(x[0]).value)===x[1];}).map(function(x){return label(x[0]);});
-  }
-  function heirLeft(){
-    var out=[],people=[['Son ',sonHeirs],['Daughter ',daughterHeirs]];
-    if($('heirPurchaserName').value.trim()==='Sample Owner')out.push(label('heirPurchaserName'));
-    if($('heirWife').value==='Yes'&&heirIsDetailed()&&heirNames.wife==='Sample Spouse')out.push($('heirWifeLabel').textContent.split(' ')[0]);
-    people.forEach(function(p){p[1].forEach(function(x,i){
-      if((heirIsDetailed()&&/^Sample (Son|Daughter)$/.test(x.name))||x.chain.some(function(g){return g.died&&/^202[01]-01-01$/.test(g.dateOfDeath);}))out.push(p[0]+(i+1));
-    });});
-    return out;
-  }
   function line(tab,left){
     var box=$(tab).querySelector('.exampleNote'),text='Not changed yet: '+left.join(', ')+'.';
     if(!box){box=document.createElement('div');box.className='note exampleNote';box.hidden=true;box.innerHTML='<span></span> <small></small>';box.firstChild.textContent=NOTE;$(tab).prepend(box);}
     if(box.lastChild.textContent!==text)box.lastChild.textContent=text;
     box.hidden=!left.length;
   }
-  function examples(){var l=leaseLeft();line('lease',l);line('stampSlab',l);line('heir',heirLeft());}
+  function examples(){var l=leaseExamples();line('lease',l);line('stampSlab',l);line('heir',heirExamples());}
 
   /* ---- Enter and Space do what the mouse does ---- */
   function keys(el,run){el.addEventListener('keydown',function(e){if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();run();}});}
