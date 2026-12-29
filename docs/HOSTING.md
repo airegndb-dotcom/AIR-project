@@ -80,11 +80,12 @@ sudo deploy/manage.sh create_admin admin
 `check --deploy` gives two warnings, W005 and W021. They are about subdomains and
 browser preload lists, and are your choice.
 
-Put the office's own sheet in place, copied to the server over SSH:
+Build the general sheet from this repository (`python3 build.py`) and put it in place.
+Every office gets `sheet.html`, so it must never hold one office's real records:
 
 ```bash
 sudo install -d -m 750 -o root -g airoffice private
-sudo install -m 640 -o root -g airoffice /path/to/sheet.html private/sheet.html
+sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html private/sheet.html
 # Only if one office has a version with its own records. See "The full sheet" in server/README.md:
 # sudo install -m 640 -o root -g airoffice /path/to/own.html private/office-NUMBER.html
 ```
