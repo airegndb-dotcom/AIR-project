@@ -100,6 +100,7 @@ The multi-user version is in `server/`. Every tab of the sheet works there with 
 
 `.claude/agents/` has a team for Claude Code: `air-lead` plans and hands out work,
 `air-builder` builds, and `air-rules-checker`, `air-security` and `air-tester` check it.
+`air-reviewer` scores each finished task; only above 9 out of 10 counts as done.
 Start it with `claude --agent air-lead`.
 
 ## Start here
