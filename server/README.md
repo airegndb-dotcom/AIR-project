@@ -90,14 +90,21 @@ with the sheet; older ones open from Records.
 The first schedule (16.08.2025 to 15.08.2026) is built in. For a new one, an administrator
 opens **Building rates → New rates**. It starts as a copy of the latest rates. Set the
 period and the order, type each new rate, and check the change in rupees and percent.
-A draft is not used until it is published, and after that it cannot be changed or removed.
-Publishing is written to the history of every office.
+A draft is not used until it is published. There is one draft at a time, and it can be
+discarded. A period can be two years at most, and the page warns when it is not one year or
+leaves days without rates.
+
+Published rates cannot be changed. To correct a mistake, open them and choose **Withdraw**,
+with a reason. They stay in the list with who, when and why, and their days become free.
+**Correct in a new draft** then starts from a copy of them. The built-in schedule cannot be
+withdrawn. Publishing and withdrawing are written to the history of every office.
 
 - The date of inspection decides which rates are used, on the page, in the Word report
   and when Records checks the figures. Published periods cannot overlap.
 - A date that no schedule covers uses the one before it, with a warning.
 - Saved figures do not change. An inspection saved with other rates than its date has now
-  opens with the rates it was saved with. A button changes it to the new ones.
+  opens with the rates it was saved with. A button changes it to the new ones. Records
+  says when an inspection was made with withdrawn rates.
 - `server/private/sheet.html` must be built from this version or a later one. The Building
   rates page warns when it is older.
 

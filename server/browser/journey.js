@@ -244,6 +244,21 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('an inspection saved before keeps its figures and is pointed out', /Saved with the building rates for 16\.08\.2025/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
     await officer.page.goto(site + '/history/');
     ok('publishing is in the history', /Building rates published/.test(await officer.page.textContent('table')));
+    // The published rates had a mistake.
+    await admin.page.goto(site + '/admin/rates/'); await admin.page.click('table a:has-text("16.08.2026")'); await admin.page.click('text="Withdraw…"');
+    ok('withdrawing says what happens', /cannot be put back into use/.test(await admin.page.textContent('main')));
+    await admin.page.fill('[name=reason]', 'Class A mistyped'); await admin.page.check('[name=checked]'); await admin.page.click('button:text-is("Withdraw")');
+    ok('the rates are withdrawn and stay with the reason', /Withdrawn by Demo Administrator .*Class A mistyped/s.test(await admin.page.textContent('main')), (await admin.page.textContent('main')).slice(0, 500));
+    await staff.sheet(); await staff.tab('buildInsp'); used = await rate(staff, '2026-09-01');
+    ok('new inspections no longer use them', used[0] === 2130 && !used[2], used);
+    const kept = await (await inspect(staff)).evaluate(() => { document.querySelector(`#entries [data-open="${entries.findIndex(e => e.doc === '502')}"]`).click(); return [$('#items [data-o="rate"]').textContent, $('#rateNote').textContent]; });
+    ok('an inspection made with them keeps its figures and says so', kept[0] === '₹ 2,480.00' && /withdrawn since/.test(kept[1]), kept);
+    await officer.page.goto(site + '/records/?q=502');
+    ok('the records say so too', /Made with withdrawn building rates/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
+    await admin.page.click('text="Correct in a new draft"');
+    ok('a correction starts from a copy of them', await boxes.nth(0).inputValue() === '2230' && await admin.page.inputValue('[name=start]') === '2026-08-16');
+    await admin.page.click('text="Discard draft"'); await admin.page.click('#confirm-yes');
+    ok('a draft can be discarded, after a question', /The draft was discarded/.test(await admin.page.textContent('main')));
 
     ok('no script errors', !errors.length, errors);
     const fault = log.search(/" 500 /); ok('no server errors', fault < 0, log.slice(Math.max(0, fault - 300), fault + 3500));

@@ -11,7 +11,7 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
   const b = await chromium.launch(), errors = [];
   const open = async schedules => {
     const c = await b.newContext({ acceptDownloads: true }); await c.route(/^https?:/, r => r.abort());
-    if (schedules) await c.addInitScript(s => { window.__rateSchedules = s; }, schedules);
+    if (schedules) await c.addInitScript(s => { window.__rateHistory = s; }, schedules);
     const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.message));
     const load = async () => {
       await p.goto(SHEET); await p.click('.tab-btn[data-tab="buildInsp"]');
@@ -37,7 +37,7 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
   const rates = await f.evaluate(() => Object.fromEntries(Object.entries(TYPES).map(([k, t]) => [k, [0, 1, 2].map(i => t.classes.map(c => c.rates[i] + 100))])));
 
   // ---- With a second schedule ----
-  const two = await open([{ from: '2026-08-16', to: '2027-08-15', ref: REF, rates }]); f = two.f;
+  const two = await open([{ key: '2026-08-16#1', from: '2026-08-16', to: '2027-08-15', ref: REF, rates }]); f = two.f;
   for (const [date, rate, period, warned] of [['2025-08-15', 2380, OLD, true], ['2026-08-15', 2380, OLD, false], ['2026-08-16', 2480, NEW, false], ['2027-08-15', 2480, NEW, false], ['2027-08-16', 2480, NEW, true]]) {
     const s = await fill(f, '1', date);
     ok(`${date}: rate, value, period and warning`, s.rate === `₹ ${rate.toLocaleString('en-IN')}.00` && s.value === `₹ ${(rate * 1000).toLocaleString('en-IN')}` && s.period === period && /outside the rate period/.test(s.note) === warned, s);
@@ -50,7 +50,7 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
   const word = text(OUT);
   ok('the Word report names the schedule used', word.includes(REF) && word.includes(NEW) && !word.includes(OLD) && !word.includes('65325'), word.slice(0, 600));
   await f.click('#saveBtn');
-  ok('a new entry records its schedule', await f.evaluate(() => entries[0].rates) === '2026-08-16');
+  ok('a new entry records its schedule', await f.evaluate(() => entries[0].rates) === '2026-08-16#1');
 
   // ---- An entry saved before the second schedule was there ----
   const again = async () => { await f.click('.tab[data-tab="entries"]'); await f.click('#entries [data-open="0"]'); return state(f); };
@@ -64,6 +64,19 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
   ok('a button changes it to the rates for its date', s.value === '₹ 24,80,000' && s.period === NEW && !s.note && s.check === '₹ 2,480.00', s);
   s = await again(); await f.fill('#f_date', '2026-09-02'); s = await state(f);
   ok('so does another date', s.value === '₹ 24,80,000' && s.period === NEW, s);
+
+  // ---- The second schedule had a mistake: it is withdrawn, and a third one has the same days ----
+  const wrong = { key: '2026-08-16#1', from: '2026-08-16', to: '2027-08-15', ref: 'Withdrawn order', withdrawn: true, rates };
+  const right = { key: '2026-08-16#2', from: '2026-08-16', to: '2027-08-15', ref: REF, withdrawn: false, rates: JSON.parse(JSON.stringify(rates), (k, v) => typeof v === 'number' ? v + 20 : v) };
+  const made = { ...saved, docFull: '9/2026', doc: '9', rates: wrong.key, value: 2480000 };
+  for (const [name, sets, rate, period] of [['replaced', [wrong, right], '₹ 2,500.00', NEW], ['not replaced yet', [wrong], '₹ 2,380.00', OLD]]) {
+    f = (await open(sets)).f; s = await fill(f, '8', '2026-09-01');
+    ok(name + ': new figures do not use withdrawn rates', s.rate === rate && s.period === period && !/withdrawn/.test(s.note), s);
+    await f.evaluate(e => { entries = [e]; persist(); renderEntries(); }, made); s = await again();
+    ok(name + ': an entry made with them keeps its figures, and it says so', s.value === '₹ 24,80,000' && s.ref === 'Withdrawn order' && /have been withdrawn since/.test(s.note), s);
+    await f.click('#rateNew'); s = await state(f);
+    ok(name + ': the button changes it to the rates in use', s.rate === rate && s.period === period, s);
+  }
   ok('no page errors', !errors.length, errors);
   await b.close(); if (bad) process.exitCode = 1;
 })().catch(e => { console.error(e); process.exit(1); });

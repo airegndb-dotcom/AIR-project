@@ -37,5 +37,7 @@ urlpatterns = [
     path("admin/rates/built-in/", views.rate_detail, name="rate_built_in"),
     path("admin/rates/<int:pk>/", views.rate_detail, name="rate_detail"),
     path("admin/rates/<int:pk>/publish/", views.rate_publish, name="rate_publish"),
+    path("admin/rates/<int:pk>/withdraw/", views.rate_withdraw, name="rate_withdraw"),
+    path("admin/rates/<int:pk>/discard/", views.rate_discard, name="rate_discard"),
     path("admin/user/<int:pk>/", views.admin_user, name="admin_user"),
 ]

@@ -4,13 +4,25 @@ import re
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier, BrokenBarrierError, Thread
+from unittest.mock import patch
 
 from django.conf import settings
-from django.test import SimpleTestCase, override_settings
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.executor import MigrationExecutor
+from django.test import (
+    Client,
+    SimpleTestCase,
+    TransactionTestCase,
+    override_settings,
+    skipUnlessDBFeature,
+)
 from django.urls import reverse
+from django.utils import timezone
 
 from offices import inspection, rates, sheetstore
 from offices.models import HistoryEntry, Office, RateSchedule, User
+from offices.views import figures_note
 
 from .test_access import Base
 from .test_inspection import CASES, entry
@@ -164,7 +176,8 @@ class RateAdminTests(RateBase):
     def test_only_administrators(self):
         draft = self.draft()
         urls = [reverse("rate_list"), reverse("rate_new"), reverse("rate_built_in")]
-        urls += [reverse(n, args=[draft.pk]) for n in ("rate_detail", "rate_publish")]
+        names = ("detail", "publish", "withdraw", "discard")
+        urls += [reverse(f"rate_{n}", args=[draft.pk]) for n in names]
         for name in ("officer", "staff", "viewer"):
             self.sign_in(name)
             for url in urls:
@@ -287,6 +300,219 @@ class RateAdminTests(RateBase):
         self.edit(draft, start="2026-09-01")
         page = self.client.get(reverse("rate_publish", args=[draft.pk]))
         self.assertContains(page, "No rates cover 16.08.2026 to 31.08.2026")
+        self.assertNotContains(page, "01.09.2027")
+
+    def test_a_gap_before_the_next_rates_is_pointed_out(self):
+        self.published(start="2027-08-16", end="2028-08-15")
+        draft = self.draft()
+        self.edit(draft, start="2026-08-16", end="2027-07-31")
+        page = self.client.get(reverse("rate_publish", args=[draft.pk]))
+        self.assertContains(page, "No rates cover", count=1)
+        self.assertContains(page, "No rates cover 01.08.2027 to 15.08.2027")
+        self.edit(draft, start="2026-08-16", end="2027-08-15")
+        page = self.client.get(reverse("rate_publish", args=[draft.pk]))
+        self.assertNotContains(page, "No rates cover")
+
+    def test_a_long_period_is_refused(self):
+        draft = self.draft()
+        for end in ("2072-08-15", "2028-08-16"):
+            answer = self.edit(draft, end=end)
+            self.assertContains(answer, "longer than 2 years", status_code=400)
+        # A draft from before this limit is stopped when publishing.
+        RateSchedule.objects.filter(pk=draft.pk).update(
+            end=date(2072, 8, 15), reference=ORDER
+        )
+        self.assertContains(self.publish(draft), "longer than 2 years")
+        self.assertIsNone(draft.published_at)
+
+    def test_a_period_other_than_a_year_is_pointed_out(self):
+        draft = self.draft()
+        url = reverse("rate_publish", args=[draft.pk])
+        for end, warned in [
+            ("2027-08-15", False),
+            ("2027-08-14", True),
+            ("2027-08-16", True),
+            ("2028-08-15", True),
+        ]:
+            with self.subTest(end=end):
+                self.assertEqual(self.edit(draft, end=end).status_code, 302)
+                page = self.client.get(url)
+                self.assertContains(page, "not one year", count=int(warned))
+        self.assertContains(page, "731 days")
+        self.assertContains(page, "would end on 15.08.2027")
+        self.assertEqual(rates.last_day(date(2028, 2, 29)), date(2029, 2, 28))
+
+    def test_the_order_is_needed_before_publishing(self):
+        page = self.client.get(reverse("rate_detail", args=[self.draft().pk]))
+        self.assertContains(page, "(needed before publishing)", count=1)
+        self.assertNotContains(page, "(optional)")
+
+    def test_a_refused_form_is_still_compared_with_the_saved_draft(self):
+        first = self.published()
+        draft = self.draft()
+        answer = self.edit(draft, **{"start": "2025-01-01", "rcc-0-0": "x"})
+        self.assertEqual(answer.status_code, 400)
+        self.assertEqual(answer.context["before"], first)
+        self.assertEqual(answer.context["s"].start, draft.start)
+
+    def test_rates_are_never_compared_with_themselves(self):
+        early = self.published(start="2024-08-16", end="2025-08-15")
+        page = self.client.get(reverse("rate_detail", args=[early.pk]))
+        self.assertIs(page.context["before"], inspection.BUILT_IN)
+        self.assertContains(page, "+₹ 100", count=135)
+
+    def test_one_draft_only(self):
+        draft = self.draft()
+        answer = self.client.post(reverse("rate_new"), follow=True)
+        self.assertContains(answer, "boss has started a draft already")
+        self.assertEqual(answer.context["s"], draft)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            rates.new_draft(draft.created_by)
+
+    def discard(self, draft, version=None):
+        url = reverse("rate_discard", args=[draft.pk])
+        return self.client.post(url, {"version": version or draft.version}, follow=True)
+
+    def test_a_draft_can_be_discarded(self):
+        draft = self.draft()
+        page = self.client.get(reverse("rate_detail", args=[draft.pk]))
+        self.assertContains(page, 'data-confirm="Discard this draft?"')
+        self.edit(draft)
+        self.assertContains(self.discard(draft, 1), "Someone else changed this draft")
+        self.assertEqual(self.client.get(self.url("discard", draft)).status_code, 405)
+        self.assertTrue(RateSchedule.objects.exists())
+        self.assertContains(self.discard(draft), "The draft was discarded")
+        self.assertFalse(RateSchedule.objects.exists())
+        self.assertContains(self.discard(draft), "discarded already")
+        s = self.published()
+        self.assertContains(self.discard(s), "so they were not discarded")
+        self.assertEqual(RateSchedule.objects.get(), s)
+
+    def url(self, name, s):
+        return reverse(f"rate_{name}", args=[s.pk])
+
+    def withdraw(self, s, **changes):
+        data = {"reason": "Rate for class A mistyped", "checked": "1"} | changes
+        answer = self.client.post(self.url("withdraw", s), data, follow=True)
+        s.refresh_from_db()
+        return answer
+
+    def test_withdrawing_asks_first(self):
+        s = self.published()
+        self.assertContains(self.client.get(self.url("detail", s)), "Withdraw…")
+        page = self.client.get(self.url("withdraw", s))
+        self.assertContains(page, "use the rates for 16.08.2025 to 15.08.2026")
+        self.assertContains(page, "cannot be put back")
+        answer = self.withdraw(s, reason=" \0 ")
+        self.assertContains(answer, "Give a reason", status_code=400)
+        answer = self.withdraw(s, checked="")
+        self.assertContains(answer, "Tick the box", status_code=400)
+        self.assertContains(answer, 'value="Rate for class A mistyped"', status_code=400)
+        self.assertIsNone(s.withdrawn_at)
+
+    def test_withdrawn_rates_stay_with_who_when_and_why(self):
+        s = self.published()
+        self.assertContains(self.withdraw(s), "are withdrawn")
+        self.assertEqual(s.withdrawn_by.username, "boss")
+        self.assertEqual(
+            (s.rates, rates.published()), (invented(), [inspection.BUILT_IN])
+        )
+        for url in (reverse("rate_list"), self.url("detail", s)):
+            page = self.client.get(url)
+            self.assertContains(page, "Rate for class A mistyped")
+            self.assertContains(page, "Withdrawn")
+            when = timezone.localtime(s.withdrawn_at).strftime("%d-%m-%Y %H:%M")
+            self.assertContains(page, when)
+        found = HistoryEntry.objects.filter(action="Building rates withdrawn")
+        self.assertEqual({h.office for h in found}, set(Office.objects.all()))
+        for h in found:
+            self.assertIn("boss", h.who)
+            self.assertIn("16.08.2026 to 15.08.2027", h.detail)
+            self.assertIn("Reason: Rate for class A mistyped", h.detail)
+
+    def test_withdrawn_rates_never_change(self):
+        s = self.published()
+        self.withdraw(s)
+        before = RateSchedule.objects.values().get(pk=s.pk)
+        self.edit(s, invented(1))
+        self.publish(s)
+        self.discard(s)
+        self.assertContains(self.withdraw(s, reason="Again"), "in use can be withdrawn")
+        for change in (s.save, s.delete, lambda: s.withdraw(s.withdrawn_by, "Again")):
+            with self.assertRaises(ValueError):
+                change()
+        self.assertEqual(RateSchedule.objects.values().get(pk=s.pk), before)
+        self.assertEqual(
+            HistoryEntry.objects.filter(action__contains="withdrawn").count(), 2
+        )
+
+    def test_what_cannot_be_withdrawn(self):
+        draft = self.draft()
+        self.assertContains(self.withdraw(draft), "in use can be withdrawn")
+        with self.assertRaises(ValueError):
+            draft.withdraw(draft.created_by, "x")
+        page = self.client.get(reverse("rate_built_in"))
+        self.assertNotContains(page, "Withdraw")
+
+    def test_withdrawn_days_are_free_for_a_corrected_copy(self):
+        s = self.published()
+        self.withdraw(s)
+        self.assertContains(self.client.get(self.url("detail", s)), "Correct in a new")
+        self.client.post(reverse("rate_new"), {"copy": s.pk})
+        draft = RateSchedule.objects.get(published_at=None)
+        for name in ("start", "end", "reference", "rates"):
+            self.assertEqual(getattr(draft, name), getattr(s, name))
+        page = self.client.get(self.url("detail", s))
+        self.assertNotContains(page, "Correct in a new")
+        self.edit(draft, invented(5))
+        self.publish(draft)
+        self.assertEqual(rates.published(), [inspection.BUILT_IN, draft])
+        self.assertEqual(rates.withdrawn(), [s])
+
+    def test_only_published_rates_can_be_copied(self):
+        draft = self.draft()
+        for odd in ("x", "٣", "²", "9" * 30, "0", str(draft.pk), "-1"):
+            answer = self.client.post(reverse("rate_new"), {"copy": odd})
+            self.assertEqual(answer.status_code, 404, odd)
+
+    def test_records_name_withdrawn_rates(self):
+        s = self.published()
+        # 500 x (2130 + 100) x 0.99 x 0.99, worked out with the rates later withdrawn
+        made = entry(date="2026-09-01", value=1092812, total=9612812, rates=rates.key(s))
+        self.withdraw(s)
+
+        def note(data):
+            return figures_note(data, rates.published(), rates.withdrawn())
+
+        self.assertEqual(
+            note(made),
+            "Made with withdrawn building rates (16.08.2026 to 15.08.2027). The figures "
+            "are different with the rates for its date now: value, total",
+        )
+        # Replaced by rates that are the same for this building.
+        self.client.post(reverse("rate_new"), {"copy": s.pk})
+        draft = RateSchedule.objects.get(published_at=None)
+        self.edit(draft, invented())
+        self.publish(draft)
+        self.assertIn("The figures are the same with", note(made))
+        self.assertEqual(note(made | {"rates": rates.key(draft)}), "ok")
+        # The name alone proves nothing.
+        self.assertIn("differ from the rules: land", note(made | {"land": 1}))
+        self.assertIn("could not be checked", note(made | {"rows": None}))
+        for odd in (None, 5, [1], {"a": 1}):
+            self.assertEqual(note(made | {"rates": odd}), "ok")
+        # The Records page itself.
+        staff = User.objects.get(username="staff")
+        staff.office.sheetitem_set.create(
+            area=sheetstore.INSPECTION,
+            key=sheetstore.uuid.uuid4(),
+            title="1/2026",
+            data=made,
+            updated_by=staff,
+        )
+        self.sign_in("staff")
+        page = self.client.get(reverse("records"))
+        self.assertContains(page, "Made with withdrawn building rates")
 
     def test_records_use_the_rates_for_the_date(self):
         staff = User.objects.get(username="staff")
@@ -332,13 +558,21 @@ class SheetTests(RateBase):
             sent,
             [
                 {
+                    "key": f"2026-08-16#{draft.pk}",
                     "from": "2026-08-16",
                     "to": "2027-08-15",
                     "ref": "</script><b>Order",
+                    "withdrawn": False,
                     "rates": invented(),
                 }
             ],
         )
+
+    def test_the_page_still_gets_withdrawn_rates_marked(self):
+        s = self.published()
+        s.withdraw(s.created_by, "Mistyped")
+        self.assertEqual([x["withdrawn"] for x in rates.for_page()], [True])
+        self.assertIn('"withdrawn": true', self.frame())
 
     def test_an_older_sheet_is_pointed_out(self):
         self.assertFalse(sheetstore.uses_rates(PAGE.encode()))
@@ -352,3 +586,89 @@ class SheetTests(RateBase):
             with override_settings(SHEET_FILE=path):
                 answer = self.client.get(reverse("rate_list"))
             self.assertContains(answer, "is an older one", count=count)
+
+
+@skipUnlessDBFeature("has_select_for_update")  # SQLite allows one writer at a time
+class SameMomentTests(TransactionTestCase):
+    """Two administrators press a button at the same moment.
+
+    Both wait for each other inside the view, where one of them must not get to.
+    """
+
+    def setUp(self):
+        Office.objects.create(name="Office A")
+        self.people = [
+            User.objects.create(username=n, role="admin", must_change_password=False)
+            for n in ("one", "two")
+        ]
+
+    def both(self, url, data, meet):
+        """Runs both requests. `meet` names the function of rates.py where they wait."""
+        together, answers = Barrier(2), {}
+        real = getattr(rates, meet)
+
+        def wait(*args):
+            try:
+                together.wait(1.5)
+            except BrokenBarrierError:
+                pass  # the other one is held back, as it should be
+            return real(*args)
+
+        def run(user):
+            client = Client()
+            client.force_login(user, "django.contrib.auth.backends.ModelBackend")
+            answers[user.username] = client.post(url, data)
+            connection.close()
+
+        with patch.object(rates, meet, wait):
+            threads = [Thread(target=run, args=[user]) for user in self.people]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual([a.status_code for a in answers.values()], [302, 302])
+        return [a.url for a in answers.values()]
+
+    def test_a_draft_is_published_once(self):
+        draft = rates.new_draft(self.people[0])
+        draft.reference = ORDER
+        draft.save()
+        url = reverse("rate_publish", args=[draft.pk])
+        self.both(url, {"version": "1", "checked": "1"}, "problem")
+        self.assertEqual(HistoryEntry.objects.count(), 1)
+
+    def test_rates_are_withdrawn_once(self):
+        s = rates.new_draft(self.people[0])
+        s.published_by, s.published_at = self.people[0], timezone.now()
+        s.save()
+        url = reverse("rate_withdraw", args=[s.pk])
+        # Both would write the reason, and the second would replace the first.
+        self.both(url, {"reason": "Mistyped", "checked": "1"}, "period")
+        self.assertEqual(HistoryEntry.objects.count(), 1)
+
+    def test_one_draft_is_started(self):
+        first, second_ = self.both(reverse("rate_new"), {}, "new_draft")
+        self.assertEqual(first, second_)
+        self.assertEqual(RateSchedule.objects.count(), 1)
+
+
+class MigrationTests(TransactionTestCase):
+    def test_one_of_several_drafts_is_kept(self):
+        def go(name):
+            executor = MigrationExecutor(connection)
+            executor.migrate([("offices", name)])
+            return executor.loader.project_state([("offices", name)]).apps
+
+        self.addCleanup(go, "0006_rate_withdrawal")
+        old = go("0004_rate_schedule")
+        user = old.get_model("offices", "User").objects.create(username="a", role="admin")
+        Old = old.get_model("offices", "RateSchedule")
+        details = {"start": date(2026, 8, 16), "end": date(2027, 8, 15), "rates": {}}
+        for version, at in ((1, None), (4, None), (2, None), (1, timezone.now())):
+            Old.objects.create(
+                **details, version=version, created_by=user, published_at=at
+            )
+        go("0006_rate_withdrawal")
+        drafts = RateSchedule.objects.filter(published_at=None)
+        self.assertEqual([d.version for d in drafts], [4])
+        self.assertEqual(RateSchedule.objects.count(), 2)

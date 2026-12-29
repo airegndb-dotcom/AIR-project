@@ -393,22 +393,23 @@ const TYPES={
 
 let rows=[];let uid=0;
 const $=s=>document.querySelector(s);
-/* Rate schedules. TYPES above has the built-in one. The office server can give later ones in window.__rateSchedules:
-   [{from,to,ref,rates:{type:[the rates of all classes, for each place]}}], dates as 2026-08-16. The date of inspection
+/* Rate schedules. TYPES above has the built-in one. The office server can give later ones in window.__rateHistory:
+   [{key,from,to,ref,withdrawn,rates:{type:[the rates of all classes, for each place]}}], dates as 2026-08-16. An entry keeps
+   the key. Withdrawn ones are only used for entries that were saved with them. The date of inspection
    decides which one is used. Without them, nothing here has any effect. */
 const RATE_SETS=(()=>{
-  const more=window.__rateSchedules;if(!Array.isArray(more)||!more.length)return null;
+  const more=window.__rateHistory;if(!Array.isArray(more)||!more.length)return null;
   const per=$(".period b").textContent.trim().split(" to ").map(x=>x.split(".").reverse().join("-"));
-  const own={from:per[0],to:per[1],own:true,ref:$("#rateRef").textContent,rates:Object.fromEntries(Object.entries(TYPES).map(([k,t])=>[k,[0,1,2].map(i=>t.classes.map(c=>c.rates[i]))]))};
+  const own={key:per[0],from:per[0],to:per[1],own:true,ref:$("#rateRef").textContent,rates:Object.fromEntries(Object.entries(TYPES).map(([k,t])=>[k,[0,1,2].map(i=>t.classes.map(c=>c.rates[i]))]))};
   return[own,...more].sort((a,b)=>a.from<b.from?-1:1);
 })();
-let rateUsed=null,rateKept=""; /* rateKept: start of the schedule an opened entry was saved with, if its date now has another */
+let rateUsed=null,rateKept=""; /* rateKept: key of the schedule an opened entry was saved with, if its date now has another */
 const ratePeriod=s=>[s.from,s.to].map(x=>x.split("-").reverse().join(".")).join(" to ");
 /* A date that no schedule covers uses the one before it, with a warning (ratePeriodNote) */
-function rateFor(d){return d?RATE_SETS.filter(s=>s.from<=d).pop()||RATE_SETS[0]:RATE_SETS.find(s=>s.own);}
+function rateFor(d){const now=RATE_SETS.filter(s=>!s.withdrawn);return d?now.filter(s=>s.from<=d).pop()||now[0]:now.find(s=>s.own);}
 function useRates(){
   if(!RATE_SETS)return;
-  const s=RATE_SETS.find(x=>x.from===rateKept)||rateFor($("#f_date").value);
+  const s=RATE_SETS.find(x=>x.key===rateKept)||rateFor($("#f_date").value);
   if(s===rateUsed)return;
   rateUsed=s;
   Object.entries(TYPES).forEach(([k,t])=>t.classes.forEach((c,j)=>{c.rates=s.rates[k].map(place=>place[j]);}));
@@ -417,10 +418,10 @@ function useRates(){
   window.dispatchEvent(new Event("rateschange")); /* for the Check worksheet */
 }
 /* Figures that were saved keep the rates they were saved with, until the person chooses otherwise */
-function keepRates(from,date){
+function keepRates(key,date){
   if(!RATE_SETS)return;
-  from=from||RATE_SETS.find(s=>s.own).from;
-  rateKept=from!==rateFor(date).from&&RATE_SETS.some(s=>s.from===from)?from:"";
+  key=key||RATE_SETS.find(s=>s.own).key;
+  rateKept=key!==rateFor(date).key&&RATE_SETS.some(s=>s.key===key)?key:"";
 }
 const inr=(n,d=2)=>Number(n).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
 const ar=n=>inr(n,Math.round(Number(n)*100)%100?2:0); /* area: no ".00" for whole numbers */
@@ -523,6 +524,7 @@ function lowFlags(S){return{land:S.hasDoc&&S.dl<S.land,bldg:S.hasDoc&&S.db<S.bld
 function ratePeriodNote(){
   const d=$("#f_date").value,iso=x=>x.split(".").reverse().join("-"),per=$(".period b").textContent.trim().split(" to ");
   if(RATE_SETS&&!d)return`No date of inspection is entered, so the building rates for ${per.join(" to ")} are used.`;
+  if(rateKept&&rateUsed.withdrawn)return`This entry was saved with building rates for ${per.join(" to ")} that have been withdrawn since.`;
   if(rateKept)return`This entry was saved with the building rates for ${per.join(" to ")}. Its date of inspection (${d.split("-").reverse().join("-")}) now has other rates.`;
   return d&&per.length===2&&(d<iso(per[0])||d>iso(per[1]))?`The date of inspection (${d.split("-").reverse().join("-")}) is outside the rate period ${per.join(" to ")}. The building rates may be out of date.`:"";
 }
@@ -817,7 +819,7 @@ $("#saveBtn").onclick=()=>{
     const S=summary();
     const e={docFull:docFull(),doc:docRaw,date:$("#f_date").value,loc:+$("#f_loc").value,btype:$("#f_btype").value,
       village:$("#f_village").value,street:$("#f_street").value,cls:$("#f_street").dataset.cls||"",gv:$("#f_gv").value,extent:$("#f_extent").value,dland:$("#f_dland").value,dbldg:$("#f_dbldg").value,comp:S.comp,nature:$("#f_nature").value,share:$("#f_share").checked,sn:$("#f_sn").value,sd:$("#f_sd").value,
-      rows:JSON.parse(JSON.stringify(rows)),area,value,land:S.land,total:S.total,saved:Date.now(),...(rateUsed?{rates:rateUsed.from}:{})};
+      rows:JSON.parse(JSON.stringify(rows)),area,value,land:S.land,total:S.total,saved:Date.now(),...(rateUsed?{rates:rateUsed.key}:{})};
     const i=entries.findIndex(x=>x.docFull===e.docFull);
     const verb=i>=0?"updated":"saved";
     if(i>=0)entries[i]=e;else entries.unshift(e);

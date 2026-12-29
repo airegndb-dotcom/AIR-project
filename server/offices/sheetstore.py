@@ -93,7 +93,9 @@ def _rows(data, *names):
     """The sheet stops working if one of these is missing or of another kind."""
     for name in names:
         rows = data.get(name)
-        if not isinstance(rows, list) or not all(isinstance(r, dict | list) for r in rows):
+        if not isinstance(rows, list) or not all(
+            isinstance(r, dict | list) for r in rows
+        ):
             raise ValueError("This entry could not be understood.")
 
 
@@ -167,10 +169,14 @@ def _parse(body):
     if data is None:
         return {"area": area, "key": key, "version": version} | more
     data, title = _clean(area, data)
-    return {"area": area, "key": key, "version": version} | more | {
-        "data": data,
-        "title": title,
-    }
+    return (
+        {"area": area, "key": key, "version": version}
+        | more
+        | {
+            "data": data,
+            "title": title,
+        }
+    )
 
 
 def _log(user, item, action):

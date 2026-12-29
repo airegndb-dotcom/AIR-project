@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from .inspection import BUILT_IN, TYPES, choose
 from .models import RateSchedule
 
-HOOK = "window.__rateSchedules"  # read by src/building-inspection.html
+HOOK = "window.__rateHistory"  # read by src/building-inspection.html
 
 # Names as on the page. tests/test_rates.py compares them with it.
 PLACES = (
@@ -58,28 +58,47 @@ COUNT = sum(len(classes) for _, classes in NAMES.values()) * len(PLACES)
 RATE = re.compile("[1-9][0-9]{0,5}")
 
 
+MAX_YEARS = 2
+TOO_LONG = f"The period is longer than {MAX_YEARS} years. Please check the last day."
+
+
+def saved():
+    """Every schedule that was ever published, also those withdrawn."""
+    return RateSchedule.objects.filter(published_at__isnull=False).select_related(
+        "published_by", "withdrawn_by"
+    )
+
+
 def published():
     """Every schedule in use, the earliest first."""
-    saved = RateSchedule.objects.filter(published_at__isnull=False)
-    saved = saved.select_related("published_by")
-    return sorted([BUILT_IN, *saved], key=lambda s: s.start)
+    return sorted([BUILT_IN, *saved().filter(withdrawn_at=None)], key=lambda s: s.start)
+
+
+def withdrawn():
+    return list(saved().filter(withdrawn_at__isnull=False))
 
 
 def period(s):
     return f"{s.start:%d.%m.%Y} to {s.end:%d.%m.%Y}"
 
 
+def key(s):
+    """What an inspection keeps to show which schedule it was saved with."""
+    return f"{s.start.isoformat()}#{s.pk}"
+
+
 def for_page():
-    """The published schedules as the inspection page reads them. It has the first."""
+    """The schedules as the inspection page reads them. It has the built-in one itself."""
     return [
         {
+            "key": key(s),
             "from": s.start.isoformat(),
             "to": s.end.isoformat(),
             "ref": s.reference,
+            "withdrawn": s.withdrawn_at is not None,
             "rates": s.rates,
         }
-        for s in published()
-        if s is not BUILT_IN
+        for s in saved()
     ]
 
 
@@ -92,15 +111,51 @@ def previous(s):
     return choose(_others(s), s.start - timedelta(days=1))
 
 
+def without(s):
+    """The schedule that its days would use if this one were withdrawn."""
+    return choose(_others(s), s.start)
+
+
 def overlapping(s):
     return next((p for p in _others(s) if p.start <= s.end and s.start <= p.end), None)
 
 
-def gap(s):
-    """The days before this schedule that no rates cover, as text."""
-    before = previous(s)
-    first, last = before.end + timedelta(days=1), s.start - timedelta(days=1)
-    return f"{first:%d.%m.%Y} to {last:%d.%m.%Y}" if first <= last else ""
+def last_day(start, years=1):
+    """The last day of a period of so many years."""
+    try:
+        after = start.replace(year=start.year + years)
+    except ValueError:  # 29 February
+        after = date(start.year + years, 3, 1)
+    return after - timedelta(days=1)
+
+
+def too_long(start, end):
+    return end > last_day(start, MAX_YEARS)
+
+
+def warnings(s):
+    """What to look at once more before publishing."""
+    found = []
+    if s.end != last_day(s.start):
+        days = (s.end - s.start).days + 1
+        found.append(
+            f"The period is not one year: it has {days} days. One year from the first "
+            f"day would end on {last_day(s.start):%d.%m.%Y}. Please check the last day."
+        )
+    others = _others(s)
+    before = [p.end for p in others if p.end < s.start]
+    after = [p.start for p in others if p.start > s.end]
+    day = timedelta(days=1)
+    if before and max(before) + day < s.start:
+        found.append(_gap(max(before) + day, s.start - day, "the earlier rates"))
+    if after and s.end + day < min(after):
+        found.append(_gap(s.end + day, min(after) - day, "the rates below"))
+    return found
+
+
+def _gap(first, last, used):
+    days = f"{first:%d.%m.%Y} to {last:%d.%m.%Y}"
+    return f"No rates cover {days}. Inspections on those days use {used}, with a warning."
 
 
 def problem(s):
@@ -108,25 +163,25 @@ def problem(s):
     clash = overlapping(s)
     if clash:
         return f"These days overlap the published rates for {period(clash)}."
+    if too_long(s.start, s.end):
+        return TOO_LONG
     if not s.reference:
         return "Enter the order that these rates come from, then publish."
     return ""
 
 
-def new_draft(user):
-    """A copy of the latest rates, for the year that follows them."""
+def new_draft(user, source=None):
+    """A copy of the latest rates, for the year that follows them.
+
+    source: published rates to correct. Then the period and the order are copied too.
+    """
     latest = published()[-1]
     start = latest.end + timedelta(days=1)
-    try:
-        next_year = start.replace(year=start.year + 1)
-    except ValueError:  # 29 February
-        next_year = date(start.year + 1, 3, 1)
-    return RateSchedule.objects.create(
-        start=start,
-        end=next_year - timedelta(days=1),
-        rates=latest.rates,
-        created_by=user,
-    )
+    if source:
+        details = {n: getattr(source, n) for n in ("start", "end", "reference", "rates")}
+    else:
+        details = {"start": start, "end": last_day(start), "rates": latest.rates}
+    return RateSchedule.objects.create(created_by=user, **details)
 
 
 def _name(kind, place, cls):

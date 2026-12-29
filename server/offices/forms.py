@@ -4,6 +4,7 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.core.exceptions import ValidationError
 
+from . import rates
 from .lease import PAYMENT_TYPES, quantity
 from .models import LeaseCase, Office, RateSchedule, User
 
@@ -186,14 +187,20 @@ class RateScheduleForm(forms.ModelForm):
             "For example: Proc. No. … dated …"
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["reference"].when_needed = "needed before publishing"
+
     def clean(self):
         data = super().clean()
         start, end = data.get("start"), data.get("end")
         if start and end:
             if end < start:
                 self.add_error("end", "The last day is before the first day.")
-            elif start.year not in START_YEARS or end.year > start.year + MAX_YEARS:
-                self.add_error("end", "Please check these dates.")
+            elif start.year not in START_YEARS:
+                self.add_error("start", "Please check this date.")
+            elif rates.too_long(start, end):
+                self.add_error("end", rates.TOO_LONG)
         return data
 
 
