@@ -170,14 +170,14 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // Two entries with the same number, saved in the same minute, are still two entries.
     const [download] = await Promise.all([staff.page.waitForEvent('download'), staff.frame.click('#svDown')]), file = path.join(folder, 'twins.json');
     await download.saveAs(file);
-    const kept = JSON.parse(fs.readFileSync(file, 'utf8')), twin = nature => ({ tp: 'TP/77/2026', nature, time: '01-10-2026 10:15', patta: [], docs: [], parties: [] });
-    kept.data = { villivakkamSavedEntries: [twin('First'), twin('Second')] }; fs.writeFileSync(file, JSON.stringify(kept));
+    const older = JSON.parse(fs.readFileSync(file, 'utf8')), twin = nature => ({ tp: 'TP/77/2026', nature, time: '01-10-2026 10:15', patta: [], docs: [], parties: [] });
+    older.data = { villivakkamSavedEntries: [twin('First'), twin('Second')] }; fs.writeFileSync(file, JSON.stringify(older));
     const twins = () => staff.frame.evaluate(() => JSON.parse(localStorage.getItem('villivakkamSavedEntries')).filter(x => x.tp === 'TP/77/2026').map(x => x.nature).sort().join());
     const bringBack = async () => { await staff.frame.evaluate(() => { window.old = true; }); await staff.frame.setInputFiles('#svFile', file); await staff.page.waitForTimeout(1500); await staff.sheet(); };
     await bringBack();
     const both = await twins();
     await staff.frame.evaluate(() => { const k = 'villivakkamSavedEntries'; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).filter(x => x.nature !== 'Second'))); });
-    kept.data = { villivakkamSavedEntries: [twin('Second')] }; fs.writeFileSync(file, JSON.stringify(kept)); // an older backup, with only that one
+    older.data = { villivakkamSavedEntries: [twin('Second')] }; fs.writeFileSync(file, JSON.stringify(older)); // an older backup, with only that one
     await staff.saved(); await bringBack();
     ok('a backup brings back one of two entries with the same number and minute', both === 'First,Second' && await twins() === both, [both, await twins()]);
     await bringBack();
