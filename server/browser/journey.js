@@ -77,9 +77,14 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('it opens on the lease tab', await officer.frame.isVisible('#lease'));
 
     // ---- Legal heirs ----
-    await staff.tab('heir'); await staff.type('heirPurchaserName', 'Sample Owner'); await staff.type('heirSons', '2');
+    await staff.tab('heir'); await staff.type('heirPurchaserName', 'Sample Owner'); await staff.type('heirSons', '3');
     staff.answers = ['Family one']; await staff.frame.click('#srvKeep'); await staff.saved();
     ok('an heir chart is saved', !/NOT SAVED/.test(await staff.state()), await staff.state());
+    const column = n => [...document.querySelectorAll('#heirLawOut tr, #shares tr')].map(r => r.cells[n]?.textContent.replace(/\s+/g, '')).slice(1, -1);
+    const shares = [await staff.frame.evaluate(column, 3), await staff.frame.evaluate(column, 4)];
+    await officer.page.goto(site + '/records/?kind=heir'); await officer.page.click('text="Heirs and shares"');
+    const worked = [await officer.page.evaluate(column, 3), await officer.page.evaluate(column, 4)];
+    ok('the server works out the same shares', shares[0].length > 0 && JSON.stringify(shares) === JSON.stringify(worked), [shares, worked]);
 
     // ---- Target figures are shared ----
     await staff.tab('target'); await staff.type('targetRefNo', 'REF-77'); await staff.saved();
