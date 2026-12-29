@@ -1,10 +1,13 @@
 import json
 import tempfile
 import uuid
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from offices import worklist
 from offices.models import HistoryEntry, User, WorkItem
@@ -160,6 +163,65 @@ class WorkListTests(Base):
             self.save(row["_key"], version, row | {"village": village})
         changed = HistoryEntry.objects.filter(action="Changed work list row")
         self.assertEqual(changed.count(), 1)
+
+    def history(self):
+        lines = HistoryEntry.objects.exclude(action="Signed in").order_by("pk")
+        return list(lines.values_list("action", "detail"))
+
+    def test_history_of_a_row_from_adding_to_bringing_it_back(self):
+        self.sign_in("staff")
+        key, tp = uuid.uuid4(), "TP/100000009/2026"
+        # The number is saved while it is being typed.
+        for version, text in enumerate(["", "TP/1", tp]):
+            self.save(key, version, {"tp": text, "nature": "Sale"})
+        self.save(key, 3, delete=True)
+        self.save(key, 4, {"tp": tp, "nature": "Sale"})
+        self.save(key, 5, delete=True)
+        self.save(key, 6, {"tp": "TP/2", "nature": "Sale"})
+        self.assertEqual(
+            self.history(),
+            [
+                ("Added work list row", "No number"),
+                ("Changed work list row", "TP/1, before: No number"),
+                ("Changed work list row", f"{tp}, before: TP/1"),
+                ("Deleted work list row", tp),
+                ("Brought back work list row", tp),
+                ("Deleted work list row", tp),
+                ("Brought back work list row", f"TP/2, before: {tp}"),
+            ],
+        )
+
+    def test_editing_without_a_pause_is_written_down_again(self):
+        row = self.rows("staff")[0]
+        changed = HistoryEntry.objects.filter(action="Changed work list row")
+        start = timezone.now()
+        for minute in range(0, 25, 5):
+            with patch("django.utils.timezone.now") as now:
+                now.return_value = start + timedelta(minutes=minute)
+                text = f"minute {minute}"
+                self.save(row["_key"], minute // 5 + 1, row | {"remark": text})
+        self.assertEqual(changed.count(), 3)  # after 0, 10 and 20 minutes
+        # A colleague's change is always written down.
+        self.sign_in("officer")
+        self.save(row["_key"], 6, row | {"remark": "x"})
+        self.assertEqual(changed.count(), 4)
+
+    def test_a_field_that_is_too_long_is_named(self):
+        self.sign_in("staff")
+        for row, name in [
+            ({"remark": "x" * 5001}, "“Schedule / remark” is longer than 5000"),
+            ({"files": ["x" * 5001]}, "A file name is longer than 5000"),
+        ]:
+            answer = self.save(uuid.uuid4(), 0, row)
+            self.assertEqual(answer.status_code, 400)
+            self.assertIn(name, answer.json()["error"])
+
+    def test_a_very_large_row_is_refused_in_words(self):
+        self.sign_in("staff")
+        with self.assertLogs("django.request", "WARNING"):
+            answer = self.save(uuid.uuid4(), 0, {"remark": "அ" * 1_000_000})
+        self.assertEqual(answer.status_code, 400)
+        self.assertEqual(answer.json()["error"], "This is too large to save.")
 
     def test_a_sheet_without_a_work_list_is_left_alone(self):
         self.path.write_text("<body>Hello</body>", encoding="utf-8")

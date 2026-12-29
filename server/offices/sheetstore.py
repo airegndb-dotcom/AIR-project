@@ -58,8 +58,23 @@ FRAME_STORE = (
 )
 
 
+UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")  # PostgreSQL refuses these
+TOO_LARGE = "This is too large to save."
+
+
 class Locked(Exception):
     pass
+
+
+def storable(value):
+    """Leaves out half characters, which stay when an emoji is cut in two, and the like."""
+    if isinstance(value, str):
+        return UNSTORABLE.sub("", value)
+    if isinstance(value, list):
+        return [storable(v) for v in value]
+    if isinstance(value, dict):
+        return {storable(k): storable(v) for k, v in value.items()}
+    return value
 
 
 def visible(user):
@@ -106,8 +121,9 @@ def _text(row, name):
 
 def _clean(area, data):
     """Returns the checked data and the title shown in lists and in the history."""
+    data = storable(data)
     if len(json.dumps(data, ensure_ascii=False)) > MAX_SIZE:
-        raise ValueError("This is too large to save.")
+        raise ValueError(TOO_LARGE)
     if area not in LISTS:
         if not isinstance(data, str):
             raise ValueError("This entry could not be understood.")
@@ -131,6 +147,9 @@ def _clean(area, data):
             raise ValueError("This entry could not be understood.") from None
         if not isinstance(saved, dict) or not isinstance(saved.get("d"), dict):
             raise ValueError("This entry could not be understood.")
+        # The tab is JSON inside a text, which can hide such characters once more.
+        if storable(saved) != saved:
+            data["text"] = json.dumps(storable(saved), ensure_ascii=False)
         data = data | {"text": CODE.sub("＆", data["text"])}
     else:
         if area == ENTRY:
@@ -154,9 +173,7 @@ def _parse(body):
         version, data = int(sent["version"]), sent["data"]
         if area not in LISTS and area not in SHARED and area not in PERSONAL:
             raise ValueError
-        # PostgreSQL cannot keep this character, nor numbers such as NaN.
-        if "\\u0000" in json.dumps(data, allow_nan=False):
-            raise ValueError
+        json.dumps(data, allow_nan=False)  # PostgreSQL cannot keep numbers such as NaN
         # A person's own areas have keys that can be worked out (version 5), so no
         # colleague may take one for an entry in a list.
         if area in LISTS and key.version != 4:
@@ -185,7 +202,7 @@ def follows(user, item, version, prev, clean):
     for data in prev[:3]:
         try:
             before = None if data is None else clean(data)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if before == (None if item.deleted else item.data):
             return True

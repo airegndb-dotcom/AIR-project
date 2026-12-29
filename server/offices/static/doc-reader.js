@@ -13,6 +13,7 @@
   };
   const button = (text, onclick) => el('button', { type: 'button', className: 'btn-reset', textContent: text, onclick });
   const rows = window.__dcRows(); // the sheet's own list, changed by the sheet itself
+  const MAX_FILE = 15 * 1024 * 1024; // the same as in reader.py
   let busy = false;
   // Signing in again in another tab changes the token, so the newest one is used. The server
   // refuses the request if that was a different login from the one that opened this page.
@@ -23,7 +24,7 @@
 
   document.head.append(el('style', { textContent:
     '#upState{align-self:center;font-size:13px}#upState.up-bad{color:var(--red);font-weight:600}.up-cell{white-space:nowrap}.up-cell small{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;margin-top:3px}' +
-    '#upPanel{border:2px solid var(--navy);border-radius:8px;padding:10px 14px;margin:0 0 14px;font-size:13px}' +
+    '#upPanel{border:2px solid var(--navy);border-radius:8px;padding:10px 14px;margin:14px 0;font-size:13px}' +
     '#upPanel section+section{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}#upPanel p{margin:4px 0}' +
     '#upPanel .up-warn{color:var(--red);font-weight:600}#upPanel ul{margin:4px 0;padding-left:20px}#upPanel li{margin:4px 0;overflow-wrap:anywhere}' +
     '#upPanel pre{white-space:pre-wrap;max-height:260px;overflow:auto;background:#fff;border:1px solid var(--line);padding:8px}' }));
@@ -31,7 +32,7 @@
   const panel = el('div', { id: 'upPanel', hidden: true });
   panel.setAttribute('role', 'status');
   document.body.append(picker);
-  editor.querySelector('.dc-grid').before(panel);
+  editor.before(panel); // not inside, so that it also shows when no row is open
 
   // ---- The column ----
   const heading = body.closest('table').querySelector('thead tr');
@@ -43,7 +44,7 @@
       const names = rows[row.dataset.i].files || [];
       const cell = el('td', { className: 'up-cell' }, button(names.length ? 'Upload more' : 'Upload', event => {
         event.stopPropagation();
-        choose(() => body.querySelector(`tr[data-i="${row.dataset.i}"]`)?.click());
+        choose(row);
       }));
       if (names.length) cell.append(el('small', { textContent: '✓ ' + names.join(', '), title: names.join('\n') }));
       row.insertBefore(cell, row.children[2]);
@@ -51,37 +52,41 @@
   };
   new MutationObserver(decorate).observe(body, { childList: true });
   decorate();
-  const fresh = button('Upload to new row', () => choose(() => add.click()));
+  const fresh = button('Upload to new row', () => choose(null));
   add.after(fresh);
 
   // ---- Reading ----
-  function choose(openRow) {
+  // Without a row, one is added for the first file that something was found in.
+  function choose(row) {
     if (busy) return;
     picker.value = '';
     picker.onchange = async () => {
       const chosen = [...picker.files];
       if (!chosen.length) return;
-      openRow();
-      busy = true;
+      if (row) body.querySelector(`tr[data-i="${row.dataset.i}"]`)?.click();
       panel.replaceChildren();
       panel.hidden = false;
-      editor.inert = body.inert = fresh.disabled = add.disabled = true; // keeps the row open until it is filled
+      panel.scrollIntoView({ block: 'nearest' });
+      const hold = on => { busy = panel.inert = editor.inert = body.inert = fresh.disabled = add.disabled = on; };
+      hold(true); // keeps the row open until it is filled
       try {
-        for (const file of chosen) await read(file);
+        let open = !!row;
+        for (const file of chosen) open = await read(file, open);
       } finally {
-        busy = false;
-        editor.inert = body.inert = fresh.disabled = add.disabled = false;
+        hold(false);
       }
     };
     picker.click();
   }
 
-  async function read(file) {
+  // Returns whether a row is open to fill in.
+  async function read(file, open) {
     const part = el('section', {}, el('p', {}, el('b', { textContent: file.name })), el('p', { textContent: 'Reading… a scan can take a minute.' }));
     panel.append(part);
     const say = (text, className = '') => part.append(el('p', { textContent: text, className }));
     let answer;
     try {
+      if (file.size > MAX_FILE) throw new Error('This file is larger than 15 MB. Scan it at a lower quality or split it.');
       const form = new FormData();
       form.append('file', file);
       const reply = await fetch(script.dataset.url, { method: 'POST', body: form, redirect: 'error', headers: headers() });
@@ -90,19 +95,28 @@
     } catch (error) {
       part.lastChild.remove();
       say(error instanceof TypeError || error instanceof SyntaxError || !error.message ? 'Could not read the file. Check the connection, or sign in again.' : error.message, 'up-warn');
-      return;
+      return open;
     }
     part.lastChild.remove();
     answer.notes.forEach(note => say(note));
-    const { fields } = answer, tp = box('tp').value.trim();
+    const { fields } = answer;
+    if (!open && !Object.keys(fields).length) {
+      say('No work list details were found in this file, so no row was added.');
+      part.append(details(answer.text));
+      return false;
+    }
+    if (!open) { add.disabled = false; add.click(); add.disabled = true; }
+    const tp = box('tp').value.trim();
     const other = tp && fields.tp && fields.tp.toUpperCase() !== tp.toUpperCase();
     if (other) {
       say(`This file is for ${fields.tp}, but this row is ${tp}. Nothing was filled in.`, 'up-warn');
       const anyway = button('Fill in anyway', () => { anyway.remove(); delete fields.tp; fill(part, fields, file.name); });
       part.append(anyway);
     } else fill(part, fields, file.name);
-    part.append(el('details', {}, el('summary', { textContent: 'Show the text that was read' }), el('pre', { textContent: answer.text })));
+    part.append(details(answer.text));
+    return true;
   }
+  const details = text => el('details', {}, el('summary', { textContent: 'Show the text that was read' }), el('pre', { textContent: text }));
 
   // ---- Filling in ----
   const set = (name, value) => {
@@ -148,21 +162,32 @@
   const known = new Map(); // row -> what the server has
   const state = el('span', { id: 'upState' });
   state.setAttribute('role', 'status');
-  let timer, saving = false;
+  let timer, saving = false, mode = '';
 
   const content = row => JSON.stringify({ ...row, _key: undefined, _version: undefined });
   const blank = row => !Object.values(row).some(value => typeof value === 'string' && value.trim());
+  const now = row => (rows.includes(row) ? content(row) : 'null');
+  const isRefused = row => known.get(row)?.refused?.text === now(row); // until it is changed
   const pending = () => [
     ...rows.filter(row => known.has(row) ? known.get(row).text !== content(row) || known.get(row).unsure?.length : !blank(row)).map(row => [row, false]),
     ...[...known.keys()].filter(row => !rows.includes(row)).map(row => [row, true]),
-  ].filter(([row]) => !known.get(row)?.stuck);
+  ].filter(([row]) => !known.get(row)?.stuck && !isRefused(row));
   const stuck = () => [...known].find(([, item]) => item.stuck);
-  const show = (text, bad) => { state.textContent = text; state.className = bad ? 'up-bad' : ''; };
+  const refused = () => [...known].find(([row]) => isRefused(row));
+  const unsaved = () => pending().length > 0 || !!stuck() || !!refused();
+  // kind: '' when all is saved, else saving, failed, clash or refused. The line at the top of the
+  // sheet shows it on every tab, see sheet-store.js.
+  function show(text, kind = '') {
+    mode = window.__workListState = kind;
+    state.textContent = text;
+    state.className = kind && kind !== 'saving' ? 'up-bad' : '';
+    window.__showSaving?.();
+  }
 
   function changed() {
     clearTimeout(timer);
-    if (!pending().length) { if (!saving && state.textContent === 'Saving…') settled(); return; } // typed and taken back
-    show('Saving…');
+    if (!pending().length) { if (!saving && (mode === 'saving' || mode === 'refused')) settled(); return; } // typed and taken back
+    show('Saving…', 'saving');
     timer = setTimeout(save, 700);
   }
 
@@ -170,19 +195,22 @@
     const item = known.get(row) || { key: crypto.randomUUID(), version: 0, text: '' };
     known.set(row, item);
     // unsure: what was sent without an answer. It may have arrived, and that is no clash.
-    const text = content(row), unsure = (item.unsure || []).slice(-3);
-    item.unsure = [...unsure, gone ? 'null' : text];
+    const text = content(row), sent = gone ? 'null' : text, unsure = (item.unsure || []).slice(-3);
+    item.unsure = [...unsure, sent];
+    const data = JSON.stringify({ key: item.key, version: item.version, delete: gone, row: JSON.parse(text), prev: unsure.map(x => JSON.parse(x)) });
     const reply = await fetch(script.dataset.save, {
-      method: 'POST', redirect: 'error', keepalive: true,
+      method: 'POST', redirect: 'error', keepalive: new Blob([data]).size < 50000, // a browser refuses it for more
       headers: { 'Content-Type': 'application/json', ...headers() },
-      body: JSON.stringify({ key: item.key, version: item.version, delete: gone, row: JSON.parse(text), prev: unsure.map(x => JSON.parse(x)) }),
+      body: data,
     });
     const answer = await reply.json();
     if (reply.ok || reply.status === 409) item.unsure = []; else if (reply.status === 400) item.unsure = unsure;
     if (reply.status === 409) { item.stuck = answer; return; }
+    if (reply.status === 400) { item.refused = { text: sent, error: answer.error }; return; } // the others still go
     if (!reply.ok) throw new Error(answer.error);
     item.version = answer.version;
     item.text = text;
+    item.refused = null;
     if (gone) known.delete(row);
   }
 
@@ -195,7 +223,7 @@
       settled();
     } catch (error) {
       const reason = error instanceof TypeError || error instanceof SyntaxError ? 'Check the connection, or sign in again in another tab.' : error.message;
-      show('Not saved. ' + reason + ' ', true);
+      show('Not saved. ' + reason + ' ', 'failed');
       state.append(button('Try again', save));
     } finally {
       saving = false;
@@ -205,10 +233,11 @@
   // Two people changed one row: nothing is lost until this person has chosen. Several rows can
   // wait at once, so they are asked about one by one, and "saved" is only said after the last.
   function settled() {
-    const next = stuck();
+    const next = stuck(), no = refused();
+    if (!next && no) return show(`NOT SAVED: ${no[0].tp?.slice(0, 40) || 'row ' + (rows.indexOf(no[0]) + 1)}. ${no[1].refused.error}`, 'refused');
     if (!next) return show('✓ All changes saved');
     const [row, item] = next, theirs = item.stuck;
-    show(`${theirs.who} also changed ${row.tp || 'this row'}${theirs.row ? '' : ' (deleted it)'}. Your version is not saved. `, true);
+    show(`${theirs.who} also changed ${row.tp || 'this row'}${theirs.row ? '' : ' (deleted it)'}. Your version is not saved. `, 'clash');
     const done = () => { item.version = theirs.version; item.stuck = null; };
     state.append(
       button('Keep mine', () => { done(); save(); }),
@@ -241,18 +270,18 @@
     new MutationObserver(changed).observe(body, { childList: true });
     window.__workListWaits = () => { // asked by sheet-store.js before the page opens again
       if (pending().length) save();
-      return pending().length > 0 || !!stuck();
+      return unsaved();
     };
     addEventListener('online', () => { if (pending().length) save(); });
     addEventListener('pagehide', () => { if (pending().length) save(); });
-    addEventListener('beforeunload', event => { if (pending().length || stuck()) { save(); event.preventDefault(); } });
+    addEventListener('beforeunload', event => { if (unsaved()) { save(); event.preventDefault(); } });
   }
 
   // The result belongs to one row, so it goes away when another row is opened.
   let shown = '';
   new MutationObserver(() => {
     const row = $('dcEdTitle').textContent.split(' — ').pop();
-    if (row !== shown && !busy) panel.hidden = true;
-    shown = row;
-  }).observe($('dcEdTitle'), { childList: true });
+    if ((row !== shown || editor.hidden) && !busy) panel.hidden = true;
+    shown = editor.hidden ? '' : row;
+  }).observe(editor, { childList: true, subtree: true, attributeFilter: ['hidden'] });
 })();
