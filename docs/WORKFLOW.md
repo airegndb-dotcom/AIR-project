@@ -35,7 +35,10 @@ flowchart TD
   B --> D[Lease calculations]
   C --> E[Upload a document: the server reads it and fills in empty fields]
   E --> F[A person checks the values]
-  F --> G[(Work list rows are saved for the office)]
+  F --> G[(Everything in the sheet is saved for the office)]
+  G --> K{Officer checks the Records page}
+  K -->|approves| L[Locked]
+  L -->|reopens with a reason| G
   D --> H[Staff save a draft: the server calculates]
   H --> I{Officer checks it}
   I -->|approves| J[Locked. Word report without DRAFT]
@@ -67,10 +70,9 @@ cd server
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 export APP_DEV=1
-mkdir -p private && cp ../dist/Lease_Calculation_Sheet.html private/sheet.html
 .venv/bin/python manage.py get_reader     # once, for Tamil scans
 .venv/bin/python manage.py migrate
-.venv/bin/python manage.py create_demo    # prints the demo logins
+.venv/bin/python manage.py create_demo    # adds the sheet, prints the demo logins
 .venv/bin/python manage.py runserver      # http://localhost:8000
 ```
 
@@ -78,14 +80,15 @@ mkdir -p private && cp ../dist/Lease_Calculation_Sheet.html private/sheet.html
 
 1. Branch, then write a test that fails.
 2. Change the code until these pass: `npm run build && npm test`, and in `server/`
-   `APP_DEV=1 .venv/bin/python manage.py test offices`.
+   `APP_DEV=1 .venv/bin/python manage.py test offices`, and `npm run test:server`.
 3. Open a pull request. GitHub runs the same tests, the server ones with both
    SQLite and PostgreSQL.
 
 | To change | Edit | Remember |
 |---|---|---|
 | A lease rule or rate | `src/sheet.html`, then `server/offices/lease.py` | Follow "Tests" in `server/README.md`, and change `RULES_VERSION` |
-| Building rates | `src/building-inspection.html` | Also the period in `.period` and in the report heading |
+| Building rates | `src/building-inspection.html`, then `server/offices/inspection.py` | Also the period in `.period` and in the report heading |
+| What the sheet saves on the server | `server/offices/sheetstore.py`, `static/sheet-store.js` | Every storage key of the sheet must be listed there |
 | What is found in documents | `server/offices/reader.py` | It must never guess |
 | Who may do what | The decorators in `server/offices/views.py` | Add a test for each role |
 | A database table | `server/offices/models.py` | Run `manage.py makemigrations` |
@@ -95,8 +98,8 @@ mkdir -p private && cp ../dist/Lease_Calculation_Sheet.html private/sheet.html
 1. **New building rates.** The current ones ended on 15.08.2026. Needs the new
    schedule from the owner. Keep the old rates for earlier inspections.
 2. **Rates in the database**, with a start date and an administrator screen.
-3. **Building inspection, then legal heirs, as server pages.** Copy the lease
-   pattern: rules module, figures from the sheet as tests, form, page, report.
-4. **Targets and daily figures**, with Word reports.
+3. **Work out heir shares on the server.** Copy the inspection pattern: a rules module,
+   and figures from the sheet as tests.
+4. **Check heir and target figures** when an officer approves them.
 5. **Before real data:** an independent security test, hosting with HTTPS, and
    daily database backups that have been restored once as a trial.

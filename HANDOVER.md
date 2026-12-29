@@ -1,6 +1,6 @@
 # Handover
 
-State of the Lease Calculation Sheet (version 0.6) and the office server, for the
+State of the Lease Calculation Sheet (version 0.7) and the office server, for the
 next developer. Read "Start here" near the end first.
 
 ## This copy has no real data
@@ -41,12 +41,14 @@ load; Google Translate loads on click, and the inspection page loads Google Font
 - **0.4** Automatic saving, backup, restore, clear and undo (`#saveBackupAddon`).
 - **0.5** Legal Heir Word report (`#heirReportAddon`).
 - **0.6** Building Inspection Word report (last script in `building-inspection.html`).
+- **0.7** Target and Daily Feed Word reports (`#targetReportAddon`). A name or status in
+  a restored backup can no longer act as page code.
 
 The reports copy what is on screen and calculate nothing themselves.
 
 ## Saving
 
-Data stays in the browser's `localStorage`: `todayTokens`,
+In the offline sheet, data stays in the browser's `localStorage`: `todayTokens`,
 `villivakkamSavedEntries`, `building-inspection-entries`, and one `sheetSave.*`
 key per tab. A tab still at its starting values is not stored or backed up.
 Backup files are plain, unencrypted JSON.
@@ -73,9 +75,10 @@ inside `#saveBackupAddon`.
 5. Two open windows can overwrite each other. The sheet warns, but the last
    change wins.
 6. The "Check" worksheet in Building Inspection is not saved.
-7. On the office server, everything in the sheet except the work list still stays in
-   the browser (tokens, saved entries, inspections). People who share a computer see
-   each other's, even from another office.
+7. On the office server, the sheet's own figures are worked out in the browser. Lease
+   pages calculate on the server, and the Records page works out each inspection again
+   (`offices/inspection.py`) and shows a warning when it differs. Heir and target
+   figures are stored as they arrive.
 8. `OfficeServer.bat` downloads the `feature/office-server` branch. Change `CODE` in
    it to `main` when that branch is merged, or new downloads stop working.
 
@@ -83,11 +86,21 @@ Rules the owner has not confirmed: exactly 30 years and exactly 99 years both us
 the 4% slab; parking and maintenance ignore leftover days; a lease starting on
 29 February reaches its anniversary on 28 February.
 
+Questions about the inspection rules, which were copied as they are: a share such as
+3/2 counts as the full value, a negative share or extent gives a negative value, and
+metal sheet class B1 costs Rs. 10 less than class C at all three places.
+
 Tested in Chromium only. Not tested in Firefox, Safari or Microsoft Word.
 
 ## Office server
 
-The multi-user version has begun in `server/`. See [server/README.md](server/README.md).
+The multi-user version is in `server/`. Every tab of the sheet works there with logins. See [server/README.md](server/README.md).
+
+## The agent team
+
+`.claude/agents/` has a team for Claude Code: `air-lead` plans and hands out work,
+`air-builder` builds, and `air-rules-checker`, `air-security` and `air-tester` check it.
+Start it with `claude --agent air-lead`.
 
 ## Start here
 
@@ -104,6 +117,5 @@ Ask the owner privately for the office version of the sheet if you need it.
 
 1. New building rate schedule (waiting for the owner), with a screen where the
    administrator can change rates.
-2. Building inspection and legal heirs as server pages, like lease calculation.
-3. Target and daily Word reports.
-4. An independent security test and real hosting, before any real data is used.
+2. Work out heir shares on the server too, like `offices/inspection.py`.
+3. An independent security test and real hosting, before any real data is used.
