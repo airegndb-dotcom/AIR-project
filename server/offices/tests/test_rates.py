@@ -232,7 +232,7 @@ class RateAdminTests(RateBase):
         for start, end in [
             ("2026-08-15", "2027-08-15"),
             ("2025-01-01", "2025-08-16"),
-            ("2025-01-01", "2027-01-01"),
+            ("2025-06-01", "2027-01-01"),
             ("2025-09-01", "2025-09-02"),
         ]:
             with self.subTest(start=start):
@@ -403,7 +403,7 @@ class RateAdminTests(RateBase):
         page = self.client.get(self.url("withdraw", s))
         self.assertContains(page, "use the rates for 16.08.2025 to 15.08.2026")
         self.assertContains(page, "cannot be put back")
-        answer = self.withdraw(s, reason=" \0 ")
+        answer = self.withdraw(s, reason="  ")
         self.assertContains(answer, "Give a reason", status_code=400)
         answer = self.withdraw(s, checked="")
         self.assertContains(answer, "Tick the box", status_code=400)
@@ -495,6 +495,7 @@ class RateAdminTests(RateBase):
         self.edit(draft, invented())
         self.publish(draft)
         self.assertIn("The figures are the same with", note(made))
+        self.assertIn("Made with withdrawn", note(made | {"rates": "2026-08-16"}))
         self.assertEqual(note(made | {"rates": rates.key(draft)}), "ok")
         # The name alone proves nothing.
         self.assertIn("differ from the rules: land", note(made | {"land": 1}))

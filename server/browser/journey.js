@@ -264,7 +264,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // The published rates had a mistake.
     await admin.page.goto(site + '/admin/rates/'); await admin.page.click('table a:has-text("16.08.2026")'); await admin.page.click('text="Withdraw…"');
     ok('withdrawing says what happens', /cannot be put back into use/.test(await admin.page.textContent('main')));
-    await admin.page.fill('[name=reason]', 'Class A mistyped'); await admin.page.check('[name=checked]'); await admin.page.click('button:text-is("Withdraw")');
+    await admin.page.fill('[name=reason]', 'Class A mistyped'); await admin.page.check('[name=checked]'); await admin.page.click('button:text-is("Withdraw rates")');
     ok('the rates are withdrawn and stay with the reason', /Withdrawn by Demo Administrator .*Class A mistyped/s.test(await admin.page.textContent('main')), (await admin.page.textContent('main')).slice(0, 500));
     await staff.sheet(); await staff.tab('buildInsp'); used = await rate(staff, '2026-09-01');
     ok('new inspections no longer use them', used[0] === 2130 && !used[2], used);

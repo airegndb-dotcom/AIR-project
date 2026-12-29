@@ -8,4 +8,4 @@
 {% include "_rates.html" with edit=True %}
 <div class="stickybar"><button class="btn">Save draft</button><button class="btn plain" name="publish" value="1">Save and check before publishing</button><span id="rate-count" role="status"></span></div>
 </form>
-<form method="post" action="{% url 'rate_discard' s.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ s.version }}"><button class="plain danger" data-confirm="Discard this draft?" data-confirm-text="Everything typed in it is lost. Published rates stay as they are." data-confirm-yes="Discard draft">Discard draft</button></form>{% endblock %}
+<form method="post" class="discard" action="{% url 'rate_discard' s.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ s.version }}"><button class="plain danger" data-confirm="Discard this draft?" data-confirm-text="Everything typed in it is lost. Published rates stay as they are." data-confirm-yes="Discard draft">Discard draft</button></form>{% endblock %}

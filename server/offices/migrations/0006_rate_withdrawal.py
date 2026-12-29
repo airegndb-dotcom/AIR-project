@@ -16,7 +16,7 @@ def keep_one_draft(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("offices", "0004_rate_schedule"),
+        ("offices", "0005_saved_once"),
     ]
 
     operations = [

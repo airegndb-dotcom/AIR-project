@@ -420,8 +420,9 @@ function useRates(){
 /* Figures that were saved keep the rates they were saved with, until the person chooses otherwise */
 function keepRates(key,date){
   if(!RATE_SETS)return;
-  key=key||RATE_SETS.find(s=>s.own).key;
-  rateKept=key!==rateFor(date).key&&RATE_SETS.some(s=>s.key===key)?key:"";
+  /* For a short time entries kept the first day only. Then the first schedule with that day is meant. */
+  const s=RATE_SETS.find(s=>key?s.key===key||s.from===key:s.own);
+  rateKept=s&&s!==rateFor(date)?s.key:"";
 }
 const inr=(n,d=2)=>Number(n).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
 const ar=n=>inr(n,Math.round(Number(n)*100)%100?2:0); /* area: no ".00" for whole numbers */

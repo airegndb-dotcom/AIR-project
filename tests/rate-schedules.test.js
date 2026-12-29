@@ -74,6 +74,8 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
     ok(name + ': new figures do not use withdrawn rates', s.rate === rate && s.period === period && !/withdrawn/.test(s.note), s);
     await f.evaluate(e => { entries = [e]; persist(); renderEntries(); }, made); s = await again();
     ok(name + ': an entry made with them keeps its figures, and it says so', s.value === '₹ 24,80,000' && s.ref === 'Withdrawn order' && /have been withdrawn since/.test(s.note), s);
+    await f.evaluate(() => { entries[0].rates = '2026-08-16'; renderEntries(); }); s = await again();
+    ok(name + ': also one that kept only the first day', s.value === '₹ 24,80,000' && s.ref === 'Withdrawn order', s);
     await f.click('#rateNew'); s = await state(f);
     ok(name + ': the button changes it to the rates in use', s.rate === rate && s.period === period, s);
   }

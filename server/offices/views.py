@@ -35,6 +35,7 @@ from .forms import (
     NewUserForm,
     OfficeForm,
     RateScheduleForm,
+    WithdrawForm,
     to_json,
 )
 from .lease import PAYMENT_TYPES, calculate, inr
@@ -583,15 +584,15 @@ def figures_note(data, schedules, withdrawn=()):
     try:
         wrong = inspection.check(data, schedules)["differs"]
         # An inspection names the rates it was saved with, but that alone proves nothing.
-        named = [s for s in withdrawn if data.get("rates") == rates.key(s)]
+        named = rates.named(data, withdrawn)
         if named:
-            wrong_then = inspection.check(data, named)["differs"]
+            wrong_then = inspection.check(data, [named])["differs"]
             if wrong_then:
                 return "Figures differ from the rules: " + ", ".join(wrong_then)
             now = "different with" if wrong else "the same with"
             changed = ": " + ", ".join(wrong) if wrong else ""
             return (
-                f"Made with withdrawn building rates ({rates.period(named[0])}). The "
+                f"Made with withdrawn building rates ({rates.period(named)}). The "
                 f"figures are {now} the rates for its date now{changed}"
             )
         if wrong:
@@ -969,25 +970,21 @@ def rate_withdraw(request, pk):
     if not s.published_at or s.withdrawn_at:
         messages.error(request, "Only rates that are in use can be withdrawn.")
         return redirect("rate_detail", pk=pk)
-    reason = request.POST.get("reason", "").replace("\0", "").strip()[:500]
-    if request.method == "POST":
-        if not reason:
-            messages.error(request, "Give a reason for withdrawing these rates.")
-        elif request.POST.get("checked") != "1":
-            messages.error(request, "Tick the box to confirm.")
-        else:
-            s.withdraw(request.user, reason)
-            detail = f"{rates.period(s)}. {s.reference}. Reason: {reason}"
-            record_everywhere(request.user, "Building rates withdrawn", detail)
-            messages.success(
-                request,
-                f"The rates for {rates.period(s)} are withdrawn. A sheet that is open "
-                "now uses them until it is opened again.",
-            )
-            return redirect("rate_detail", pk=pk)
+    form = WithdrawForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        reason = form.cleaned_data["reason"]
+        s.withdraw(request.user, reason)
+        detail = f"{rates.period(s)}. {s.reference}. Reason: {reason}"
+        record_everywhere(request.user, "Building rates withdrawn", detail)
+        messages.success(
+            request,
+            f"The rates for {rates.period(s)} are withdrawn. A sheet that is open now "
+            "uses them until it is opened again.",
+        )
+        return redirect("rate_detail", pk=pk)
     return render(
         request,
         "rate_withdraw.html",
-        {"s": s, "instead": rates.without(s), "reason": reason},
+        {"s": s, "instead": rates.without(s), "form": form},
         status=400 if request.method == "POST" else 200,
     )

@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% load rates ui %}{% block title %}Withdraw building rates{% endblock %}
 {% block content %}<p class="back"><a href="{% url 'rate_detail' s.pk %}">{% icon "arrow-left" %}Back to the rates</a></p>
 <h1>Withdraw these rates?</h1>
+{% include "_errors.html" %}
 <form method="post" class="card">{% csrf_token %}
 <dl><dt>Period</dt><dd>{{ s|period }}</dd><dt>Order</dt><dd>{{ s.reference }}</dd></dl>
 <p>Use this when published rates have a mistake. For every office:</p>
@@ -8,6 +9,7 @@
 <li>Inspections already saved keep their figures. Records shows that they were made with withdrawn rates.</li>
 <li>The period is free for other rates. You can start a draft from a copy of these ones.</li>
 <li>The rates stay in the list as withdrawn. <b>They cannot be put back into use.</b></li></ul>
-<div class="field"><label for="reason">Reason</label><input id="reason" name="reason" value="{{ reason }}" maxlength="500" required aria-describedby="reason-hint"><div class="hint" id="reason-hint">Shown in the history of every office.</div></div>
-<p><label class="check tick"><input type="checkbox" name="checked" value="1" required>Every office stops using these rates.</label></p>
-<button class="btn solid-danger">Withdraw</button></form>{% endblock %}
+{% include "_field.html" with field=form.reason %}
+<p><label class="check tick">{{ form.checked }}Every office stops using these rates</label></p>
+{% if form.checked.errors %}<div class="field bad"><div class="err" id="id_checked_error">{% for e in form.checked.errors %}<span>{% icon "alert-circle" %}{{ e }}</span>{% endfor %}</div></div>{% endif %}
+<button class="btn solid-danger">Withdraw rates</button></form>{% endblock %}

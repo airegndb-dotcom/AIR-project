@@ -87,6 +87,13 @@ def key(s):
     return f"{s.start.isoformat()}#{s.pk}"
 
 
+def named(data, schedules):
+    """The schedule that an inspection says it was saved with, or None."""
+    # For a short time inspections kept the first day only, like the page says.
+    kept = data.get("rates")
+    return next((s for s in schedules if kept in (key(s), key(s)[:10])), None)
+
+
 def for_page():
     """The schedules as the inspection page reads them. It has the built-in one itself."""
     return [

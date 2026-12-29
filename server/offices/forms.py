@@ -204,6 +204,21 @@ class RateScheduleForm(forms.ModelForm):
         return data
 
 
+class WithdrawForm(forms.Form):
+    reason = forms.CharField(
+        label="Reason",
+        max_length=500,
+        help_text="Shown in the history of every office. For example: rate for class A "
+        "mistyped.",
+        error_messages={"required": "Give a reason for withdrawing these rates."},
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
+    checked = forms.BooleanField(
+        label="Every office stops using these rates",
+        error_messages={"required": "Tick the box to confirm."},
+    )
+
+
 class NewUserForm(forms.ModelForm):
     first_name = forms.CharField(label="Full name", max_length=150)
 
