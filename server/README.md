@@ -114,8 +114,8 @@ The rules are in `offices/rates.py`. The offline sheet only has the first schedu
 ### Reading documents
 
 Officers and staff also see an **Upload file** column in Present less Document →
-Work List. It reads a PDF, photo, scan, Word or text file (15 MB, 30 pages) and
-fills in the empty fields of that row. A field that already has a different value
+Work List. It reads a PDF, photo, scan, Word or text file (15 MB, 30 pages, 200,000
+letters; a note says when something was left out) and fills in the empty fields of that row. A field that already has a different value
 is never changed without asking, and neither is a row with another TP No.
 
 The reading happens on this server with `pypdfium2` and `rapidocr`. No outside

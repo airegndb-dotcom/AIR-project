@@ -1,13 +1,21 @@
+import json
+import os
 import re
 import secrets
+import subprocess
+import sys
+from importlib import import_module
 from io import BytesIO, StringIO
 
+from django.apps import apps
+from django.conf import settings
 from django.core.management import CommandError, call_command
-from django.test import TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from docx import Document
 
 from offices.models import HistoryEntry, LeaseCase, Office, User
+from offices.urls import urlpatterns
 
 PASSWORD = "Aa-" + secrets.token_urlsafe(12)
 FORM = {
@@ -77,24 +85,11 @@ class AccessTests(Base):
     def test_signed_out_people_see_only_the_login_page(self):
         case = self.make()
         self.client.logout()
-        for name, args in [
-            ("home", []),
-            ("case_list", []),
-            ("case_new", []),
-            ("preview", []),
-            ("case_detail", [case.pk]),
-            ("case_edit", [case.pk]),
-            ("case_status", [case.pk]),
-            ("case_report", [case.pk]),
-            ("history", []),
-            ("admin_home", []),
-            ("admin_office", [self.a.pk]),
-            ("admin_office_status", [self.a.pk]),
-            ("admin_user", [1]),
-            ("password_change", []),
-        ]:
-            with self.subTest(page=name):
-                url = reverse(name, args=args)
+        for page in urlpatterns:
+            if page.name == "login":
+                continue
+            with self.subTest(page=page.name):
+                url = reverse(page.name, args=[case.pk] if "<" in str(page.pattern) else [])
                 for response in (self.client.get(url), self.client.post(url)):
                     self.assertRedirects(response, f"{reverse('login')}?next={url}")
 
@@ -150,6 +145,41 @@ class AccessTests(Base):
                 response = self.client.post(url, {"action": "password", "name": "X"})
                 self.assertEqual(response.status_code, 403)
 
+    def test_every_page_has_its_roles(self):
+        """A new page must be added to this list."""
+        case = self.make()
+        office = {"officer", "staff", "viewer"}
+        pages = {
+            "home login logout password_change": office | {"boss"},
+            "dashboard case_list case_detail case_report": office,
+            "sheet sheet_file records record_heirs": office,
+            "case_new case_edit preview": {"officer", "staff"},
+            "sheet_read sheet_store work_list_save": {"officer", "staff"},
+            "case_status record_status history": {"officer"},
+            "admin_home admin_office admin_office_status admin_user": {"boss"},
+            "rate_list rate_new rate_built_in rate_detail": {"boss"},
+            "rate_publish rate_withdraw rate_discard": {"boss"},
+        }
+        allowed = {name: who for names, who in pages.items() for name in names.split()}
+        self.assertEqual(set(allowed), {page.name for page in urlpatterns})
+        for person in office | {"boss"}:
+            self.sign_in(person)
+            for page in urlpatterns:
+                with self.subTest(person=person, page=page.name):
+                    args = [case.pk] if "<" in str(page.pattern) else []
+                    answer = self.client.get(reverse(page.name, args=args))
+                    refused = answer.status_code == 403
+                    self.assertEqual(refused, person not in allowed[page.name])
+
+    def test_an_administrator_cannot_be_changed_from_the_portal(self):
+        self.sign_in("boss")
+        boss = User.objects.get(username="boss")
+        for action in ("password", "disable"):
+            url = reverse("admin_user", args=[boss.pk])
+            self.assertEqual(self.client.post(url, {"action": action}).status_code, 404)
+        boss.refresh_from_db()
+        self.assertTrue(boss.is_active and boss.check_password(PASSWORD))
+
     def test_closed_office_is_blocked_at_once(self):
         self.sign_in("staff")
         Office.objects.filter(pk=self.a.pk).update(active=False)
@@ -170,6 +200,34 @@ class AccessTests(Base):
         self.assertEqual(
             self.sign_in("staff", reply.context["password"]).status_code, 302
         )
+
+
+    def test_a_username_can_be_typed_in_any_way(self):
+        for name in ("STAFF", " Staff ", "ｓtaff"):  # the last has a wide letter
+            self.assertEqual(self.sign_in(name).status_code, 302, name)
+
+    def test_the_lock_counts_every_way_of_typing_a_username(self):
+        for name in ("staff", "Staff", "STAFF", " staff ", "stAff"):
+            response = self.sign_in(name, "wrong")
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(self.sign_in("staff").status_code, 429)
+
+    def test_a_right_password_forgets_the_wrong_ones(self):
+        for name in ("Staff", "staff"):
+            for _ in range(4):
+                self.sign_in(name, "wrong")
+            self.assertEqual(self.sign_in(name).status_code, 302)
+
+    def test_old_usernames_with_capitals_can_still_sign_in(self):
+        User.objects.filter(username="staff").update(username="Staff")
+        User.objects.filter(username="viewer").update(username="OTHER")  # a clash
+        lower = import_module("offices.migrations.0008_lower_case_usernames").lower
+        lower(apps, None)
+        self.assertEqual(self.sign_in("Staff").status_code, 302)
+        viewer = User.objects.get(role="viewer")
+        self.assertEqual(viewer.username, f"other-{viewer.pk}")
+        self.assertEqual(self.sign_in(viewer.username).status_code, 302)
+        self.assertEqual(self.sign_in("other").status_code, 302)
 
 
 class AdminPortalTests(Base):
@@ -399,26 +457,84 @@ class HeaderTests(Base):
         self.assertEqual(page["Cache-Control"], "no-store")
 
 
+class ProductionTests(SimpleTestCase):
+    """The settings of a real server, read in a new process without APP_DEV."""
+
+    def start(self, code, **env):
+        kept = {k: v for k, v in os.environ.items() if not k.startswith("APP_")}
+        return subprocess.run(
+            [sys.executable, "-c", "import django; django.setup()\n" + code],
+            cwd=settings.BASE_DIR,
+            env=kept | {"DJANGO_SETTINGS_MODULE": "config.settings"} | env,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_only_https_and_short_sessions(self):
+        done = self.start(
+            "import json\n"
+            "from django.conf import settings as s\n"
+            "from django.test import Client\n"
+            "host = {'host': 'lease.example.in'}\n"
+            "plain = Client().get('/login/', headers=host)\n"
+            "safe = Client().get('/login/', headers=host, secure=True)\n"
+            "print(json.dumps({\n"
+            "    'plain': [plain.status_code, plain['Location']],\n"
+            "    'safe': [safe.status_code, safe['Strict-Transport-Security']],\n"
+            "    'csrf cookie': bool(safe.cookies['csrftoken']['secure']),\n"
+            "    'session cookie': [s.SESSION_COOKIE_SECURE, s.SESSION_COOKIE_HTTPONLY],\n"
+            "    'session': [s.SESSION_COOKIE_AGE, s.SESSION_EXPIRE_AT_BROWSER_CLOSE],\n"
+            "    'debug': s.DEBUG,\n"
+            "}))",
+            APP_SECRET_KEY="x",
+            APP_HOSTS="lease.example.in",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            json.loads(done.stdout),
+            {
+                "plain": [301, "https://lease.example.in/login/"],
+                "safe": [200, "max-age=31536000"],
+                "csrf cookie": True,
+                "session cookie": [True, True],
+                "session": [3600, True],
+                "debug": False,
+            },
+        )
+
+    def test_no_start_without_a_key(self):
+        done = self.start("")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("Set APP_SECRET_KEY", done.stderr)
+
+
 class SessionTests(Base):
-    def test_a_disabled_login_does_not_come_back_by_itself(self):
+    def check_signed_out(self, name, *args, **data):
+        """The administrator works on another computer, so nobody signs out here."""
         self.sign_in("staff")
-        old = self.client.cookies["sessionid"].value
-        staff = User.objects.get(username="staff")
-        self.sign_in("boss")
-        for action in ["disable", "enable"]:
-            self.client.post(reverse("admin_user", args=[staff.pk]), {"action": action})
-        self.client.cookies["sessionid"] = old
+        boss = Client()
+        boss.post(reverse("login"), {"username": "boss", "password": PASSWORD})
+        self.assertEqual(self.client.get(reverse("case_list")).status_code, 200)
+        [(field, values)] = data.items()
+        for value in values:  # off and on again
+            answer = boss.post(reverse(name, args=args), {field: value})
+            self.assertEqual(answer.status_code, 302)
         self.assertEqual(self.client.get(reverse("case_list")).status_code, 302)
+        self.assertEqual(boss.get(reverse("admin_home")).status_code, 200)
+
+    def test_a_disabled_login_does_not_come_back_by_itself(self):
+        staff = User.objects.get(username="staff")
+        self.check_signed_out("admin_user", staff.pk, action=["disable", "enable"])
 
     def test_a_closed_office_is_signed_out(self):
+        self.check_signed_out("admin_office_status", self.a.pk, active=["0", "1"])
+
+    def test_a_new_password_signs_the_person_out(self):
+        staff = User.objects.get(username="staff")
         self.sign_in("staff")
-        old = self.client.cookies["sessionid"].value
-        self.sign_in("boss")
-        for active in ["0", "1"]:
-            url = reverse("admin_office_status", args=[self.a.pk])
-            self.client.post(url, {"active": active})
-        self.assertEqual(self.client.get(reverse("admin_home")).status_code, 200)
-        self.client.cookies["sessionid"] = old
+        boss = Client()
+        boss.post(reverse("login"), {"username": "boss", "password": PASSWORD})
+        boss.post(reverse("admin_user", args=[staff.pk]), {"action": "password"})
         self.assertEqual(self.client.get(reverse("case_list")).status_code, 302)
 
     def test_the_own_password_cannot_be_guessed(self):
