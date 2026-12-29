@@ -40,19 +40,26 @@ undo() {
     echo "The restore failed. Putting everything back." >&2
     if [ "$stopped" != no ]; then
         if ! exists "$OLD"; then
-            echo "PostgreSQL does not answer. Look for the databases $LIVE, $OLD and $NEW." >&2
+            echo "PostgreSQL does not answer, so nothing could be put back. When it runs again, look at" >&2
+            echo "the databases with: sudo -u postgres psql -l" >&2
+            echo "$LIVE is always a complete database, because the renaming happens in one step." >&2
+            echo "If there is $OLD, the restore was finished. If $NEW remains, remove it with" >&2
+            echo "  sudo -u postgres dropdb $NEW" >&2
+            echo "and start again. Start the site with: sudo systemctl start airoffice" >&2
             exit 1
         fi
         if [ "$found" = 1 ]; then
             systemctl stop airoffice
             if ! rename "$LIVE" "$NEW" "$OLD" "$LIVE"; then
-                echo "The databases could not be renamed back. The one from before is $OLD." >&2
+                echo "The databases could not be renamed back. $LIVE has the restored data and is" >&2
+                echo "complete. The data from before is in $OLD. The site is stopped. Start it" >&2
+                echo "with the restored data: sudo systemctl start airoffice" >&2
                 exit 1
             fi
         fi
     fi
     [ "$made" = no ] || postgres dropdb --if-exists "$NEW" ||
-        echo "Remove the unfinished database $NEW by hand." >&2
+        echo "$NEW remains. Remove it with: sudo -u postgres dropdb $NEW" >&2
     if [ "$stopped" = active ]; then
         systemctl start airoffice || echo "The service did not start again." >&2
     fi
@@ -64,7 +71,9 @@ trap 'exit 1' INT TERM HUP
 
 exists "$NEW"
 if [ "$found" != 0 ]; then
-    echo "The database $NEW exists already, perhaps from a stopped restore. Look at it, then remove it." >&2
+    echo "$NEW remains from a restore that was stopped. The site does not use it. Remove it with" >&2
+    echo "  sudo -u postgres dropdb $NEW" >&2
+    echo "and start again." >&2
     exit 1
 fi
 "$MANAGE" restore_check "$FILE"

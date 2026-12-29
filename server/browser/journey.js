@@ -12,7 +12,15 @@ let bad = 0;
 const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen))); };
 
 (async () => {
-  if (!fs.existsSync(path.join(server, 'private/sheet.html'))) throw new Error('Copy the built sheet to server/private/sheet.html first.');
+  // An older copy would pass or fail for the wrong reason. This is what build.py makes now.
+  const root = path.join(server, '..'), read = f => fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n') : '';
+  const now = read('src/sheet.html').replace('{{BUILDING_INSPECTION_BASE64}}', () => fs.readFileSync(path.join(root, 'src/building-inspection.html')).toString('base64'));
+  if (read('dist/Lease_Calculation_Sheet.html') !== now || read('server/private/sheet.html') !== now) {
+    console.error('server/private/sheet.html is not the sheet in src/, so this would test an old one. In the main folder run:\n'
+      + '  npm run build && mkdir -p server/private && cp dist/Lease_Calculation_Sheet.html server/private/sheet.html\n'
+      + 'On Windows:\n  py build.py\n  if not exist server\\private mkdir server\\private\n  copy dist\\Lease_Calculation_Sheet.html server\\private\\sheet.html');
+    process.exitCode = 1; return;
+  }
   manage('migrate', '-v0'); manage('create_demo');
   const app = spawn(python, ['manage.py', 'runserver', String(port), '--noreload'], { cwd: server, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; app.stdout.on('data', d => log += d); app.stderr.on('data', d => log += d);
@@ -255,7 +263,36 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const pasted = await boxes.evaluateAll(all => [0, 1, 3, 4].map(n => all[n].value));
     await boxes.nth(0).press('Enter');
     ok('rates can be pasted as a block, and Enter goes to the box below', pasted.join() === block.join() && await boxes.nth(3).evaluate(b => b === document.activeElement), pasted);
+    // Other blocks: amounts with paise, an empty first cell, and one amount alone.
+    const pasteAt = (n, t) => boxes.nth(n).evaluate((box, t) => { box.focus(); box.select(); const data = new DataTransfer(); data.setData('text', t); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, t);
+    const values = () => boxes.evaluateAll(all => all.slice(0, 6).map(b => b.value)), was = await values();
+    await pasteAt(0, '2,130.00\t1890.0\t1810\r\n'); let now = await values();
+    ok('amounts with .00 can be pasted', now.slice(0, 3).join() === '2130,1890,1810', now);
+    await pasteAt(0, '\t1111\t1112\r\n\t1113\t1114\r\n'); now = await values();
+    ok('an empty first cell keeps its place', now.join() === ',1111,1112,,1113,1114', now);
+    await pasteAt(0, '2130.50'); now = await values();
+    ok('paise are not cut off', now[0] === '2130.50' && /Whole rupees only/.test(await boxes.nth(0).locator('..').textContent()), now);
+    await pasteAt(0, '2130.00\r\n'); now = await values(); ok('one amount can be pasted too', now[0] === '2130', now);
+    await pasteAt(0, was.slice(0, 3).join('\t') + '\n' + was.slice(3).join('\t'));
+
+    // Every note stays on its line and inside its cell.
+    const notes = () => admin.page.evaluate(() => [...document.querySelectorAll('.rates td')].slice(0, 40).flatMap(td => {
+      const cell = td.getBoundingClientRect(), box = td.querySelector('input, b').getBoundingClientRect(), under = innerWidth <= 1300;
+      return [...td.querySelectorAll('small')].filter(x => { const r = document.createRange(); r.selectNodeContents(x); const s = r.getBoundingClientRect(); return s.right > cell.right + 0.5 || (under && s.top < box.bottom - 1) || (s.height > 22 && (innerWidth > 640 || x.className === 'old')); }).map(x => x.textContent);
+    }));
+    const narrow = async () => { const wrong = []; for (const width of [1366, 1301, 1300, 1000, 768, 641, 360, 320]) { await admin.page.setViewportSize({ width, height: 800 }); wrong.push(...(await notes()).map(t => width + ': ' + t)); if (await admin.page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wrong.push(width + ' is too wide'); } await admin.page.setViewportSize({ width: 1280, height: 720 }); return wrong; };
+    let broken = await narrow();
+    ok('notes beside the rates stay whole at every width', !broken.length, broken.slice(0, 12));
+
+    // Signed out while typing.
+    await admin.context.clearCookies(); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('#not-sent:not([hidden])');
+    ok('signed out: the rates stay on the page, and it says so', /You were signed out/.test(await admin.page.textContent('#not-sent')) && (await values()).join() === was.join());
+    const back = await admin.context.newPage(), signIn = async who => { await back.goto(site + '/login/'); await back.fill('[name=username]', who); await back.fill('[name=password]', 'demo-' + who); await back.click('main button'); await back.waitForURL(u => !/login/.test(u.pathname)); };
+    await signIn('viewer'); await admin.page.click('text="Save draft"'); await admin.page.waitForFunction(() => /Someone else has signed in/.test(document.getElementById('not-sent').textContent));
+    ok('another login in this browser: nothing is lost either', (await values()).join() === was.join());
+    await admin.context.clearCookies(); await signIn('admin'); await back.close();
     await admin.page.click('text="Save draft"');
+    await admin.page.waitForSelector('text="Draft saved. It is not used until published."');
     ok('the server works out the same change', await boxes.nth(0).locator('..').locator('small').first().textContent() === typing);
     const rate = async (me, date) => { const f = await inspect(me); await f.evaluate(() => doReset()); await f.fill('#f_date', date); return f.evaluate(() => [calc({ type: 'rcc', cls: 0, area: '1', age: '0' }).base, document.querySelector('.period b').textContent, $('#rateNote').hidden]); };
     await staff.sheet(); await staff.tab('buildInsp');
@@ -265,6 +302,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const saveOne = async doc => { bi = await inspect(staff); await bi.evaluate(() => { window.print = () => {}; }); await bi.fill('#f_doc', doc); await bi.locator('#f_doc').blur(); await bi.locator('#items [data-f="area"]').first().fill('1000'); await bi.click('#saveBtn'); await staff.saved(); };
     await saveOne('501');
     await admin.page.click('text="Save and check before publishing"');
+    await admin.page.waitForURL(/publish/); broken = await narrow(); ok('also on the page for checking', !broken.length, broken.slice(0, 12));
     ok('the confirmation counts the changes', /135 of 135 rates/.test(await admin.page.textContent('main')));
     await admin.page.check('[name=checked]'); await admin.page.click('button:text-is("Publish")');
     ok('the rates are published', /16\.08\.2026 to 15\.08\.2027 are published/.test(await admin.page.textContent('main')), (await admin.page.textContent('main')).slice(0, 400));
@@ -292,7 +330,16 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('the records say so too', /Made with withdrawn building rates/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
     await admin.page.click('text="Correct in a new draft"');
     ok('a correction starts from a copy of them', await boxes.nth(0).inputValue() === '2230' && await admin.page.inputValue('[name=start]') === '2026-08-16');
-    await admin.page.click('text="Discard draft"'); await admin.page.click('#confirm-yes');
+    // The question of the browser itself only comes when something typed would be lost.
+    const leaving = []; admin.page.on('dialog', d => { if (d.type() === 'beforeunload') leaving.push(d.message()); });
+    await admin.page.check('#only-changed'); await admin.page.reload();
+    ok('looking at the changed rates only is not typing', leaving.length === 0, leaving);
+    await boxes.nth(0).fill('2231'); await admin.page.reload();
+    ok('a typed rate is', leaving.length === 1, leaving);
+    await boxes.nth(0).fill('2232'); await admin.page.click('text="Discard draft"'); await admin.page.click('.discard ~ dialog button, dialog button:not(#confirm-yes)'); await admin.page.reload();
+    ok('also after the draft was not discarded', leaving.length === 2, leaving);
+    await boxes.nth(0).fill('2233'); await admin.page.click('text="Discard draft"'); await admin.page.click('#confirm-yes'); await admin.page.waitForURL(/rates\/$/);
+    ok('discarding asks once', leaving.length === 2, leaving);
     ok('a draft can be discarded, after a question', /The draft was discarded/.test(await admin.page.textContent('main')));
 
     // ---- No page is wider than the screen ----

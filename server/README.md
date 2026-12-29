@@ -91,8 +91,8 @@ with the sheet; older ones open from Records.
 The first schedule (16.08.2025 to 15.08.2026) is built in. For a new one, an administrator
 opens **Building rates → New rates**. It starts as a copy of the latest rates. Set the
 period and the order, type each new rate, and check the change in rupees and percent.
-A draft is not used until it is published. There is one draft at a time, and it can be
-discarded. A period can be two years at most, and the page warns when it is not one year or
+A draft is not used until it is published. There is one draft at a time. A discarded
+draft stays in the list and can be copied. A period can be two years at most, and the page warns when it is not one year or
 leaves days without rates.
 
 Published rates cannot be changed. To correct a mistake, open them and choose **Withdraw**,
@@ -142,11 +142,11 @@ The list always comes from the server. The sheet's own **Restore backup**, **Und
 There is no build step. `static/app.css` is the whole look, `static/app.js` the small
 helpers, and `static/vendor/` holds the fonts and icons with their licences (`NOTICE`).
 Nothing is loaded from elsewhere, and the pages have no inline script or style.
-A new page extends `base.html` (blocks `title`, `width`, `content`) and uses these parts:
-
 The full sheet has its own look in `src/` (the block `screenLook`, only for screens, so that
 printing and Word files stay the same). On the server `static/sheet-look.css` and
 `sheet-look.js` add our letters and the short top line; `sheet-store.js` only saves.
+
+A new page extends `base.html` (blocks `title`, `width`, `content`) and uses these parts:
 
 | Part | Use |
 |---|---|
@@ -201,13 +201,18 @@ The browser journey uses the whole application with four logins, a running serve
 temporary database. Run it in the main folder:
 
 ```bash
+npm run build && mkdir -p server/private && cp dist/Lease_Calculation_Sheet.html server/private/sheet.html
 npm run test:server
 ```
 
-`offices/tests/lease_cases.json` holds 307 results taken from the original sheet.
-`inspection_cases.json` holds 500 inspections from the page
+The first line matters after every change in `src/`. With an older `private/sheet.html` the
+journey stops and says so. It needs `npm install` and `npx playwright install chromium` once.
+
+`offices/tests/lease_cases.json` holds results taken from the sheet
+(`node tests/make-lease-cases.js`), for `offices/lease.py`.
+`inspection_cases.json` holds inspections from the page
 (`node tests/make-inspection-cases.js`), for `offices/inspection.py`.
-`heir_cases.json` holds 680 heir charts and what the page shows for them
+`heir_cases.json` holds heir charts and what the page shows for them
 (`node tests/make-heir-cases.js`), for `offices/heirs.py`.
 After changing a rule in the sheet, run `npm run build` and the script for that rule in the
 main folder (`node tests/make-lease-cases.js` for a lease), then update the file in

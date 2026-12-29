@@ -77,10 +77,17 @@ names out of PostgreSQL's own log, which otherwise quotes the row that caused an
 ```bash
 cd /opt/airoffice/app/server
 sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py collectstatic --noinput
-sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py get_reader
 sudo deploy/manage.sh migrate
 sudo deploy/manage.sh check --deploy
 sudo deploy/manage.sh create_admin admin
+```
+
+Optional, for Tamil scans. **If this fails, go on.** Scans are then read in English only.
+Run it again later, then `sudo systemctl restart airoffice`:
+
+```bash
+cd /opt/airoffice/app/server
+sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py get_reader
 ```
 
 `check --deploy` gives two warnings, W005 and W021. They are about subdomains and
@@ -145,6 +152,7 @@ waitress-serve --listen=127.0.0.1:8000 \
   have Caddy's address, and five wrong passwords lock that login for everyone. The two
   header names are separated by a space, not a comma, so the quotes are needed.
 - **Body size:** 16 MB, the largest document (15 MB) and its form. Caddy has the same limit.
+  A larger upload is refused. The visitor can see `502` instead of `413`; that is no fault.
 - **16 threads:** the server reads one document at a time, which can take minutes for a
   long scan. Every other upload waits its turn and holds a thread meanwhile. With the
   default of 4, four uploads would stop the whole site; with 16 it takes sixteen. Waiting
@@ -184,6 +192,9 @@ cd /opt/airoffice/app/server
 sudo deploy/manage.sh restore_check /var/backups/airoffice/office-DATE-TIME.dump
 ```
 
+If a message says that `pg_dump` or `pg_restore` is newer than the server, install the
+client programs with the server's version number, such as `postgresql-client-16`.
+
 If this is stopped by force, a database named `ops_restore_check_...` can remain. It is
 a copy and can be dropped.
 
@@ -200,8 +211,15 @@ sudo deploy/restore.sh /var/backups/airoffice/office-DATE-TIME.dump
 The script checks the backup and restores it into `airoffice_new` while the site still
 runs. Only when that is complete does it stop the service for a few seconds, rename the
 live database to `airoffice_old_DATE_TIME`, put the new one in its place and start again.
-If anything fails, it puts everything back and says so. If the server itself goes down
-in the middle, look at `sudo -u postgres psql -l` before you go on.
+If anything fails, it puts everything back and says so.
+
+**If the server itself goes down in the middle**, start it again and look at the list of
+databases with `sudo -u postgres psql -l`. `airoffice` is always a complete database,
+because the renaming happens in one step.
+
+- If there is an `airoffice_old_...` from today, the restore was finished. Go on below.
+- If `airoffice_new` remains, remove it with `sudo -u postgres dropdb airoffice_new` and
+  start again. The site still has the data from before.
 
 Then:
 
@@ -232,11 +250,19 @@ You need three things from the other place: a backup, the settings file (`env`) 
    ( set -e
    cd /opt/airoffice/app/server
    sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py collectstatic --noinput
-   sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py get_reader
    sudo deploy/manage.sh migrate
    sudo install -d -m 750 -o root -g airoffice private
    sudo install -m 640 -o root -g airoffice /path/to/saved/private/*.html private/
    )
+   ```
+
+   Then the optional reader for Tamil scans, outside the block above. **If this fails, go
+   on.** Scans are then read in English only. Run it again later, then
+   `sudo systemctl restart airoffice`:
+
+   ```bash
+   cd /opt/airoffice/app/server
+   sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py get_reader
    ```
 
 4. Do step 6, up to the two `curl` checks.

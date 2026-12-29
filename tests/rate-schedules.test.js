@@ -79,6 +79,43 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
     await f.click('#rateNew'); s = await state(f);
     ok(name + ': the button changes it to the rates in use', s.rate === rate && s.period === period, s);
   }
+
+  // ---- An entry left on screen, while schedules change and the sheet is opened again ----
+  const page = await b.newContext(), tab = await page.newPage(); tab.setDefaultTimeout(8000); tab.on('pageerror', e => errors.push(e.message));
+  await page.route(/^https?:/, r => r.abort());
+  // Playwright can only add scripts, so the newest one counts.
+  const reopen = async sets => {
+    await page.addInitScript(s => { window.__rateHistory = s; }, sets);
+    await tab.goto(SHEET); await tab.click('.tab-btn[data-tab="buildInsp"]');
+    await tab.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; });
+    f = tab.frames().find(x => x !== tab.mainFrame()); await f.evaluate(() => { window.print = () => {}; window.confirm = () => false; }); return state(f);
+  };
+  const leave = () => f.evaluate(() => window.__biSave());
+  const first = { ...wrong, ref: REF, withdrawn: false };
+  for (const how of ['opened', 'saved']) {
+    // Made with the built-in rates, when there were no others.
+    await reopen(null); await fill(f, '20', '2026-09-01'); await f.click('#saveBtn');
+    if (how === 'opened') { await f.evaluate(() => doReset()); await again(); }
+    await leave(); s = await reopen([first]);
+    ok(how + ' with the only rates there were: later rates do not change it', s.value === '₹ 23,80,000' && s.period === OLD && /saved with the building rates for/.test(s.note), s);
+    // Made with the second schedule while it was in use.
+    s = await fill(f, '21', '2026-09-01'); await f.click('#saveBtn');
+    if (how === 'opened') { await f.evaluate(() => doReset()); s = await again(); }
+    ok(how + ' with the rates in use: no note', s.value === '₹ 24,80,000' && !s.note, s);
+    await leave(); s = await reopen([wrong, right]);
+    ok(how + ' with rates that are withdrawn later: the figures and a note stay', s.value === '₹ 24,80,000' && /have been withdrawn since/.test(s.note), s);
+    await f.click('#saveBtn');
+    ok(how + ': saving it again changes nothing', await f.evaluate(() => { const e = entries.find(x => x.doc === '21'); return e.value === 2480000 && e.rates === '2026-08-16#1'; }));
+    await f.click('#rateNew'); await leave(); s = await reopen([wrong, right]);
+    ok(how + ': the button is remembered too', s.value === '₹ 25,00,000' && !s.note, s);
+  }
+  // Only what was saved keeps its rates.
+  await f.evaluate(() => { entries = []; persist(); renderEntries(); });
+  for (const [name, change] of [['never saved', () => {}], ['another date', () => f.fill('#f_date', '2026-09-02')], ['cleared', () => fill(f, '30', '2026-09-01')]]) {
+    await reopen([first]); await fill(f, '30', '2026-09-01'); if (name !== 'never saved') await f.click('#saveBtn');
+    await change(); await leave(); s = await reopen([wrong, right]);
+    ok(name + ': the form takes the new rates', s.value === '₹ 25,00,000' && !s.note, s);
+  }
   ok('no page errors', !errors.length, errors);
   await b.close(); if (bad) process.exitCode = 1;
 })().catch(e => { console.error(e); process.exit(1); });

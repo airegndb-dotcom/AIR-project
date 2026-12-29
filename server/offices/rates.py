@@ -59,6 +59,7 @@ RATE = re.compile("[1-9][0-9]{0,5}")
 
 
 MAX_YEARS = 2
+MOST = 10  # rates named in one warning
 TOO_LONG = f"The period is longer than {MAX_YEARS} years. Please check the last day."
 
 
@@ -72,6 +73,16 @@ def saved():
 def published():
     """Every schedule in use, the earliest first."""
     return sorted([BUILT_IN, *saved().filter(withdrawn_at=None)], key=lambda s: s.start)
+
+
+def draft():
+    return RateSchedule.objects.filter(published_at=None, withdrawn_at=None).first()
+
+
+def discarded():
+    """Drafts that were discarded. They were never used."""
+    rows = RateSchedule.objects.filter(published_at=None, withdrawn_at__isnull=False)
+    return list(rows.select_related("withdrawn_by"))
 
 
 def withdrawn():
@@ -140,9 +151,25 @@ def too_long(start, end):
     return end > last_day(start, MAX_YEARS)
 
 
-def warnings(s):
-    """What to look at once more before publishing."""
-    found = []
+def _jumps(types):
+    """Rates that change by more than half, which is often a slip of a digit."""
+    found = [
+        f"{t['title']}, {row['label']}, {cell['place']}: ₹ {cell['old']} → ₹ {cell['rate']}"
+        for t in types
+        for row in t["rows"]
+        for cell in row["cells"]
+        if abs(cell["change"]) * 2 > cell["old"]
+    ]
+    if not found:
+        return []
+    more = [f"and {len(found) - MOST} more"] if len(found) > MOST else []
+    title = "More than 50% different from before. Please check for a wrong digit:"
+    return ["\n".join([title, *found[:MOST], *more])]
+
+
+def warnings(s, types):
+    """What to look at once more before publishing. types: its table()."""
+    found = _jumps(types)
     if s.end != last_day(s.start):
         days = (s.end - s.start).days + 1
         found.append(
@@ -177,10 +204,10 @@ def problem(s):
     return ""
 
 
-def new_draft(user, source=None):
+def unsaved_draft(user, source=None):
     """A copy of the latest rates, for the year that follows them.
 
-    source: published rates to correct. Then the period and the order are copied too.
+    source: earlier rates to correct. Then the period and the order are copied too.
     """
     latest = published()[-1]
     start = latest.end + timedelta(days=1)
@@ -188,7 +215,13 @@ def new_draft(user, source=None):
         details = {n: getattr(source, n) for n in ("start", "end", "reference", "rates")}
     else:
         details = {"start": start, "end": last_day(start), "rates": latest.rates}
-    return RateSchedule.objects.create(created_by=user, **details)
+    return RateSchedule(created_by=user, **details)
+
+
+def new_draft(user, source=None):
+    draft = unsaved_draft(user, source)
+    draft.save()
+    return draft
 
 
 def _name(kind, place, cls):
