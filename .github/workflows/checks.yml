@@ -2,7 +2,7 @@ name: Checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/all-tabs-on-server]
   pull_request:
 
 permissions:
