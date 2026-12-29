@@ -18,6 +18,7 @@ from datetime import timedelta
 from django.db.models import Q
 from django.utils import timezone
 
+from . import rates
 from .models import Office, SheetItem, record
 
 ENTRY, TOKEN = "villivakkamSavedEntries", "todayTokens"
@@ -304,18 +305,33 @@ def snapshot(user, wanted=None):
     }
 
 
+def _script_json(value):
+    # "<" could otherwise end the script early.
+    return json.dumps(value).replace("<", "\\u003c")
+
+
+def uses_rates(page):
+    """Whether this copy of the sheet knows about later rates. Older copies do not."""
+    found = FRAME.search(page.decode("utf-8", "replace"))
+    return bool(found) and rates.HOOK.encode() in base64.b64decode(found[2])
+
+
 def fill(page, user, script, wanted=None):
     """Adds the saved data and our storage to the page, before the sheet's scripts."""
     if b'id="saveBackupAddon"' not in page or b"<head>" not in page:
         return page  # an older sheet, which has no saving to stand in for
-    # "<" could otherwise end the script early.
-    data = json.dumps(snapshot(user, wanted)).replace("<", "\\u003c")
+    data = _script_json(snapshot(user, wanted))
     start = f'<head><script type="application/json" id="srvData">{data}</script>{script}'
     text = page.decode("utf-8").replace("<head>", start, 1)
 
+    more = rates.for_page()
+    add = FRAME_STORE
+    if more:
+        add += f"<script>{rates.HOOK}={_script_json(more)}</script>"
+
     def frame(match):
         inner = base64.b64decode(match[2]).decode("utf-8")
-        inner = inner.replace("<head>", "<head>" + FRAME_STORE, 1)
+        inner = inner.replace("<head>", "<head>" + add, 1)
         return match[1] + base64.b64encode(inner.encode()).decode() + match[3]
 
     return FRAME.sub(frame, text, count=1).encode()

@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% load rates %}{% block title %}Building rates{% endblock %}
+{% block content %}<div class="bar"><h1>Building rates</h1>
+{% if not draft %}<form method="post" action="{% url 'rate_new' %}">{% csrf_token %}<button class="btn">New rates</button></form>{% endif %}</div>
+{% if old_sheet %}<p class="msg error">The sheet on this server is an older one, which only knows its own rates. Replace server/private/sheet.html with a newer one, or published rates are not used in it.</p>{% endif %}
+<p>The date of inspection decides which rates are used. Figures that are already saved do not change. New rates start as a copy of the latest ones and are not used until published.</p>
+<div class="card scroll"><table><thead><tr><th>Period</th><th>Order</th><th>Status</th></tr></thead>
+{% if draft %}<tr><td><a href="{% url 'rate_detail' draft.pk %}">{{ draft|period }}</a></td><td>{{ draft.reference|default:"Not entered" }}</td><td><span class="tag">Draft</span><br><small>Started by {{ draft.created_by.display_name }}, {{ draft.created_at|date:"d-m-Y H:i" }}</small></td></tr>{% endif %}
+{% for s in schedules %}<tr><td><a href="{% if s.pk %}{% url 'rate_detail' s.pk %}{% else %}{% url 'rate_built_in' %}{% endif %}">{{ s|period }}</a></td><td>{{ s.reference }}</td><td><span class="tag approved">Published</span><br><small>{% if s.pk %}{{ s.published_by.display_name }}, {{ s.published_at|date:"d-m-Y H:i" }}{% else %}Built in{% endif %}</small></td></tr>{% endfor %}
+</table></div>{% endblock %}

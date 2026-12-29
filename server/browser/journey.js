@@ -178,6 +178,41 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     staff.page = await staff.context.newPage(); await staff.sheet();
     ok('closing during a save loses nothing', await staff.value('lrLessor') === 'First half and the rest', await staff.value('lrLessor'));
 
+    // ---- The administrator enters new building rates (invented: every rate 100 more) ----
+    await admin.page.goto(site + '/admin/rates/'); await admin.page.click('text="New rates"');
+    await admin.page.fill('[name=start]', '2026-08-16'); await admin.page.fill('[name=end]', '2027-08-15'); await admin.page.fill('[name=reference]', 'Proc. No. TEST/1/2026 dated 01.08.2026');
+    const boxes = admin.page.locator('#rates input[data-old]');
+    ok('there is a box for each of the 135 rates', await boxes.count() === 135, await boxes.count());
+    await boxes.nth(0).fill('12.5');
+    ok('a rate that is not whole is pointed out at once', /Whole rupees only/.test(await boxes.nth(0).locator('..').textContent()));
+    await boxes.evaluateAll(all => all.forEach(b => { b.value = +b.dataset.old + 100; b.dispatchEvent(new Event('input', { bubbles: true })); }));
+    const typing = await boxes.nth(0).locator('..').locator('small').first().textContent(), counted = await admin.page.textContent('#rate-count');
+    ok('the change shows while typing', typing === '+₹ 100 (+4.7%)' && counted === '135 of 135 rates changed', [typing, counted]);
+    await admin.page.click('text="Save draft"');
+    ok('the server works out the same change', await boxes.nth(0).locator('..').locator('small').first().textContent() === typing);
+    const rate = async (me, date) => { const f = await inspect(me); await f.evaluate(() => doReset()); await f.fill('#f_date', date); return f.evaluate(() => [calc({ type: 'rcc', cls: 0, area: '1', age: '0' }).base, document.querySelector('.period b').textContent, $('#rateNote').hidden]); };
+    await staff.sheet(); await staff.tab('buildInsp');
+    let used = await rate(staff, '2026-09-01');
+    ok('a draft is not used, and the page warns', used[0] === 2130 && !used[2], used);
+    // An inspection saved with the old rates before the new ones are published.
+    const saveOne = async doc => { bi = await inspect(staff); await bi.evaluate(() => { window.print = () => {}; }); await bi.fill('#f_doc', doc); await bi.locator('#f_doc').blur(); await bi.locator('#items [data-f="area"]').first().fill('1000'); await bi.click('#saveBtn'); await staff.saved(); };
+    await saveOne('501');
+    await admin.page.click('text="Save and check before publishing"');
+    ok('the confirmation counts the changes', /135 of 135 rates/.test(await admin.page.textContent('main')));
+    await admin.page.check('[name=checked]'); await admin.page.click('button:text-is("Publish")');
+    ok('the rates are published', /16\.08\.2026 to 15\.08\.2027 are published/.test(await admin.page.textContent('main')), (await admin.page.textContent('main')).slice(0, 400));
+    await staff.sheet(); await staff.tab('buildInsp'); used = await rate(staff, '2026-09-01');
+    ok('the page uses them for a later date', used[0] === 2230 && used[1] === '16.08.2026 to 15.08.2027' && used[2], used);
+    await saveOne('502');
+    used = await rate(staff, '2026-08-15');
+    ok('and the earlier ones for an earlier date', used[0] === 2130 && used[1] === '16.08.2025 to 15.08.2026' && used[2], used);
+    await officer.page.goto(site + '/records/?q=502');
+    ok('the server agrees with figures at the new rates', /Figures checked/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
+    await officer.page.goto(site + '/records/?q=501');
+    ok('an inspection saved before keeps its figures and is pointed out', /Saved with the building rates for 16\.08\.2025/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
+    await officer.page.goto(site + '/history/');
+    ok('publishing is in the history', /Building rates published/.test(await officer.page.textContent('table')));
+
     ok('no script errors', !errors.length, errors);
     const fault = log.search(/" 500 /); ok('no server errors', fault < 0, log.slice(Math.max(0, fault - 300), fault + 3500));
   } catch (error) {

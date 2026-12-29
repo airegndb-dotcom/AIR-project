@@ -7,7 +7,7 @@ Staff sign in with logins that an administrator creates in the admin portal.
 
 | Login | Can do |
 |---|---|
-| Administrator | Creates offices and logins, resets passwords, closes offices. Cannot open calculations |
+| Administrator | Creates offices and logins, resets passwords, closes offices, enters building rates. Cannot open calculations |
 | Officer | Everything staff can do; also approves and reopens, and sees the office history |
 | Staff | Uses every tab of the sheet, and creates and edits draft calculations |
 | Viewer | Reads everything and downloads reports. Nothing they type is saved |
@@ -85,6 +85,24 @@ Pages from before this version kept entries in the browser; those are not moved.
 change. `offices/sheetstore.py` has the rules. The newest 500 entries of each list open
 with the sheet; older ones open from Records.
 
+### Building rates
+
+The first schedule (16.08.2025 to 15.08.2026) is built in. For a new one, an administrator
+opens **Building rates → New rates**. It starts as a copy of the latest rates. Set the
+period and the order, type each new rate, and check the change in rupees and percent.
+A draft is not used until it is published, and after that it cannot be changed or removed.
+Publishing is written to the history of every office.
+
+- The date of inspection decides which rates are used, on the page, in the Word report
+  and when Records checks the figures. Published periods cannot overlap.
+- A date that no schedule covers uses the one before it, with a warning.
+- Saved figures do not change. An inspection saved with other rates than its date has now
+  opens with the rates it was saved with. A button changes it to the new ones.
+- `server/private/sheet.html` must be built from this version or a later one. The Building
+  rates page warns when it is older.
+
+The rules are in `offices/rates.py`. The offline sheet only has the first schedule.
+
 ### Reading documents
 
 Officers and staff also see an **Upload file** column in Present less Document →
@@ -153,7 +171,7 @@ until the tests pass, and change `RULES_VERSION`.
 - Checking the target figures again on the server. Those are worked out by the sheet in
   the browser. Lease pages and heir charts calculate here, and the Records page works out
   each inspection again and warns when the figures differ
-- A screen for changing rates (they are in `offices/lease.py`)
+- A screen for changing the lease rates (they are in `offices/lease.py`)
 - Tamil screens
 - An independent security test, which is needed before real data is used
 - Payments and subscriptions

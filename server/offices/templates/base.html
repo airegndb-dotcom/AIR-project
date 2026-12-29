@@ -13,6 +13,7 @@
   <strong>{% if user.is_admin %}Admin Portal{% else %}{{ user.office.name }}{% endif %}</strong>
   <nav>
     {% if user.is_admin %}<a href="{% url 'admin_home' %}">Offices and logins</a>
+    <a href="{% url 'rate_list' %}">Building rates</a>
     {% else %}<a href="{% url 'case_list' %}">Lease calculations</a>
     <a href="{% url 'sheet' %}">Full sheet</a>
     <a href="{% url 'records' %}">Records</a>

@@ -31,5 +31,10 @@ urlpatterns = [
         views.admin_office_status,
         name="admin_office_status",
     ),
+    path("admin/rates/", views.rate_list, name="rate_list"),
+    path("admin/rates/new/", views.rate_new, name="rate_new"),
+    path("admin/rates/built-in/", views.rate_detail, name="rate_built_in"),
+    path("admin/rates/<int:pk>/", views.rate_detail, name="rate_detail"),
+    path("admin/rates/<int:pk>/publish/", views.rate_publish, name="rate_publish"),
     path("admin/user/<int:pk>/", views.admin_user, name="admin_user"),
 ]

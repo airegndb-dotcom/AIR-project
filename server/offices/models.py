@@ -109,9 +109,7 @@ class SheetItem(models.Model):
 
     office = models.ForeignKey(Office, on_delete=models.PROTECT)
     # Set only for personal areas, such as a person's unfinished forms.
-    owner = models.ForeignKey(
-        User, on_delete=models.PROTECT, null=True, related_name="+"
-    )
+    owner = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name="+")
     area = models.CharField(max_length=40)
     key = models.UUIDField()  # chosen by the page, so a repeated save adds no copy
     title = models.CharField(max_length=200, blank=True)
@@ -146,6 +144,48 @@ class SheetItem(models.Model):
         if self.area == "record":
             return TABS[self.data["tab"]]
         return LISTS.get(self.area) or SHARED.get(self.area, "")
+
+
+class RateSchedule(models.Model):
+    """Building rates for one period, entered by an administrator. See rates.py.
+
+    A draft can be changed. Once published it is used for figures, so it is kept as it is.
+    """
+
+    start = models.DateField()
+    end = models.DateField()
+    reference = models.CharField(max_length=200, blank=True)
+    # {type: [rates of all classes, for each place]}, like inspection.BUILT_IN.
+    rates = models.JSONField()
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    published_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    published_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["start", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end__gte=models.F("start")),
+                name="rates_end_after_start",
+            )
+        ]
+
+    def _refuse_if_published(self):
+        kept = RateSchedule.objects.filter(pk=self.pk, published_at__isnull=False)
+        if kept.exists():
+            raise ValueError("Published rates cannot be changed.")
+
+    def save(self, *args, **kwargs):
+        self._refuse_if_published()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        self._refuse_if_published()
+        return super().delete(*args, **kwargs)
 
 
 class HistoryEntry(models.Model):

@@ -1,5 +1,6 @@
 import json
 import secrets
+from copy import copy
 from datetime import date
 from functools import wraps
 
@@ -23,7 +24,7 @@ from django.utils.html import format_html
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
-from . import heirs, inspection, reader, report, sheetstore, worklist
+from . import heirs, inspection, rates, reader, report, sheetstore, worklist
 from .forms import (
     CaseForm,
     LeaseInputsForm,
@@ -31,10 +32,11 @@ from .forms import (
     NewPasswordForm,
     NewUserForm,
     OfficeForm,
+    RateScheduleForm,
     to_json,
 )
 from .lease import PAYMENT_TYPES, calculate, inr
-from .models import HistoryEntry, LeaseCase, Office, User, record
+from .models import HistoryEntry, LeaseCase, Office, RateSchedule, User, record
 
 # ---- Who may open what ----
 
@@ -452,9 +454,10 @@ def records(request):
     if query:
         items = items.filter(title__icontains=query)
     shown = page(request, items.select_related("updated_by", "approved_by"))
+    schedules = rates.published()
     for item in shown:
         if item.area == sheetstore.INSPECTION:
-            item.figures = figures_note(item.data)
+            item.figures = figures_note(item.data, schedules)
         elif item.area == sheetstore.RECORD and item.data["tab"] == "lease":
             item.figures = dates_note(item.data)
     return render(
@@ -469,10 +472,17 @@ def records(request):
     )
 
 
-def figures_note(data):
+def figures_note(data, schedules):
     """The browser worked out the figures, so they are worked out again here."""
     try:
-        wrong = inspection.check(data)["differs"]
+        wrong = inspection.check(data, schedules)["differs"]
+        if wrong:
+            for other in schedules:
+                if not inspection.check(data, [other])["differs"]:
+                    return (
+                        f"Saved with the building rates for {rates.period(other)}, but "
+                        "other rates now cover its date: " + ", ".join(wrong)
+                    )
     except ValueError:
         return "Figures could not be checked. Open the inspection and save it again."
     return "Figures differ from the rules: " + ", ".join(wrong) if wrong else "ok"
@@ -638,3 +648,149 @@ def admin_user(request, pk):
         record(request.user, done, detail=person.username, office=person.office)
         messages.success(request, f"{person.username}: {done.lower()}.")
     return redirect("admin_office", pk=person.office_id)
+
+
+# ---- Admin portal: building rates ----
+
+
+@admin
+def rate_list(request):
+    files = settings.SHEET_FILE.parent.glob("*.html")
+    old_sheet = not all(sheetstore.uses_rates(f.read_bytes()) for f in files)
+    return render(
+        request,
+        "rate_list.html",
+        {
+            "schedules": reversed(rates.published()),
+            "draft": RateSchedule.objects.filter(published_at=None).first(),
+            "old_sheet": old_sheet,
+        },
+    )
+
+
+@admin
+@require_POST
+def rate_new(request):
+    """Starts a draft with the rates of the latest schedule. There is one at a time."""
+    draft = RateSchedule.objects.filter(published_at=None).first()
+    if not draft:
+        draft = rates.new_draft(request.user)
+    return redirect("rate_detail", pk=draft.pk)
+
+
+@admin
+def rate_detail(request, pk=None):
+    """Shows a schedule. A draft can be changed here."""
+    if pk is None:
+        return render(
+            request,
+            "rate_detail.html",
+            {"s": inspection.BUILT_IN, "types": rates.table(inspection.BUILT_IN.rates)},
+        )
+    s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)
+    if s.published_at:
+        if request.method == "POST":
+            messages.error(request, "These rates are published and cannot be changed.")
+            return redirect("rate_detail", pk=pk)
+        before = rates.previous(s)
+        types = rates.table(s.rates, before.rates)
+        return render(
+            request, "rate_detail.html", {"s": s, "before": before, "types": types}
+        )
+    version = request.POST.get("version", str(s.version))
+    typed, wrong = s.rates, set()
+    # The form writes into its own copy, so the draft here stays as it was saved.
+    form = RateScheduleForm(request.POST or None, instance=copy(s))
+    if request.method == "POST":
+        valid = form.is_valid()
+        typed, wrong = rates.read(request.POST)
+        clash = rates.overlapping(form.instance) if valid else None
+        if version != str(s.version):
+            form.add_error(
+                None,
+                "Someone else changed these rates while you were editing. Nothing was "
+                "saved. Open the page again to see their changes.",
+            )
+        elif clash:
+            form.add_error(
+                "start",
+                f"These days overlap the published rates for {rates.period(clash)}.",
+            )
+        elif wrong:
+            form.add_error(
+                None,
+                f"Nothing was saved. {len(wrong)} of the rates below must be a whole "
+                "number of rupees, 1 or more, typed with digits only.",
+            )
+        elif valid:
+            s = form.save(commit=False)
+            s.rates = typed
+            s.version += 1
+            s.save()
+            messages.success(request, "Draft saved. It is not used until published.")
+            to_publish = "publish" in request.POST
+            return redirect("rate_publish" if to_publish else "rate_detail", pk=pk)
+    before = rates.previous(s)
+    return render(
+        request,
+        "rate_form.html",
+        {
+            "s": s,
+            "form": form,
+            "version": version,
+            "before": before,
+            "types": rates.table(typed, before.rates, wrong),
+        },
+        status=400 if request.method == "POST" else 200,
+    )
+
+
+@admin
+def rate_publish(request, pk):
+    """Shows what will change, and publishes the draft after a confirmation."""
+    # All are locked, so two that overlap cannot be published at the same moment.
+    locked = {s.pk: s for s in RateSchedule.objects.select_for_update().order_by("pk")}
+    s = locked.get(pk)
+    if s is None:
+        raise Http404
+    if s.published_at:
+        messages.error(request, "These rates are published already.")
+        return redirect("rate_detail", pk=pk)
+    problem = rates.problem(s)
+    if problem:
+        messages.error(request, problem)
+        return redirect("rate_detail", pk=pk)
+    before = rates.previous(s)
+    types = rates.table(s.rates, before.rates)
+    changed = sum(cell["change"] != 0 for cell in rates.cells(types))
+    if request.method == "POST":
+        if request.POST.get("version") != str(s.version):
+            messages.error(request, "These rates have changed. Please check them again.")
+            return redirect("rate_publish", pk=pk)
+        if request.POST.get("checked") != "1":
+            messages.error(request, "Tick the box to confirm that you checked the rates.")
+            return redirect("rate_publish", pk=pk)
+        s.published_by, s.published_at = request.user, timezone.now()
+        s.save()
+        # The history belongs to an office, and these rates are used by every office.
+        detail = f"{rates.period(s)}. {s.reference}. {changed} of {rates.COUNT} changed"
+        for office in Office.objects.order_by("pk"):
+            record(request.user, "Building rates published", detail=detail, office=office)
+        messages.success(
+            request,
+            f"The rates for {rates.period(s)} are published. A sheet that is open now "
+            "uses them after it is opened again.",
+        )
+        return redirect("rate_list")
+    return render(
+        request,
+        "rate_publish.html",
+        {
+            "s": s,
+            "before": before,
+            "types": types,
+            "changed": changed,
+            "count": rates.COUNT,
+            "gap": rates.gap(s),
+        },
+    )
