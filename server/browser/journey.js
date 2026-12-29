@@ -146,6 +146,11 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await officer.frame.waitForSelector('#srvState'); bi = await inspect(officer); await officer.page.waitForTimeout(500);
     ok('an inspection opens from the records', await bi.evaluate(() => docFull()) === number, await bi.evaluate(() => docFull()));
 
+    await bi.fill('#f_extent', '4321'); await officer.saved(); officer.asked = [];
+    await officer.page.goto(site + '/records/?kind=building-inspection-entries'); await officer.page.click(`table a:text-is("${number}")`);
+    await officer.page.waitForTimeout(2500);
+    ok('an unfinished inspection is not replaced without asking', officer.asked.some(x => /It replaces the inspection form/.test(x)), officer.asked);
+
     // ---- A viewer ----
     await viewer.sheet();
     ok('a viewer is told that nothing is saved', /View only/.test(await viewer.state()), await viewer.state());
@@ -164,8 +169,20 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('a backup can be downloaded', /\.json$/.test(await reports(staff, '#svDown')));
     await staff.context.setOffline(true); await staff.type('lrLessor', 'Typed offline');
     await staff.frame.waitForFunction(() => /NOT SAVED/.test(document.getElementById('srvState').textContent));
-    await staff.context.setOffline(false); await staff.frame.click('#srvState button:has-text("Try again")'); await staff.saved(); await staff.sheet();
+    await staff.context.setOffline(false); await staff.saved(); await staff.sheet();
     ok('typing during a lost connection is saved later', await staff.value('lrLessor') === 'Typed offline', await staff.value('lrLessor'));
+
+    // The server gets a change, but its answer is lost, and the person changes it back.
+    await staff.type('lrLessor', 'Stays'); await staff.saved();
+    let lost = 0; await staff.context.route('**/sheet/store/', async r => { if (lost++) return r.fallback(); await r.fetch(); await r.abort(); });
+    await staff.type('lrLessor', 'Changed'); await staff.frame.waitForFunction(() => /NOT SAVED/.test(document.getElementById('srvState').textContent));
+    await staff.type('lrLessor', 'Stays'); await staff.saved(); await staff.context.unroute('**/sheet/store/'); await staff.sheet();
+    ok('"Saved" is true after a lost answer', await staff.value('lrLessor') === 'Stays', await staff.value('lrLessor'));
+    // Clear and Undo at once, faster than the answers come.
+    const restart = async button => { await staff.frame.evaluate(() => { window.old = true; }); await staff.frame.click(button); await staff.frame.waitForFunction(() => !window.old && document.readyState === 'complete' && document.getElementById('srvState'), null, { polling: 50 }); };
+    await staff.context.route('**/sheet/store/', async r => { await new Promise(done => setTimeout(done, 400)); await r.continue().catch(() => {}); });
+    await restart('#svClear'); await restart('#svUndo'); await staff.saved(); await staff.context.unroute('**/sheet/store/'); await staff.sheet();
+    ok('Clear and a quick Undo lose nothing', await staff.value('lrLessor') === 'Stays', await staff.value('lrLessor'));
 
     // ---- Leaving right after typing ----
     await staff.type('lrLessor', 'Last words'); await staff.page.goto(site + '/records/'); await staff.sheet(); await staff.saved(); await staff.sheet();

@@ -276,6 +276,30 @@ class CaseTests(Base):
         case.refresh_from_db()
         self.assertEqual(case.lessor, "First")
 
+    def test_saving_twice_makes_one_calculation(self):
+        self.sign_in("staff")
+        page = self.client.get(reverse("case_new")).content.decode()
+        key = page.split('name="form_key" value="')[1].split('"')[0]
+        replies = [
+            self.client.post(reverse("case_new"), FORM | {"form_key": key})
+            for _ in range(2)
+        ]
+        case = LeaseCase.objects.get()
+        for reply in replies:
+            self.assertRedirects(reply, reverse("case_detail", args=[case.pk]))
+        for odd in ["", "x"]:  # still saves
+            self.client.post(reverse("case_new"), FORM | {"form_key": odd})
+        self.assertEqual(LeaseCase.objects.count(), 3)
+
+    def test_the_same_change_sent_twice_is_no_clash(self):
+        case = self.make()
+        url = reverse("case_edit", args=[case.pk])
+        for _ in range(2):
+            reply = self.client.post(url, FORM | {"lessor": "New", "version": 1})
+            self.assertRedirects(reply, reverse("case_detail", args=[case.pk]))
+        case.refresh_from_db()
+        self.assertEqual(case.version, 2)
+
     def test_a_form_opened_by_another_login_is_not_saved(self):
         case = self.make()
         url = reverse("case_edit", args=[case.pk])
