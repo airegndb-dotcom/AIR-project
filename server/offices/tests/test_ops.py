@@ -139,7 +139,8 @@ class BackupTests(TransactionTestCase):
     def test_a_new_file_that_cannot_be_read_back_is_no_backup(self):
         whole = self.make().read_bytes()
         with mock.patch.object(backup, "file_name", return_value="office-new"):
-            for part in (whole[: len(whole) * 9 // 10], whole[:16] + b"x" * 5000):
+            half, end = whole[: len(whole) // 2], whole[:-50]
+            for part in (half, end, whole[:16] + b"x" * 5000):
                 with (
                     self.subTest(size=len(part)),
                     mock.patch.object(
@@ -183,11 +184,12 @@ class BackupTests(TransactionTestCase):
     def test_damaged_and_wrong_files_are_refused(self):
         good = self.make()
         before = databases() if POSTGRES else None
-        cut = self.folder / "cut"
+        cut, end = self.folder / "cut", self.folder / "end"
         cut.write_bytes(good.read_bytes()[: good.stat().st_size // 2])
+        end.write_bytes(good.read_bytes()[:-50])
         other = self.folder / "other"
         other.write_text("not a backup")
-        for file in (cut, other, self.folder / "missing"):
+        for file in (cut, end, other, self.folder / "missing"):
             with self.subTest(file.name), self.assertRaises(CommandError):
                 manage("restore_check", str(file))
         if POSTGRES:

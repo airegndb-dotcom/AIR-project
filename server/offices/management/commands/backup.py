@@ -23,6 +23,15 @@ def is_ready():
     return bool(MigrationRecorder(connection).applied_migrations())
 
 
+def sqlite_is_whole(db, file):
+    # SQLite itself does not notice when only a part of the last page is missing.
+    (size,) = db.execute(
+        "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()"
+    ).fetchone()
+    checked = db.execute("PRAGMA integrity_check").fetchone()
+    return checked == ("ok",) and size == Path(file).stat().st_size
+
+
 def run_postgres(*command, database):
     """Runs a PostgreSQL program. The password is not visible in the process list."""
     db = connection.settings_dict
@@ -120,7 +129,7 @@ class Command(BaseCommand):
         """Reads the whole new file back. restore_check does the full test."""
         if connection.vendor == "sqlite":
             with contextlib.closing(sqlite3.connect(partial)) as copy:
-                good = copy.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+                good = sqlite_is_whole(copy, partial)
         else:
             # The list alone does not notice missing rows, and reading alone accepts a
             # file without any tables.

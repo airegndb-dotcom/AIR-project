@@ -138,13 +138,13 @@ Start it with `claude --agent air-lead`.
 2. Follow [server/README.md](server/README.md) to run it with the demo logins.
 3. Run `manage.py get_reader` once, then the server tests, then `npm test`.
 4. Read [docs/WORKFLOW.md](docs/WORKFLOW.md) for how the parts fit together.
-5. Review and merge the work in this order:
+5. Review and merge the work. Start with 1:
 
    | Pull request | What | Goes into |
    |---|---|---|
    | 1 | The sheet | `main` |
    | 3 | The office server | `main`, after 1 |
-   | 4 | More of the office server | `feature/office-server`, the branch of 3 |
+   | 4 | More of the office server | `feature/office-server`, the branch of 3. Merge it before 3 |
    | none yet | `feature/all-tabs-on-server`: open one | See its history for what it adds |
    | 2 | Record Room page | Separate from the others |
 

@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 from django.db.migrations.loader import MigrationLoader
 
-from .backup import run_postgres
+from .backup import run_postgres, sqlite_is_whole
 
 STARTS_WITH = {"postgresql": b"PGDMP", "sqlite": b"SQLite format 3\0"}
 
@@ -28,7 +28,7 @@ def restored_sqlite(file):
         copy = Path(folder) / "check.sqlite3"
         shutil.copyfile(file, copy)
         with contextlib.closing(sqlite3.connect(copy)) as db:
-            if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            if not sqlite_is_whole(db, copy):
                 raise CommandError("The backup is damaged.")
             yield db
 

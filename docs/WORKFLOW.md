@@ -16,8 +16,9 @@ known issues, and [server/README.md](../server/README.md) has the server setting
 
 The lease, inspection and heir rules exist twice. Figures taken from the sheet prove that
 both give the same answer: `tests/make-lease-cases.js`, `make-inspection-cases.js` and
-`make-heir-cases.js` write them to `server/offices/tests/*_cases.json`. GitHub makes them
-again for each pull request and fails if they differ from the saved ones.
+`make-heir-cases.js` write them to `server/offices/tests/*_cases.json`.
+`npm run test:cases` makes them again and fails if they differ from the saved ones.
+GitHub runs it for each pull request.
 
 ```mermaid
 flowchart LR

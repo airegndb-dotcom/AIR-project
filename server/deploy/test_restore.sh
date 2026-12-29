@@ -11,6 +11,10 @@ if [ -e /opt/airoffice ] || [ -e /etc/airoffice ]; then
     echo "This computer has the office server. Test on another one." >&2
     exit 2
 fi
+if "$PYTHON" -c 'import socket; socket.create_connection(("127.0.0.1", 8000), 2)' 2>/dev/null; then
+    echo "Port 8000 is in use, so the answers would come from another program." >&2
+    exit 2
+fi
 T=$(mktemp -d /var/tmp/airoffice-test.XXXXXX)
 chmod 755 "$T"
 mkdir /opt/airoffice /etc/airoffice "$T/opt" "$T/etc" "$T/bin" "$T/pg" "$T/backups"
@@ -19,7 +23,7 @@ finish() {
     trap - EXIT
     set +e
     if [ -s "$T/pid" ]; then
-        kill "$(cat "$T/pid")" 2>/dev/null
+        kill -KILL "$(cat "$T/pid")" 2>/dev/null
         for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$(cat "$T/pid")" 2>/dev/null && sleep 1; done
     fi
     [ ! -e "$T/pg/data/postmaster.pid" ] || runuser -u postgres -- $PG/pg_ctl -D "$T/pg/data" -m immediate stop >/dev/null
@@ -61,7 +65,13 @@ cat >"$T/bin/systemctl" <<END
 exec 9>&-
 case "\$1" in
 is-active) [ -s "$T/pid" ] ;;
-stop) [ ! -s "$T/pid" ] || { kill "\$(cat "$T/pid")"; : >"$T/pid"; } ;;
+stop)
+    [ -s "$T/pid" ] || exit 0
+    # KILL, because a program started while restore.sh ignores signals ignores them too.
+    # The real systemd starts it afresh.
+    kill -KILL "\$(cat "$T/pid")"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "\$(cat "$T/pid")" 2>/dev/null && sleep 0.5; done
+    : >"$T/pid" ;;
 start)
     if [ -e "$T/no-start" ]; then rm "$T/no-start"; exit 1; fi
     set -a; . /etc/airoffice/env; set +a
@@ -106,10 +116,11 @@ fails() { # WHAT FILE: it must fail and change nothing
     expect "$1: same databases" "$(names)" "$before"
     expect "$1: live data" "$(sql airoffice 'SELECT name FROM offices_office')" "$3"
     expect "$1: service" "$(healthy)" ok
+    kill -0 "$(cat "$T/pid")" || expect "$1: service" "another program answered" "the service"
 }
 
 size=$(stat -c %s "$GOOD")
-head -c $((size * 9 / 10)) "$GOOD" >"$T/backups/damaged"
+head -c $((size - 100)) "$GOOD" >"$T/backups/damaged"
 fails "a damaged file" "$T/backups/damaged" After
 expect "a damaged file does not stop the service" "$(cat "$T/pid")" "$pid"
 
@@ -117,6 +128,15 @@ as_postgres createdb airoffice_new
 fails "a remaining airoffice_new" "$GOOD" After
 expect "a remaining airoffice_new does not stop the service" "$(cat "$T/pid")" "$pid"
 as_postgres dropdb airoffice_new
+
+# Can be restored without an error, but is not complete. Only restore_check notices.
+as_postgres createdb --owner=airoffice --template=template0 --encoding=UTF8 --locale=C.UTF-8 empty
+as_postgres pg_restore --no-owner --role=airoffice -d empty <"$GOOD"
+sql empty "DELETE FROM offices_user"
+sleep 1
+USE_DB=empty $manage backup "$T/backups"
+as_postgres dropdb empty
+fails "a backup without logins" "$(newest)" After
 
 # Passes restore_check, but its rows are refused in airoffice_new.
 as_postgres createdb --owner=airoffice --template=template0 --encoding=UTF8 --locale=C.UTF-8 odd

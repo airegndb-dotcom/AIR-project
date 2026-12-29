@@ -50,12 +50,7 @@ jobs:
       - run: npm test
       # The lease, inspection and heir rules exist twice. The server is tested against
       # these figures, so they must be the ones that the sheet gives now.
-      - name: The figures for the server tests are up to date
-        run: |
-          node tests/make-lease-cases.js
-          node tests/make-inspection-cases.js
-          node tests/make-heir-cases.js
-          git diff --exit-code --stat -- server/offices/tests
+      - run: npm run test:cases
 
   server:
     runs-on: ubuntu-latest
