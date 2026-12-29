@@ -92,8 +92,8 @@ On Windows, use `py` for `python3`, `py build.py` for `npm run build`, `set APP_
 2. Change the code until these pass: `npm run build && npm test`, `npm run test:cases`
    (the sheet still gives the results the server is tested with), in `server/`
    `APP_DEV=1 .venv/bin/python manage.py test offices`, and `npm run test:server`.
-   The last one stops when `server/private/sheet.html` is an old build, and prints the
-   commands that renew it. `create_demo` never replaces a sheet that is there.
+   They all test the sheet in `src/`: the last one builds it itself. Your own demo site
+   shows the change after `manage.py create_demo --new-sheet`.
 3. Open a pull request. GitHub runs the same tests, the server ones with both
    SQLite and PostgreSQL.
 

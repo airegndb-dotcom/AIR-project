@@ -53,7 +53,10 @@ Running `create_admin admin` again resets a forgotten administrator password.
 
 Office logins also get a **Full sheet** page, which shows the original one-file
 sheet. It opens first after signing in. **Overview** in the menu shows what is open.
-`create_demo` adds the sample version. Two kinds of files can stand in `server/private/`, which Git ignores:
+`create_demo` adds the sample version. **After a change in `src/`** your demo site keeps the
+old sheet until you run `manage.py create_demo --new-sheet`. It replaces both files of the
+demo office with a new build. Two kinds of files can stand in `server/private/`, which Git
+ignores:
 
 - `sheet.html`: the general sheet, for every office. Build it from this repository. It
   must hold no real data. Its sample rows are not used, and the office's name is put in.
@@ -116,7 +119,8 @@ The rules are in `offices/rates.py`. The offline sheet only has the first schedu
 Officers and staff also see an **Upload file** column in Present less Document →
 Work List. It reads a PDF, photo, scan, Word or text file (15 MB, 30 pages) and
 fills in the empty fields of that row. A field that already has a different value
-is never changed without asking, and neither is a row with another TP No.
+is never changed without asking, and neither is a row with another TP No. **Upload to
+new row** adds a row only when something was found in the file.
 
 The reading happens on this server with `pypdfium2` and `rapidocr`. No outside
 service sees the file and it is not kept. The rules are in `offices/reader.py`.
@@ -132,7 +136,8 @@ If the office has its own version of the sheet, the first officer or staff membe
 it moves its work list rows into the database. After that, every added, changed or deleted row is
 saved automatically and is there after a refresh, for everyone in the office. If
 two people change one row, the second is asked which version to keep. Deleted rows
-are hidden, not erased.
+are hidden, not erased. The line at the top of the sheet says **Saved** only when the
+work list is saved too. A row that the server refuses is named, and the others still go.
 
 The list always comes from the server. The sheet's own **Restore backup**, **Undo** and
 **Clear this tab** buttons therefore do not change the work list here.
@@ -175,6 +180,7 @@ search box finds rows in a list that is all on the page. A new icon is added to
 | `APP_SECRET_KEY` | Long random text, kept private. Required |
 | `APP_HOSTS` | Address of the site, for example `lease.example.in` |
 | `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD`, `APP_DB_HOST`, `APP_DB_PORT` | PostgreSQL database |
+| `APP_SHEETS` | Folder of the sheets, if it is not `server/private/`. The browser journey uses it |
 | `APP_BEHIND_PROXY=1` | Only without Waitress `--trusted-proxy`, when a web server in front handles HTTPS and always sets `X-Forwarded-Proto` itself. Not needed with [HOSTING.md](../docs/HOSTING.md) |
 
 Leave `APP_DEV` unset. [docs/HOSTING.md](../docs/HOSTING.md) has every step for a real
@@ -201,12 +207,11 @@ The browser journey uses the whole application with four logins, a running serve
 temporary database. Run it in the main folder:
 
 ```bash
-npm run build && mkdir -p server/private && cp dist/Lease_Calculation_Sheet.html server/private/sheet.html
 npm run test:server
 ```
 
-The first line matters after every change in `src/`. With an older `private/sheet.html` the
-journey stops and says so. It needs `npm install` and `npx playwright install chromium` once.
+It builds the sheet from `src/` into its own temporary folder, so nothing has to be copied
+before. It needs `npm install` and `npx playwright install chromium` once.
 
 `offices/tests/lease_cases.json` holds results taken from the sheet
 (`node tests/make-lease-cases.js`), for `offices/lease.py`.

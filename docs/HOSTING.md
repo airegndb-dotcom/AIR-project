@@ -288,7 +288,9 @@ cd /opt/airoffice/app/server
 sudo git log -1 --format='The version before: %h'    # note it
 sudo systemctl stop airoffice
 sudo systemctl start airoffice-backup
-sudo ls /var/backups/airoffice | tail -n 1           # note it too
+BACKUP=$(sudo ls /var/backups/airoffice | tail -n 1)
+echo "The backup: $BACKUP"                           # note it too
+sudo deploy/manage.sh restore_check "/var/backups/airoffice/$BACKUP"
 sudo git switch feature/all-tabs-on-server           # later: main
 sudo git pull --ff-only
 sudo /opt/airoffice/venv/bin/pip install -r requirements.txt
@@ -301,7 +303,8 @@ curl --retry 10 --retry-connrefused http://127.0.0.1:8000/health/
 )
 ```
 
-If it stops before `migrate`, go back as below. The site stays away until you do.
+**If it stops anywhere, or the last line is not `ok`, go back as below.** The site stays away
+until you do.
 
 - **An office with its own `private/office-NUMBER.html`** keeps the old sheet: this does
   not change it. Make that office's version again from the new one and install it, or
@@ -312,7 +315,8 @@ If it stops before `migrate`, go back as below. The site stays away until you do
 
 ### Going back
 
-Use the version and the backup that you noted:
+Use the version that you noted. This also works when the update stopped before the backup
+was made:
 
 ```bash
 ( set -e
@@ -326,14 +330,18 @@ sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html pr
 )
 ```
 
-If `migrate` had printed a line with `Applying`, the database must go back too. This also
-starts the service:
+If you copied files from `deploy/` for this update, copy them again now, as in step 6, and
+run `sudo systemctl daemon-reload`.
+
+If `migrate` had printed a line with `Applying`, the database must go back too, to the
+backup that you noted. This also starts the service:
 
 ```bash
 sudo deploy/restore.sh /var/backups/airoffice/office-DATE-TIME.dump
 ```
 
-If not, start it yourself: `sudo systemctl start airoffice`. The next update returns to
+If not, there is nothing to restore. Start the service with `sudo systemctl start airoffice`.
+Then ask `/health/` as in step 6. The next update returns to
 the branch with its `git switch`.
 
 Let `unattended-upgrades` install the security updates of Ubuntu, PostgreSQL and Caddy.
