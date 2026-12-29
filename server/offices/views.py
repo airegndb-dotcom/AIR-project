@@ -14,7 +14,7 @@ from django.contrib.auth.views import LoginView, PasswordChangeView
 from django.contrib.sessions.models import Session
 from django.core.exceptions import PermissionDenied, TooManyFieldsSent
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse, QueryDict
 from django.middleware.csrf import get_token
@@ -35,6 +35,7 @@ from .forms import (
     NewUserForm,
     OfficeForm,
     RateScheduleForm,
+    WithdrawForm,
     to_json,
 )
 from .lease import PAYMENT_TYPES, calculate, inr
@@ -559,10 +560,10 @@ def records(request):
         items = items.filter(title__icontains=query)
     items, status = with_status(request, items)
     shown = page(request, items.select_related("updated_by", "approved_by"))
-    schedules = rates.published()
+    schedules, withdrawn = rates.published(), rates.withdrawn()
     for item in shown:
         if item.area == sheetstore.INSPECTION:
-            item.figures = figures_note(item.data, schedules)
+            item.figures = figures_note(item.data, schedules, withdrawn)
         elif item.area == sheetstore.RECORD and item.data["tab"] == "lease":
             item.figures = dates_note(item.data)
     return render(
@@ -578,10 +579,22 @@ def records(request):
     )
 
 
-def figures_note(data, schedules):
+def figures_note(data, schedules, withdrawn=()):
     """The browser worked out the figures, so they are worked out again here."""
     try:
         wrong = inspection.check(data, schedules)["differs"]
+        # An inspection names the rates it was saved with, but that alone proves nothing.
+        named = rates.named(data, withdrawn)
+        if named:
+            wrong_then = inspection.check(data, [named])["differs"]
+            if wrong_then:
+                return "Figures differ from the rules: " + ", ".join(wrong_then)
+            now = "different with" if wrong else "the same with"
+            changed = ": " + ", ".join(wrong) if wrong else ""
+            return (
+                f"Made with withdrawn building rates ({rates.period(named)}). The "
+                f"figures are {now} the rates for its date now{changed}"
+            )
         if wrong:
             for other in schedules:
                 if not inspection.check(data, [other])["differs"]:
@@ -777,7 +790,9 @@ def rate_list(request):
         request,
         "rate_list.html",
         {
-            "schedules": reversed(rates.published()),
+            "schedules": sorted(
+                rates.published() + rates.withdrawn(), key=lambda s: s.start, reverse=True
+            ),
             "draft": RateSchedule.objects.filter(published_at=None).first(),
             "old_sheet": old_sheet,
         },
@@ -787,11 +802,43 @@ def rate_list(request):
 @admin
 @require_POST
 def rate_new(request):
-    """Starts a draft with the rates of the latest schedule. There is one at a time."""
-    draft = RateSchedule.objects.filter(published_at=None).first()
-    if not draft:
-        draft = rates.new_draft(request.user)
+    """Starts a draft with the rates of the latest schedule, or a copy to correct."""
+    source, copied = None, request.POST.get("copy", "")
+    if copied:
+        if not copied.isascii() or not copied.isdigit() or len(copied) > 18:
+            raise Http404
+        source = get_object_or_404(rates.saved(), pk=copied)
+    try:
+        with transaction.atomic():
+            draft = rates.new_draft(request.user, source)
+    except IntegrityError:
+        # The database allows one draft, also when two people press at the same moment.
+        draft = RateSchedule.objects.filter(published_at=None).first()
+        if not draft:
+            return redirect("rate_list")
+        messages.info(
+            request,
+            f"{draft.created_by.display_name} has started a draft already. There can be "
+            "one at a time. This is it.",
+        )
     return redirect("rate_detail", pk=draft.pk)
+
+
+@admin
+@require_POST
+def rate_discard(request, pk):
+    draft = RateSchedule.objects.select_for_update().filter(pk=pk).first()
+    if draft is None:
+        messages.error(request, "This draft was discarded already.")
+    elif draft.published_at:
+        messages.error(request, "These rates are published, so they were not discarded.")
+    elif request.POST.get("version") != str(draft.version):
+        messages.error(request, "Someone else changed this draft. Please check it again.")
+        return redirect("rate_detail", pk=pk)
+    else:
+        draft.delete()
+        messages.success(request, "The draft was discarded.")
+    return redirect("rate_list")
 
 
 @admin
@@ -810,8 +857,11 @@ def rate_detail(request, pk=None):
             return redirect("rate_detail", pk=pk)
         before = rates.previous(s)
         types = rates.table(s.rates, before.rates)
+        draft = RateSchedule.objects.filter(published_at=None).exists()
         return render(
-            request, "rate_detail.html", {"s": s, "before": before, "types": types}
+            request,
+            "rate_detail.html",
+            {"s": s, "before": before, "types": types, "draft": draft},
         )
     version = request.POST.get("version", str(s.version))
     typed, wrong = s.rates, set()
@@ -864,11 +914,8 @@ def rate_detail(request, pk=None):
 @admin
 def rate_publish(request, pk):
     """Shows what will change, and publishes the draft after a confirmation."""
-    # All are locked, so two that overlap cannot be published at the same moment.
-    locked = {s.pk: s for s in RateSchedule.objects.select_for_update().order_by("pk")}
-    s = locked.get(pk)
-    if s is None:
-        raise Http404
+    # Locked, so nobody can change, discard or publish it at the same moment.
+    s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)
     if s.published_at:
         messages.error(request, "These rates are published already.")
         return redirect("rate_detail", pk=pk)
@@ -888,10 +935,8 @@ def rate_publish(request, pk):
             return redirect("rate_publish", pk=pk)
         s.published_by, s.published_at = request.user, timezone.now()
         s.save()
-        # The history belongs to an office, and these rates are used by every office.
         detail = f"{rates.period(s)}. {s.reference}. {changed} of {rates.COUNT} changed"
-        for office in Office.objects.order_by("pk"):
-            record(request.user, "Building rates published", detail=detail, office=office)
+        record_everywhere(request.user, "Building rates published", detail)
         messages.success(
             request,
             f"The rates for {rates.period(s)} are published. A sheet that is open now "
@@ -907,6 +952,39 @@ def rate_publish(request, pk):
             "types": types,
             "changed": changed,
             "count": rates.COUNT,
-            "gap": rates.gap(s),
+            "warnings": rates.warnings(s),
         },
+    )
+
+
+def record_everywhere(user, action, detail):
+    """The history belongs to an office, and building rates are used by every office."""
+    for office in Office.objects.order_by("pk"):
+        record(user, action, detail=detail, office=office)
+
+
+@admin
+def rate_withdraw(request, pk):
+    """Takes published rates out of use, after a reason and a confirmation."""
+    s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)
+    if not s.published_at or s.withdrawn_at:
+        messages.error(request, "Only rates that are in use can be withdrawn.")
+        return redirect("rate_detail", pk=pk)
+    form = WithdrawForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        reason = form.cleaned_data["reason"]
+        s.withdraw(request.user, reason)
+        detail = f"{rates.period(s)}. {s.reference}. Reason: {reason}"
+        record_everywhere(request.user, "Building rates withdrawn", detail)
+        messages.success(
+            request,
+            f"The rates for {rates.period(s)} are withdrawn. A sheet that is open now "
+            "uses them until it is opened again.",
+        )
+        return redirect("rate_detail", pk=pk)
+    return render(
+        request,
+        "rate_withdraw.html",
+        {"s": s, "instead": rates.without(s), "form": form},
+        status=400 if request.method == "POST" else 200,
     )

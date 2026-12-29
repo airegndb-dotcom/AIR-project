@@ -4,10 +4,10 @@
 <section class="card"><div class="stats"><div class="main"><span>Changed</span><b>{{ changed }} of {{ count }} rates</b></div></div>
 <dl><dt>Period</dt><dd>{{ s|period }}</dd><dt>Order</dt><dd>{{ s.reference }}</dd><dt>Compared with</dt><dd>Rates for {{ before|period }}</dd></dl>
 {% if not changed %}<p class="msg error">{% icon "alert-triangle" %}<span>No rate is different from the ones before.</span></p>{% endif %}
-{% if gap %}<p class="msg warn">{% icon "alert-triangle" %}<span>No rates cover {{ gap }}. Inspections on those days keep using the earlier rates, with a warning.</span></p>{% endif %}
+{% for w in warnings %}<p class="msg warn">{% icon "alert-triangle" %}<span>{{ w }}</span></p>{% endfor %}
 <p class="last">Compare every rate below with the order. The button to publish is at the end of the page.</p></section>
 {% include "_rates.html" %}
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="version" value="{{ s.version }}"><h2>Publish</h2>
-<p>Every office uses these rates for inspections in this period. <b>After publishing they cannot be changed or removed.</b> Inspections that are already saved keep their figures.</p>
+<p>Every office uses these rates for inspections in this period. <b>After publishing they cannot be changed.</b> A mistake can then only be corrected by withdrawing them, with a reason that every office sees. Inspections that are already saved keep their figures.</p>
 <p><label class="check tick"><input type="checkbox" name="checked" value="1" required>I have checked every rate above against the order.</label></p>
 <button class="btn">Publish</button></form>{% endblock %}

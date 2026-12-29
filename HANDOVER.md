@@ -62,6 +62,7 @@ inside `#saveBackupAddon`.
    dates are accepted, with a warning on screen and in the Word report. The owner
    will supply the new schedule. On the office server an administrator can enter it
    under **Building rates**; the date of inspection then decides which rates are used.
+   Published rates cannot be changed, but they can be withdrawn with a reason and replaced.
    The offline sheet still has the first schedule only.
 2. **Heirs who died after the owner.** The share table assumes a deceased child
    died before the owner. The owner chose to keep a warning in the report and

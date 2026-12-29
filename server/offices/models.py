@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils import timezone
 
 
 class Office(models.Model):
@@ -153,7 +154,8 @@ class SheetItem(models.Model):
 class RateSchedule(models.Model):
     """Building rates for one period, entered by an administrator. See rates.py.
 
-    A draft can be changed. Once published it is used for figures, so it is kept as it is.
+    A draft can be changed or discarded. Once published it is used for figures, so its
+    rates stay as they are. A mistake is corrected by withdrawing it and publishing another.
     """
 
     start = models.DateField()
@@ -168,14 +170,30 @@ class RateSchedule(models.Model):
         User, on_delete=models.PROTECT, null=True, related_name="+"
     )
     published_at = models.DateTimeField(null=True)
+    withdrawn_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    withdrawn_at = models.DateTimeField(null=True)
+    withdrawn_reason = models.CharField(max_length=500, blank=True)
 
     class Meta:
         ordering = ["start", "id"]
         constraints = [
+            # The same value for every draft, so there cannot be a second one.
+            models.UniqueConstraint(
+                models.Value(1),
+                condition=models.Q(published_at__isnull=True),
+                name="one_rate_draft",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(withdrawn_at__isnull=True)
+                | models.Q(published_at__isnull=False),
+                name="only_published_rates_withdrawn",
+            ),
             models.CheckConstraint(
                 condition=models.Q(end__gte=models.F("start")),
                 name="rates_end_after_start",
-            )
+            ),
         ]
 
     def _refuse_if_published(self):
@@ -190,6 +208,17 @@ class RateSchedule(models.Model):
     def delete(self, *args, **kwargs):
         self._refuse_if_published()
         return super().delete(*args, **kwargs)
+
+    def withdraw(self, user, reason):
+        """The only change to published rates. It is made once."""
+        now = RateSchedule.objects.filter(
+            pk=self.pk, published_at__isnull=False, withdrawn_at=None
+        )
+        if not now.update(
+            withdrawn_by=user, withdrawn_at=timezone.now(), withdrawn_reason=reason
+        ):
+            raise ValueError("Only published rates can be withdrawn, and only once.")
+        self.refresh_from_db()
 
 
 class HistoryEntry(models.Model):
