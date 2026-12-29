@@ -360,6 +360,16 @@ class PageTests(Base):
                 records = self.client.get(reverse("records"))
                 self.assertContains(records, reverse("record_heirs", args=[saved.pk]))
 
+    def test_the_family_table_suits_a_phone_and_long_families(self):
+        saved = self.add(chart([person("A")] * 12))
+        self.sign_in("viewer")
+        family = self.page(saved).content.decode().split('id="family"')[1]
+        family = family.split("</section>")[0]
+        self.assertIn('<table class="list">', family)
+        self.assertEqual(family.count('<td class="count nowrap">'), 12)
+        self.assertEqual(family.count('data-label="Status"'), 12)
+        self.assertEqual(family.count('data-label="Effective heirs"'), 13)
+
     def test_nobody_else_can_open_it(self):
         saved = self.add()
         self.client.logout()

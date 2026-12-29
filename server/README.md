@@ -208,7 +208,8 @@ npm run test:server
 (`node tests/make-heir-cases.js`), for `offices/heirs.py`.
 After changing a rule in the sheet, run `npm run build` and
 `node tests/make-lease-cases.js` in the main folder, then update `offices/lease.py`
-until the tests pass, and change `RULES_VERSION`.
+until the tests pass, and change `RULES_VERSION`. `npm run test:cases` fails when the
+built sheet no longer gives the results in these three files.
 
 ## Not done yet
 
