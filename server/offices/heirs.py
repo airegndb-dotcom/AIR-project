@@ -9,16 +9,26 @@ Shares are worked out each time a chart is opened and never kept.
 A chart that the page could not have saved is refused with a ValueError.
 """
 
+import itertools
 import json
 import math
 import re
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 
+from django.utils import timezone
+
 from .lease import group
 
 MAX_SIZE = 1_000_000
 MAX_PEOPLE = 500  # sons, daughters, brothers, sisters or wives
+TYPED_NUMBERS = {
+    "heirBros": "Surviving brothers",
+    "heirSis": "Surviving sisters",
+    "heirWives": "Wives surviving",
+    "heirSons": "Sons",
+    "heirDaughters": "Daughters",
+}
 MAX_HEIRS = 200  # of one kind for one person who died: the sheet's own limit
 MAX_GENERATIONS = 50
 MAX_DIGITS = 64
@@ -147,6 +157,10 @@ class _Person:
             count = sum(step["heirs"].values())
         return count
 
+    def gone(self):
+        """The generations that died, one after the other."""
+        return [*itertools.takewhile(lambda step: step["died"], self.chain)]
+
     def takers(self, law, man):
         """branchRecipients(): those who stand in for a child who died."""
         if len(self.chain) > 1 and self.chain[1]["died"]:
@@ -186,6 +200,7 @@ class _Chart:
         self.bros, self.sis = _whole(f, "heirBros"), _whole(f, "heirSis")
         self.wives = _whole(f, "heirWives", least=1)
         self.value = float(_typed(f, "heirPropVal") or 0)
+        self.typed = {name: _typed(f, name) for name in TYPED_NUMBERS}
 
         names = _get(d, "names", dict)
         self.solo = {}
@@ -660,7 +675,45 @@ _RULES = {"hindu": _hindu, "muslim": _muslim, "isa": _isa, "parsi": _parsi}
 # ---- The points to check, as listed in the sheet's Word report ----
 
 
-def _points(c):
+def _bad_date(iso):
+    today = timezone.localdate().isoformat()
+    return bool(iso) and (len(iso) != 10 or iso < "1800" or iso > today)
+
+
+def _siblings(c):
+    names = (("brother", c.bros), ("sister", c.sis))
+    return " and ".join(name + _s(n) for name, n in names if n)
+
+
+def _siblings_share(rows):
+    return any(row[0].startswith(("Brothers", "Sister")) for row in rows)
+
+
+def _nobody(c, rows):
+    """Said in place of an empty list of legal heirs."""
+    if _siblings_share(rows):
+        return (
+            "No spouse, parent or child is entered. The shares go to the "
+            f"{_siblings(c)}."
+        )
+    return "No heirs are entered."
+
+
+def _examples(c):
+    """heirExamples(): entries that the sheet starts with."""
+    out = ["Purchaser's Name"] if c.owner_name == "Sample Owner" else []
+    if c.spouse and c.solo["wife"].name == "Sample Spouse":
+        out.append(c.solo["wife"].label)
+    for p in c.kids:
+        dates = [step["date"] for step in p.chain if step["died"]]
+        if p.name in ("Sample Son", "Sample Daughter") or any(
+            day in ("2020-01-01", "2021-01-01") for day in dates
+        ):
+            out.append(p.label)
+    return out
+
+
+def _points(c, rows):
     if not c.owner:
         return []
     out = []
@@ -672,6 +725,22 @@ def _points(c):
 
     dead = [p for p in c.family if not p.alive]
     kids = [p for p in dead if p.child]
+    if examples := _examples(c):
+        out.append(f"Still example figures: {', '.join(examples)}.")
+
+    def sons_kids(p):
+        heirs = p.chain[0]["heirs"]
+        return 0 if p.sex == "F" else heirs["sons"] + heirs["daughters"]
+
+    # Muslim law: children of sons stand in only when no child is alive. Otherwise a
+    # note under the shares explains it.
+    stand = not any(p.alive for p in c.kids) and any(map(sons_kids, kids))
+
+    def takers(p):
+        if c.law != "muslim":
+            return p.takers(c.law, c.man)
+        return sons_kids(p) if stand else 1
+
     if not c.owner_name:
         out.append("The name of the deceased owner is not entered.")
     if not c.died:
@@ -679,6 +748,8 @@ def _points(c):
             "The owner’s date of death is not entered"
             + (", so the order of deaths cannot be checked." if dead else ".")
         )
+    if _bad_date(c.died):
+        out.append(f"The owner’s date of death cannot be right: {_dmy(c.died)}.")
     add(
         [p for p in kids if not p.count],
         "marked deceased, but no heirs are entered. This branch is counted as 0 heirs "
@@ -686,16 +757,15 @@ def _points(c):
         "marked deceased, but no heirs are entered. These branches are counted as 0 "
         "heirs and have no share in the table.",
     )
-    if c.law != "muslim":
-        start = (
-            "heirs are entered and counted, but none of them takes a share under the "
-            "selected law, so "
-        )
-        add(
-            [p for p in kids if p.count and not p.takers(c.law, c.man)],
-            start + "this branch is not in the share table.",
-            start + "these branches are not in the share table.",
-        )
+    start = (
+        "heirs are entered and counted, but none of them takes a share under the "
+        "selected law, so "
+    )
+    add(
+        [p for p in kids if p.count and not takers(p)],
+        start + "this branch is not in the share table.",
+        start + "these branches are not in the share table.",
+    )
     start = "marked “Surviving” and also marked deceased. The share table treats "
     add(
         [p for p in dead if not p.child],
@@ -718,11 +788,50 @@ def _points(c):
         "date of death is not entered.",
         "dates of death are not entered.",
     )
+    end = " also died, but a date of death is not entered."
+    add(
+        [p for p in dead if any(not step["date"] for step in p.gone()[1:])],
+        "a later generation has" + end,
+        "later generations have" + end,
+    )
+    add(
+        [p for p in dead if any(_bad_date(step["date"]) for step in p.gone())],
+        "a date of death cannot be right.",
+        "dates of death cannot be right.",
+    )
     add(
         [p for p in c.family if not p.name],
         "name is not entered.",
         "names are not entered.",
     )
+    shared = [row[0] for row in rows]
+    parents = [c.solo[k] for k in ("mother", "father") if k in c.solo]
+    start = "counted in the list of legal heirs, but "
+    add(
+        [p for p in parents if p.label not in shared],
+        start + "takes no share under the selected law.",
+        start + "take no share under the selected law.",
+    )
+    if c.family and _siblings_share(rows):
+        out.append(
+            f"The share table also gives a share to the {_siblings(c)}. The list of "
+            "legal heirs does not count them."
+        )
+    wives = c.wives if c.law == "muslim" and c.man and c.spouse else None
+    if wives and wives > 1:
+        out.append(
+            f"The shares are for {wives} wives, but the list of legal heirs counts one "
+            "wife."
+        )
+    used = (c.bros, c.sis, wives, *(sum(p.sex == s for p in c.kids) for s in "MF"))
+    for (name, label), n in zip(TYPED_NUMBERS.items(), used, strict=True):
+        text = c.typed[name]
+        if text and n is not None and float(text) != n:
+            out.append(f"{label}: “{text}” is counted as {n}.")
+    if c.value < 0:
+        out.append(
+            "The property value is below zero, so the amounts are below zero too."
+        )
     return out
 
 
@@ -778,5 +887,6 @@ def work_out(data):
         ],
         "total": {"share": str(total), "percent": _percent(total)} if rows else None,
         "notes": notes,
-        "points": _points(c),
+        "points": _points(c, rows),
+        "nobody": _nobody(c, rows),
     }
