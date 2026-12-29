@@ -790,9 +790,11 @@ def rate_list(request):
         "rate_list.html",
         {
             "schedules": sorted(
-                rates.published() + rates.withdrawn(), key=lambda s: s.start, reverse=True
+                rates.published() + rates.withdrawn() + rates.discarded(),
+                key=lambda s: s.start,
+                reverse=True,
             ),
-            "draft": RateSchedule.objects.filter(published_at=None).first(),
+            "draft": rates.draft(),
             "old_sheet": old_sheet,
         },
     )
@@ -806,13 +808,14 @@ def rate_new(request):
     if copied:
         if not copied.isascii() or not copied.isdigit() or len(copied) > 18:
             raise Http404
-        source = get_object_or_404(rates.saved(), pk=copied)
+        closed = Q(published_at__isnull=False) | Q(withdrawn_at__isnull=False)
+        source = get_object_or_404(RateSchedule.objects.filter(closed), pk=copied)
     try:
         with transaction.atomic():
             draft = rates.new_draft(request.user, source)
     except IntegrityError:
         # The database allows one draft, also when two people press at the same moment.
-        draft = RateSchedule.objects.filter(published_at=None).first()
+        draft = rates.draft()
         if not draft:
             return redirect("rate_list")
         messages.info(
@@ -826,8 +829,8 @@ def rate_new(request):
 @admin
 @require_POST
 def rate_discard(request, pk):
-    draft = RateSchedule.objects.select_for_update().filter(pk=pk).first()
-    if draft is None:
+    draft = get_object_or_404(RateSchedule.objects.select_for_update(), pk=pk)
+    if draft.withdrawn_at and not draft.published_at:
         messages.error(request, "This draft was discarded already.")
     elif draft.published_at:
         messages.error(request, "These rates are published, so they were not discarded.")
@@ -835,8 +838,8 @@ def rate_discard(request, pk):
         messages.error(request, "Someone else changed this draft. Please check it again.")
         return redirect("rate_detail", pk=pk)
     else:
-        draft.delete()
-        messages.success(request, "The draft was discarded.")
+        draft.discard(request.user)
+        messages.success(request, "The draft was discarded. It stays in the list below.")
     return redirect("rate_list")
 
 
@@ -850,18 +853,22 @@ def rate_detail(request, pk=None):
             {"s": inspection.BUILT_IN, "types": rates.table(inspection.BUILT_IN.rates)},
         )
     s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)
-    if s.published_at:
-        if request.method == "POST":
-            messages.error(request, "These rates are published and cannot be changed.")
-            return redirect("rate_detail", pk=pk)
+    closed = s.published_at or s.withdrawn_at
+    if closed and request.method != "POST":
         before = rates.previous(s)
         types = rates.table(s.rates, before.rates)
-        draft = RateSchedule.objects.filter(published_at=None).exists()
         return render(
             request,
             "rate_detail.html",
-            {"s": s, "before": before, "types": types, "draft": draft},
+            {"s": s, "before": before, "types": types, "draft": rates.draft()},
         )
+    lost = ""
+    if closed:
+        # Someone was still typing. That is shown again, and can become a new draft.
+        lost = "Someone else discarded this draft."
+        if s.published_at:
+            lost = "This draft was published already."
+        s = rates.unsaved_draft(request.user)
     version = request.POST.get("version", str(s.version))
     typed, wrong = s.rates, set()
     # The form writes into its own copy, so the draft here stays as it was saved.
@@ -870,7 +877,15 @@ def rate_detail(request, pk=None):
         valid = form.is_valid()
         typed, wrong = rates.read(request.POST)
         clash = rates.overlapping(form.instance) if valid else None
-        if version != str(s.version):
+        if lost and "again" not in request.POST:
+            form.add_error(
+                None,
+                f"{lost} Nothing was saved. What you typed is still below. To keep it as "
+                "a new draft, press Save draft.",
+            )
+        elif lost and rates.draft():
+            form.add_error(None, "Nothing was saved. There is another draft now.")
+        elif not lost and version != str(s.version):
             form.add_error(
                 None,
                 "Someone else changed these rates while you were editing. Nothing was "
@@ -894,7 +909,7 @@ def rate_detail(request, pk=None):
             s.save()
             messages.success(request, "Draft saved. It is not used until published.")
             to_publish = "publish" in request.POST
-            return redirect("rate_publish" if to_publish else "rate_detail", pk=pk)
+            return redirect("rate_publish" if to_publish else "rate_detail", pk=s.pk)
     before = rates.previous(s)
     return render(
         request,
@@ -902,6 +917,7 @@ def rate_detail(request, pk=None):
         {
             "s": s,
             "form": form,
+            "lost": lost,
             "version": version,
             "before": before,
             "types": rates.table(typed, before.rates, wrong),
@@ -915,8 +931,9 @@ def rate_publish(request, pk):
     """Shows what will change, and publishes the draft after a confirmation."""
     # Locked, so nobody can change, discard or publish it at the same moment.
     s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)
-    if s.published_at:
-        messages.error(request, "These rates are published already.")
+    if s.published_at or s.withdrawn_at:
+        done = "published" if s.published_at else "discarded"
+        messages.error(request, f"These rates are {done} already.")
         return redirect("rate_detail", pk=pk)
     problem = rates.problem(s)
     if problem:
@@ -951,7 +968,7 @@ def rate_publish(request, pk):
             "types": types,
             "changed": changed,
             "count": rates.COUNT,
-            "warnings": rates.warnings(s),
+            "warnings": rates.warnings(s, types),
         },
     )
 

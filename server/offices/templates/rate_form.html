@@ -2,10 +2,10 @@
 {% block content %}<p class="back"><a href="{% url 'rate_list' %}">{% icon "arrow-left" %}Building rates</a></p>
 <h1>New building rates <span class="tag">Draft</span></h1>
 {% include "_errors.html" %}
-<form method="post" id="rates">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+<form method="post" id="rates" data-session="{% url 'rate_list' %}">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">{% if lost %}<input type="hidden" name="again" value="1">{% endif %}
 <section class="card"><div class="grid">{% for field in form %}{% include "_field.html" %}{% endfor %}</div>
 <p class="hint">Rates are in ₹ per sq.ft. Each starts as the rate for {{ before|period }}. Type the new rate over it. <b>Enter</b> and the arrow keys go to the box below or above, and a block copied from Excel can be pasted into its first box.</p></section>
 {% include "_rates.html" with edit=True %}
-<div class="stickybar"><button class="btn">Save draft</button><button class="btn plain" name="publish" value="1">Save and check before publishing</button><span id="rate-count" role="status"></span></div>
+<div class="stickybar"><p class="msg error" id="not-sent" role="alert" hidden></p><button class="btn">Save draft</button><button class="btn plain" name="publish" value="1">Save and check before publishing</button><span id="rate-count" role="status"></span></div>
 </form>
-<form method="post" class="discard" action="{% url 'rate_discard' s.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ s.version }}"><button class="plain danger" data-confirm="Discard this draft?" data-confirm-text="Everything typed in it is lost. Published rates stay as they are." data-confirm-yes="Discard draft">Discard draft</button></form>{% endblock %}
+{% if not lost %}<form method="post" class="discard" action="{% url 'rate_discard' s.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ s.version }}"><button class="plain danger" data-confirm="Discard this draft?" data-confirm-text="It is not used any more, but stays in the list and can be copied. What you typed since the last save is lost." data-confirm-yes="Discard draft">Discard draft</button></form>{% endif %}{% endblock %}
