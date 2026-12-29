@@ -1,2 +1,2 @@
-{% extends "base.html" %}{% block width %}narrow{% endblock %}
-{% block content %}<div class="card"><h1>Not allowed</h1><p>Your login does not have permission to do this.</p><p><a href="{% url 'home' %}">Go back</a></p></div>{% endblock %}
+{% extends "base.html" %}{% load ui %}{% block title %}Not allowed{% endblock %}{% block width %}narrow{% endblock %}
+{% block content %}<div class="card notice">{% icon "lock" %}<h1>Not allowed</h1><p>Your login{% if user.is_authenticated %} (role: {{ user.role }}){% endif %} does not have permission to do this. If you need it for your work, ask your administrator.</p><p><a class="btn" href="{% url 'home' %}">Go to the start page</a></p></div>{% endblock %}

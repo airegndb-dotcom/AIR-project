@@ -1,0 +1,3 @@
+<nav class="tabs" aria-label="Status"><a href="{% querystring status=None page=None %}"{% if not status %} aria-current="true"{% endif %}>All</a>
+<a href="{% querystring status='draft' page=None %}"{% if status == "draft" %} aria-current="true"{% endif %}>Draft</a>
+<a href="{% querystring status='approved' page=None %}"{% if status == "approved" %} aria-current="true"{% endif %}>Approved</a></nav>

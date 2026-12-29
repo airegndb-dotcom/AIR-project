@@ -1,11 +1,13 @@
-{% extends "base.html" %}{% load money %}
+{% extends "base.html" %}{% load money ui %}{% block title %}Lease register{% endblock %}
 {% block content %}
-<div class="bar"><h1>Lease calculations</h1>
-<form class="search"><input name="q" value="{{ query }}" aria-label="Search" placeholder="Number, document, lessor or lessee"><button class="plain">Search</button></form>
-{% if user.can_edit %}<a class="btn" href="{% url 'case_new' %}">New calculation</a>{% endif %}</div>
-{% if page.object_list %}<div class="card scroll"><table>
+<div class="bar"><div class="title"><h1>Lease register</h1><p>Leases worked out on this page. Leases saved from the full sheet are under <a href="{% url 'records' %}?kind=lease">Records</a>.</p></div>
+{% if user.can_edit %}<a class="btn" href="{% url 'case_new' %}">{% icon "plus" %}New calculation</a>{% endif %}</div>
+<div class="filters">{% include "_status_filter.html" %}
+<form class="search" role="search">{% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}<input type="search" name="q" value="{{ query }}" aria-label="Search" placeholder="Number, document, lessor or lessee"><button class="plain">{% icon "search" %}Search</button></form></div>
+{% if page.object_list %}<div class="card scroll"><table class="list">
 <thead><tr><th>Number</th><th>Document</th><th>Lessor</th><th>Lessee</th><th class="num">Total payable</th><th>Prepared by</th><th>Status</th></tr></thead>
-{% for c in page %}<tr><td><a href="{% url 'case_detail' c.pk %}">{{ c.number }}</a></td><td>{{ c.document_ref|default:"—" }}</td><td>{{ c.lessor }}</td><td>{{ c.lessee }}</td><td class="num">{{ c.result.total_payable|inr }}</td><td>{{ c.created_by.display_name }}</td><td><span class="tag {{ c.status }}">{{ c.get_status_display }}</span></td></tr>{% endfor %}
+{% for c in page %}<tr><td class="lead nowrap"><a href="{% url 'case_detail' c.pk %}">{{ c.number }}</a></td><td data-label="Document">{{ c.document_ref|default:"—" }}</td><td data-label="Lessor">{{ c.lessor }}</td><td data-label="Lessee">{{ c.lessee }}</td><td class="num" data-label="Total payable">{{ c.result.total_payable|inr }}</td><td class="wide-only" data-label="Prepared by">{{ c.created_by.display_name }}</td><td class="corner" data-label="Status"><span class="tag {{ c.status }}">{{ c.get_status_display }}</span></td></tr>{% endfor %}
 </table></div>{% include "_pages.html" %}
-{% else %}<p class="card">{% if query %}Nothing matches “{{ query }}”.{% else %}No calculations yet.{% endif %}</p>{% endif %}
+{% elif query or status %}<div class="card empty">{% icon "search" %}<h2>Nothing found</h2><p>{% if query %}Nothing matches “{{ query }}”.{% else %}No calculation has this status.{% endif %} <a href="{% url 'case_list' %}">Show all calculations</a></p></div>
+{% else %}<div class="card empty">{% icon "file-text" %}<h2>No calculations yet</h2><p>A calculation works out the stamp duty and registration fee of one lease.</p>{% if user.can_edit %}<p><a class="btn" href="{% url 'case_new' %}">Start the first one</a></p>{% endif %}</div>{% endif %}
 {% endblock %}

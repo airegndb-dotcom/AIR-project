@@ -124,7 +124,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const number = (await row.locator('a').textContent()).trim();
 
     // ---- Approval locks it ----
-    await row.locator('button', { hasText: 'Approve and lock' }).click();
+    await row.locator('button', { hasText: 'Approve and lock' }).click(); await officer.page.click('#confirm-yes');
     ok('the officer approves it', /Approved/.test(await officer.page.textContent('table')));
     await staff.sheet(); await staff.tab('buildInsp'); bi = await inspect(staff);
     await bi.click('.tab[data-tab="entries"]'); await bi.click('#entries [data-del="0"]');
@@ -134,7 +134,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await staff.sheet(); await staff.tab('buildInsp'); bi = await inspect(staff);
     ok('it is put back', await bi.textContent('#entryCount') === '1', await bi.textContent('#entryCount'));
     await officer.page.goto(site + '/records/');
-    await officer.page.fill('input[name=reason]', 'Wrong floor area'); await officer.page.click('text="Reopen"');
+    await officer.page.click('.reopen summary'); await officer.page.fill('input[name=reason]', 'Wrong floor area'); await officer.page.click('text="Reopen"');
     ok('reopening is in the history', await officer.page.goto(site + '/history/').then(async () => /Wrong floor area/.test(await officer.page.textContent('body'))));
     await officer.page.goto(site + '/records/?kind=building-inspection-entries'); await officer.page.click(`table a:text-is("${number}")`);
     officer.frame = await (await officer.page.waitForSelector('iframe.sheet')).contentFrame();
@@ -172,6 +172,31 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await staff.page.close(); await staff.context.unroute('**/sheet/store/'); await new Promise(r => setTimeout(r, 1200));
     staff.page = await staff.context.newPage(); await staff.sheet();
     ok('closing during a save loses nothing', await staff.value('lrLessor') === 'First half and the rest', await staff.value('lrLessor'));
+
+    // ---- The lease form keeps what was typed ----
+    const page = staff.page, dialog = page.locator('dialog');
+    await page.goto(site + '/lease/new/');
+    await page.fill('[name=lessor]', 'Typed before signing out'); await page.fill('[name=lessee]', 'Sample Lessee');
+    await page.fill('[name=start_date]', '2026-04-01'); await page.fill('[name=end_date]', '2029-03-31'); await page.fill('[name=monthly_rent]', '10000');
+    await page.click('.savebar .leave');
+    ok('Cancel asks first', /Leave without saving/.test(await dialog.textContent()));
+    await dialog.locator('text="Keep editing"').click();
+    await staff.context.clearCookies(); await page.click('text="Save calculation"');
+    await page.waitForSelector('#not-sent:not([hidden])');
+    ok('signed out: the form says so and keeps the text', /You were signed out/.test(await page.textContent('#not-sent')) && await page.inputValue('[name=lessor]') === 'Typed before signing out');
+    const again = await staff.context.newPage(); await again.goto(site + '/login/');
+    await again.fill('[name=username]', 'staff'); await again.fill('[name=password]', 'demo-staff'); await again.click('main button'); await again.waitForURL(/sheet/);
+    await page.click('text="Save calculation"'); await page.waitForURL(/lease\/\d+\/$/);
+    ok('after signing in again it is saved', /Typed before signing out/.test(await page.textContent('main')));
+
+    // ---- Other pages ----
+    await viewer.page.goto(site + '/sheet/');
+    ok('a viewer is told that nothing is saved', await viewer.page.isVisible('text="View only: nothing you type is saved"'));
+    await admin.page.goto(site + '/admin/'); await admin.page.click('table a');
+    await admin.page.click('tr:has-text("Demo Viewer") >> text="Reset password"');
+    ok('resetting a password asks first', /Reset the password of Demo Viewer/.test(await admin.page.locator('dialog').textContent()));
+    await admin.page.keyboard.press('Escape'); await admin.page.waitForSelector('dialog', { state: 'detached' });
+    ok('Escape cancels it', await admin.page.locator('dialog').count() === 0 && /\/admin\/office\//.test(admin.page.url()));
 
     ok('no script errors', !errors.length, errors);
     const fault = log.search(/" 500 /); ok('no server errors', fault < 0, log.slice(Math.max(0, fault - 300), fault + 3500));

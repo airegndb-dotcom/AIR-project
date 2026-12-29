@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% load ui %}{% block title %}Page not found{% endblock %}{% block width %}narrow{% endblock %}
+{% block content %}<div class="card notice">{% icon "search" %}<h1>Page not found</h1><p>The address may be wrong, or the record belongs to another office.</p><p><a class="btn" href="{% url 'home' %}">Go to the start page</a></p></div>{% endblock %}

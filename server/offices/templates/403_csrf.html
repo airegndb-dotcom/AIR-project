@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% load ui %}{% block title %}This page was open too long{% endblock %}{% block width %}narrow{% endblock %}
+{% block content %}<div class="card notice">{% icon "history" %}<h1>This page was open too long</h1><p>Nothing was saved. Open the sign-in page again and repeat the last step.</p><p><a class="btn" href="{% url 'login' %}">Open the sign-in page</a></p><p class="hint">If you see this every time, cookies are switched off in this browser.</p></div>{% endblock %}

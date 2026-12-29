@@ -1,31 +1,39 @@
-{% load static %}<!doctype html>
+{% load static ui %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Lease Calculation{% endblock %}</title>
+<link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
 <link rel="stylesheet" href="{% static 'app.css' %}">
 <script src="{% static 'app.js' %}" defer></script>
 </head>
-<body>
+<body class="{% block body %}{% endblock %}">
+<a class="skip" href="#main">Skip to the content</a>
 {% if user.is_authenticated %}
-<header>
-  <strong>{% if user.is_admin %}Admin Portal{% else %}{{ user.office.name }}{% endif %}</strong>
-  <nav>
-    {% if user.is_admin %}<a href="{% url 'admin_home' %}">Offices and logins</a>
-    {% else %}<a href="{% url 'case_list' %}">Lease calculations</a>
-    <a href="{% url 'sheet' %}">Full sheet</a>
-    <a href="{% url 'records' %}">Records</a>
-    {% if user.is_officer %}<a href="{% url 'history' %}">History</a>{% endif %}{% endif %}
-  </nav>
-  <div class="me"><span>{{ user.display_name }}</span>
-    <a href="{% url 'password_change' %}">Password</a>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Sign out</button></form>
-  </div>
+<header class="top">
+  <a class="brand" href="{% url 'home' %}">{% icon "certificate" %}<strong>{% if user.is_admin %}Admin Portal{% else %}{{ user.office.name }}{% endif %}</strong></a>
+  {% if not user.must_change_password %}<button type="button" class="menu-button" aria-expanded="false" aria-controls="menu">{% icon "menu-2" %}Menu</button>
+  <nav id="menu" aria-label="Main">
+    {% if user.is_admin %}{% navlink "admin_home" "building" "Offices and logins" "admin_" %}
+    {% else %}{% navlink "dashboard" "layout-dashboard" "Overview" %}
+    {% navlink "sheet" "table" "Full sheet" %}
+    {% navlink "case_list" "file-text" "Lease register" "case_" %}
+    {% navlink "records" "folder" "Records" %}
+    {% if user.is_officer %}{% navlink "history" "history" "History" %}{% endif %}{% endif %}
+  </nav>{% endif %}
+  <details class="me">
+    <summary>{% icon "user" %}<span class="who"><span>{{ user.display_name }}</span> <small>{{ user.role|title }}</small></span>{% icon "chevron-down" %}</summary>
+    <div class="drop">
+      <p><b>{{ user.display_name }}</b><br><small>{{ user.username }} · {{ user.role|title }}</small></p>
+      <a href="{% url 'password_change' %}">{% icon "key" %}Change password</a>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>{% icon "logout" %}Sign out</button></form>
+    </div>
+  </details>
 </header>
 {% endif %}
-<main class="{% block width %}{% endblock %}">
-{% for m in messages %}<p class="msg {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
+<main id="main" tabindex="-1" class="{% block width %}{% endblock %}">
+{% for m in messages %}<p class="msg {{ m.tags }}" role="{% if m.level_tag == 'error' %}alert{% else %}status{% endif %}">{% if m.level_tag == "error" %}{% icon "alert-circle" %}{% else %}{% icon "circle-check" %}{% endif %}<span>{{ m }}</span></p>{% endfor %}
 {% block content %}{% endblock %}
 </main>
 </body>

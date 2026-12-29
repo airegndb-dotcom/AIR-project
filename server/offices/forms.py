@@ -4,7 +4,7 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.core.exceptions import ValidationError
 
-from .lease import PAYMENT_TYPES
+from .lease import PAYMENT_TYPES, quantity
 from .models import LeaseCase, Office, User
 
 MAX_AMOUNT = 1e12
@@ -13,6 +13,11 @@ START_YEARS = range(1900, 2201)
 
 
 class LoginForm(AuthenticationForm):
+    error_messages = AuthenticationForm.error_messages | {
+        "invalid_login": "This username and password do not match, or the login has "
+        "been disabled. Check both, or ask your administrator."
+    }
+
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
         if user.office and not user.office.active:
@@ -20,11 +25,33 @@ class LoginForm(AuthenticationForm):
 
 
 class NewPasswordForm(PasswordChangeForm):
+    def validate_password_for_user(self, user, password_field_name=None):
+        # A weak password is explained at the first box, where it has to be changed.
+        super().validate_password_for_user(user, "new_password1")
+
     def clean_new_password1(self):
         password = self.cleaned_data["new_password1"]
         if self.user.check_password(password):
             raise ValidationError("Choose a password different from the current one.")
         return password
+
+
+def limits(minimum, maximum):
+    return {
+        "min_value": f"This cannot be less than {quantity(minimum)}.",
+        "max_value": f"This cannot be more than {quantity(maximum)}.",
+        "invalid": "Enter a number.",
+    }
+
+
+def plain(value):
+    """25000.0 is shown as 25000."""
+    return value if value is None else str(value).removesuffix(".0")
+
+
+class PlainNumber(forms.NumberInput):
+    def format_value(self, value):
+        return plain(super().format_value(value))
 
 
 def number(label, initial=0, step="any", maximum=MAX_AMOUNT, minimum=0):
@@ -33,7 +60,8 @@ def number(label, initial=0, step="any", maximum=MAX_AMOUNT, minimum=0):
         initial=initial,
         min_value=minimum,
         max_value=maximum,
-        widget=forms.NumberInput(attrs={"step": step}),
+        error_messages=limits(minimum, maximum),
+        widget=PlainNumber(attrs={"step": step}),
     )
 
 
@@ -41,6 +69,21 @@ def day(label):
     return forms.DateField(
         label=label, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
     )
+
+
+GROUPS = {
+    "Term and rent": (
+        "start_date",
+        "end_date",
+        "monthly_rent",
+        "extent",
+        "escalation",
+        "esc_interval",
+        "esc_unit",
+    ),
+    "Parking": ("car_count", "car_rate", "bike_count", "bike_rate"),
+    "Maintenance": ("maint_mode", "maint_rate", "maint_fixed"),
+}
 
 
 class LeaseInputsForm(forms.Form):
@@ -68,10 +111,19 @@ class LeaseInputsForm(forms.Form):
 
     def __init__(self, data=None, *args, payments=(), **kwargs):
         super().__init__(data, *args, **kwargs)
-        self.payment_rows = [tuple(p) for p in payments]
+        self.payment_rows = [(kind, plain(amount)) for kind, amount in payments]
         if data is not None:
             kinds, amounts = data.getlist("pay_type"), data.getlist("pay_amount")
             self.payment_rows = list(zip(kinds, amounts, strict=False))
+
+    def groups(self):
+        """The fields under their headings. New fields go into the last group."""
+        groups, last = [], "Tax and stamp already paid"
+        rest = list(self.fields)
+        for title, names in GROUPS.items():
+            groups.append((title, [self[n] for n in names]))
+            rest = [n for n in rest if n not in names]
+        return [*groups, (last, [self[n] for n in rest])]
 
     def clean(self):
         data = super().clean()
@@ -82,7 +134,9 @@ class LeaseInputsForm(forms.Form):
             elif start.year not in START_YEARS or end.year > start.year + MAX_YEARS:
                 self.add_error("end_date", "Please check these dates.")
         payments = []
-        amount_field = forms.FloatField(min_value=0, max_value=MAX_AMOUNT)
+        amount_field = forms.FloatField(
+            min_value=0, max_value=MAX_AMOUNT, error_messages=limits(0, MAX_AMOUNT)
+        )
         if len(self.payment_rows) > 50:
             raise ValidationError("Too many payments.")
         for kind, amount in self.payment_rows:
@@ -114,6 +168,9 @@ class OfficeForm(forms.ModelForm):
         model = Office
         fields = ["name"]
         labels = {"name": "Office name"}
+        error_messages = {
+            "name": {"unique": "There is already an office with this name."}
+        }
 
 
 class NewUserForm(forms.ModelForm):
@@ -122,11 +179,19 @@ class NewUserForm(forms.ModelForm):
     class Meta:
         model = User
         fields = ["first_name", "username", "role"]
-        help_texts = {"username": "Letters, numbers and . _ - only. Used to sign in."}
+        help_texts = {
+            "username": "Letters, numbers and . _ - only. Used to sign in.",
+            "role": "An officer can do everything staff can, and also sees the history.",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["role"].choices = User.OFFICE_ROLES
+        # Shorter than in the model, so that they are not cut off on a phone.
+        self.fields["role"].choices = [
+            (User.OFFICER, "Officer: approves"),
+            (User.STAFF, "Staff: creates and edits"),
+            (User.VIEWER, "Viewer: reads only"),
+        ]
         self.fields["role"].initial = User.STAFF
 
     def clean_username(self):

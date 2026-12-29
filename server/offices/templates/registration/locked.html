@@ -1,2 +1,3 @@
-{% extends "base.html" %}{% block width %}narrow{% endblock %}
-{% block content %}<div class="card"><h1>Too many attempts</h1><p>This username is locked on this computer for 15 minutes. Then try again, or ask your administrator to reset the password.</p></div>{% endblock %}
+{% extends "base.html" %}{% load ui %}{% block title %}Sign-in is locked{% endblock %}{% block width %}narrow{% endblock %}
+{% block content %}{% include "registration/_brand.html" %}<div class="card notice">{% icon "lock" %}<h1>Too many attempts</h1><p>{% if username %}The username <b>{{ username }}</b>{% else %}This username{% endif %} is locked on this computer for 15 minutes, because a wrong password was entered too often.</p>
+<p><b>What you can do:</b> wait 15 minutes and sign in again, or ask your administrator to reset the password. A reset ends the lock at once.</p><p><a class="btn plain" href="{% url 'login' %}">Back to sign in</a></p></div>{% endblock %}

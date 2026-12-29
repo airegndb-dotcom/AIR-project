@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load money ui %}{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="bar"><div class="title"><h1>Overview</h1><p>{% now "l, j F Y" %}</p></div>
+{% if user.can_edit %}<a class="btn plain" href="{% url 'case_new' %}">{% icon "plus" %}New calculation</a>{% endif %}
+<a class="btn" href="{% url 'sheet' %}">{% icon "table" %}Open the full sheet</a></div>
+<ul class="counts">
+<li><a href="{% url 'case_list' %}?status=draft"><b>{{ cases.draft }}</b><span>Draft leases</span></a></li>
+<li><a href="{% url 'case_list' %}?status=approved"><b>{{ cases.approved }}</b><span>Approved leases</span></a></li>
+<li><a href="{% url 'records' %}?status=draft"><b>{{ saved.draft }}</b><span>Records to check</span></a></li>
+<li><a href="{% url 'records' %}?status=approved"><b>{{ saved.approved }}</b><span>Approved records</span></a></li>
+</ul>
+<div class="halves">
+<section class="card scroll"><h2>Draft leases</h2>
+{% if drafts %}<table><thead><tr><th>Number</th><th>Lessor and lessee</th><th class="num">Payable</th></tr></thead>{% for c in drafts %}<tr><td class="nowrap"><a href="{% url 'case_detail' c.pk %}">{{ c.number }}</a></td><td>{{ c.lessor }}<small class="under">{{ c.lessee }}</small></td><td class="num">{{ c.result.total_payable|inr }}</td></tr>{% endfor %}</table>
+{% else %}<p class="hint">No drafts are open.{% if user.can_edit %} <a href="{% url 'case_new' %}">Start a calculation</a>{% endif %}</p>{% endif %}</section>
+<section class="card scroll"><h2>Records to check</h2>
+{% if to_check %}<table><thead><tr><th>Number or name</th><th>Type</th><th>Last changed</th></tr></thead>{% for i in to_check %}<tr><td><a href="{% url 'sheet' %}?open={{ i.pk }}">{{ i.title }}</a></td><td class="nowrap">{{ i.kind }}</td><td class="nowrap">{{ i.updated_by.display_name }}<small class="under nowrap">{{ i.updated_at|date:"d-m-Y H:i" }}</small></td></tr>{% endfor %}</table>
+{% else %}<p class="hint">Nothing is waiting. What the office saves in the full sheet appears here until it is approved.</p>{% endif %}</section>
+</div>
+{% if user.is_officer %}<section class="card scroll"><h2>Recent history</h2>
+{% if recent %}<table class="list log"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>{% for h in recent %}<tr><td class="nowrap" data-label="When">{{ h.at|date:"d-m-Y H:i" }}</td><td data-label="Who">{{ h.who }}</td><td data-label="What"><b>{{ h.action }}</b></td><td class="detail" data-label="Details">{% if h.case %}<a href="{% url 'case_detail' h.case_id %}">{{ h.case.number }}</a> {% endif %}{{ h.detail|truncatechars:120 }}</td></tr>{% endfor %}</table>
+<p class="more"><a href="{% url 'history' %}">See the whole history</a></p>{% else %}<p class="hint">Nothing yet.</p>{% endif %}</section>{% endif %}
+{% endblock %}

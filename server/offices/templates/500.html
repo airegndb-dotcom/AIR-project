@@ -1,0 +1,11 @@
+{% load static ui %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Something went wrong</title>
+<link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+<link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body><main class="narrow"><div class="card notice">{% icon "alert-triangle" %}<h1>Something went wrong</h1><p>The last step was not saved. Go back and try again. If it happens again, tell your administrator what you were doing and the time.</p><p><a class="btn" href="/">Go to the start page</a></p></div></main></body>
+</html>

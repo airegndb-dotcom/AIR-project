@@ -52,9 +52,10 @@ Running `create_admin admin` again resets a forgotten administrator password.
 ## The full sheet
 
 Office logins also get a **Full sheet** page, which shows the original one-file
-sheet. It opens first after signing in. `create_demo` adds the sample version. For a
-real office, save its own version as `server/private/sheet.html`. That folder is
-ignored by Git, because the office version can hold real records.
+sheet. It opens first after signing in. **Overview** in the menu shows what is open.
+`create_demo` adds the sample version. For a real office, save its own version as
+`server/private/sheet.html`. That folder is ignored by Git, because the office version
+can hold real records.
 
 ### What is saved, and who sees it
 
@@ -104,6 +105,32 @@ are hidden, not erased.
 
 The list always comes from the server. The sheet's own **Restore backup**, **Undo** and
 **Clear this tab** buttons therefore do not change the work list here.
+
+## How the pages are built
+
+There is no build step. `static/app.css` is the whole look, `static/app.js` the small
+helpers, and `static/vendor/` holds the fonts and icons with their licences (`NOTICE`).
+Nothing is loaded from elsewhere, and the pages have no inline script or style.
+A new page extends `base.html` (blocks `title`, `width`, `content`) and uses these parts:
+
+| Part | Use |
+|---|---|
+| `.bar` | Heading with its buttons. `.title` holds an `h1` and one line of explanation |
+| `.card`, `.card.scroll` | White box; with `.scroll` a wide table scrolls inside it |
+| `.btn`, `.plain`, `.danger` | Main, ordinary and harmful buttons |
+| `.tag` + `draft`, `approved`, `closed` | Status |
+| `.msg` + `error`, `warn`, `info` | Message. Django messages get it by themselves |
+| `.empty`, `.notice` | Nothing here yet, with the next step; a page with one message |
+| `table.list` | On a phone each row becomes a block. Give every `td` a `data-label`, the first `class="lead"` |
+| `.num`, `.nowrap`, `tr.total` | Amounts, text kept on one line, ruled-off totals |
+| `.grid`, `.split`, `.halves` | Fields side by side; form and result; two equal boxes |
+| `_field.html`, `_errors.html` | One field with its help and errors; all errors at the top of a form |
+| `_pages.html`, `_status_filter.html` | Page links and the status filter. Both keep the other filters |
+| `{% load ui %}` | `{% icon "name" %}`, and `{% navlink "url_name" "icon" "Text" "family_" %}` for the menu |
+
+`data-confirm="Question?"` and `data-confirm-text="What happens"` on a submit button ask
+first. `data-copy="#id"` on a button copies that text. A new icon is added to
+`vendor/tabler-icons/icons.svg` as a `<symbol>`.
 
 ## Settings for a real installation
 

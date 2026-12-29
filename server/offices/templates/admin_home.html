@@ -1,6 +1,7 @@
-{% extends "base.html" %}
-{% block content %}<h1>Offices and logins</h1>
-<form method="post" class="card inline">{% csrf_token %}{% include "_field.html" with field=form.name %}<button class="btn">Create office</button></form>
-{% if offices %}<div class="card scroll"><table><thead><tr><th>Office</th><th class="num">Active logins</th><th>Status</th></tr></thead>
-{% for o in offices %}<tr><td><a href="{% url 'admin_office' o.pk %}">{{ o.name }}</a></td><td class="num">{{ o.logins }}</td><td><span class="tag {% if o.active %}approved{% endif %}">{% if o.active %}Open{% else %}Closed{% endif %}</span></td></tr>{% endfor %}</table></div>
-{% else %}<p class="card">No offices yet. Create the first one above.</p>{% endif %}{% endblock %}
+{% extends "base.html" %}{% load ui %}{% block title %}Offices and logins{% endblock %}
+{% block content %}<div class="bar"><div class="title"><h1>Offices and logins</h1><p>Open an office to add logins, reset passwords or close it.</p></div></div>
+{% include "_errors.html" %}
+<form method="post" class="card inline">{% csrf_token %}{% include "_field.html" with field=form.name %}<button class="btn">{% icon "plus" %}Create office</button></form>
+{% if offices %}<div class="card scroll"><table class="list"><thead><tr><th>Office</th><th class="num">Active logins</th><th>Status</th></tr></thead>
+{% for o in offices %}<tr><td class="lead"><a href="{% url 'admin_office' o.pk %}">{{ o.name }}</a></td><td class="num" data-label="Active logins">{{ o.logins }}</td><td class="corner" data-label="Status"><span class="tag {% if o.active %}approved{% else %}closed{% endif %}">{% if o.active %}Open{% else %}Closed{% endif %}</span></td></tr>{% endfor %}</table></div>
+{% else %}<div class="card empty">{% icon "building" %}<h2>No offices yet</h2><p>Type the name of the first office above and press <b>Create office</b>. Then add its logins.</p></div>{% endif %}{% endblock %}

@@ -1,0 +1,11 @@
+Third-party files served by the office server. Each folder holds its licence text.
+
+Name             Version  Licence  Source
+Inter            6.0.1    OFL-1.1  npm @fontsource/inter (github.com/rsms/inter)
+Noto Sans Tamil  6.0.0    OFL-1.1  npm @fontsource/noto-sans-tamil (github.com/notofonts/tamil)
+Tabler Icons     3.64.0   MIT      github.com/tabler/tabler-icons
+
+The font versions are those of the npm packages; the files are unchanged (weights 400 and 600).
+icons.svg joins the icons that are used into one file; their shapes are unchanged.
+No code was copied from Tabler, GOV.UK Frontend or Pico. Their published patterns for page
+headers, form errors and tables were used as a guide for app.css.

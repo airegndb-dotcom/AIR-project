@@ -1,16 +1,17 @@
 import secrets
 from datetime import date
 from functools import wraps
+from urllib.parse import urlencode
 
 from axes.utils import reset
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import LoginView, PasswordChangeView
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, TooManyFieldsSent
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse, QueryDict
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
@@ -121,6 +122,46 @@ def home(request):
     return redirect("sheet" if settings.SHEET_FILE.is_file() else "case_list")
 
 
+@member
+def dashboard(request):
+    """What is open in the office. Only officers see the history here, as elsewhere."""
+    cases = cases_for(request.user)
+    saved = sheetstore.visible(request.user).filter(
+        area__in=sheetstore.LISTS, deleted=False
+    )
+    drafts, to_check = cases.filter(status="draft"), saved.filter(status="draft")
+    recent = HistoryEntry.objects.none()
+    if request.user.is_officer:
+        recent = HistoryEntry.objects.filter(office_id=request.user.office_id)
+        recent = recent.exclude(action="Signed in")  # often, and rarely of interest
+    return render(
+        request,
+        "dashboard.html",
+        {
+            "cases": by_status(cases),
+            "saved": by_status(saved),
+            "drafts": drafts.order_by("-updated_at")[:6],
+            "to_check": to_check.select_related("updated_by")[:6],
+            "recent": recent.select_related("case")[:8],
+        },
+    )
+
+
+def by_status(items):
+    return items.aggregate(
+        draft=Count("pk", filter=Q(status="draft")),
+        approved=Count("pk", filter=Q(status="approved")),
+    )
+
+
+def with_status(request, items):
+    """Applies the status filter of a list. Anything unknown shows everything."""
+    status = request.GET.get("status", "")
+    if status not in dict(LeaseCase.STATUSES):
+        return items, ""
+    return items.filter(status=status), status
+
+
 # ---- Lease calculations ----
 
 
@@ -135,8 +176,11 @@ def case_list(request):
             | Q(lessor__icontains=query)
             | Q(lessee__icontains=query)
         )
+    cases, status = with_status(request, cases)
     return render(
-        request, "case_list.html", {"page": page(request, cases), "query": query}
+        request,
+        "case_list.html",
+        {"page": page(request, cases), "query": query, "status": status},
     )
 
 
@@ -299,8 +343,16 @@ def case_report(request, pk):
 @officer
 def history(request):
     entries = HistoryEntry.objects.filter(office_id=request.user.office_id)
-    entries = entries.select_related("case")
-    return render(request, "history.html", {"page": page(request, entries, 50)})
+    query = request.GET.get("q", "").replace("\0", "").strip()
+    if query:
+        entries = entries.filter(
+            Q(who__icontains=query)
+            | Q(action__icontains=query)
+            | Q(detail__icontains=query)
+            | Q(case__number__icontains=query)
+        )
+    shown = page(request, entries.select_related("case"), 50)
+    return render(request, "history.html", {"page": shown, "query": query})
 
 
 # ---- The full sheet ----
@@ -429,6 +481,7 @@ def records(request):
         items = items.filter(area=kind)
     if query:
         items = items.filter(title__icontains=query)
+    items, status = with_status(request, items)
     shown = page(request, items.select_related("updated_by", "approved_by"))
     for item in shown:
         if item.area == sheetstore.INSPECTION:
@@ -441,6 +494,7 @@ def records(request):
             "query": query,
             "kind": kind,
             "kinds": kinds.items(),
+            "status": status,
         },
     )
 
@@ -454,6 +508,16 @@ def figures_note(data):
     return "Figures differ from the rules: " + ", ".join(wrong) if wrong else "ok"
 
 
+def back_to_records(request):
+    """The Records page with the filter that was in use. Only known filters are kept."""
+    try:
+        sent = QueryDict(request.POST.get("filter", "")[:1000])
+    except (ValueError, TooManyFieldsSent):
+        sent = QueryDict()
+    kept = {k: sent[k] for k in ("q", "kind", "status", "page") if sent.get(k)}
+    return redirect(reverse("records") + ("?" + urlencode(kept) if kept else ""))
+
+
 @officer
 @require_POST
 def record_status(request, pk):
@@ -464,7 +528,7 @@ def record_status(request, pk):
     name = f"{item.kind}: {item.title}"
     if request.POST.get("version") != str(item.version):
         messages.error(request, f"{name} has changed. Please check it again.")
-        return redirect("records")
+        return back_to_records(request)
     if item.status == item.DRAFT:
         item.status = item.APPROVED
         item.approved_by, item.approved_at = request.user, timezone.now()
@@ -473,7 +537,7 @@ def record_status(request, pk):
         reason = request.POST.get("reason", "").replace("\0", "").strip()[:500]
         if not reason:
             messages.error(request, "Give a reason for reopening.")
-            return redirect("records")
+            return back_to_records(request)
         item.status, item.logged_at = item.DRAFT, None
         item.approved_by = item.approved_at = None
         action, detail = "Reopened", f"{name}. {reason}"
@@ -484,7 +548,7 @@ def record_status(request, pk):
     )
     record(request.user, action, detail=detail)
     messages.success(request, f"{name}: {action.lower()}.")
-    return redirect("records")
+    return back_to_records(request)
 
 
 # Reading a scan is slow, so it must not hold a database transaction open.
