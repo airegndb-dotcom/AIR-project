@@ -1961,8 +1961,9 @@
     return {years:Math.floor(total / 12), months:total % 12, days:Math.round((endNext - afterMonths(total)) / DAY)};
   }
 
-  // Without two usable dates the term that was there before stays in use, so
-  // the Lease tab and the Word report say so. Text only: no figure uses it.
+  // Without two usable dates calculate() goes on with the first number of the
+  // term text that was there before: "2y 6m 0d" gives 2 years, so 24 months.
+  // The Lease tab and the Word report say so. Text only: no figure uses it.
   function leaseDateProblem(){
     var s = val('inStartDate'), e = val('inEndDate');
     if (termBreakdown(s, e)) return '';
@@ -4869,7 +4870,6 @@
   }
   function body(pts){
     var unit=v('inEscUnit')==='month'?'month(s)':'year(s)',fixed=v('inMaintMode')==='fixed',b='';
-    var hasDates=!$('inLeaseYears').dataset.rows?false:true;
     b+=para('Lease Calculation Report','Title');
     var info=[['Date of report',dmy(new Date().getFullYear()+'-'+('0'+(new Date().getMonth()+1)).slice(-2)+'-'+('0'+new Date().getDate()).slice(-2))]];
     [['Document / Reference No.','lrRef'],['Lessor','lrLessor'],['Lessee','lrLessee'],['Property','lrProp']].forEach(function(x){if(v(x[1]))info.push([x[0],v(x[1])]);});
@@ -4880,7 +4880,7 @@
     b+=para('1. Lease details','Heading1');
     b+=table([
       ['Start date',dmy(v('inStartDate'))],['End date',dmy(v('inEndDate'))],
-      ['Lease term',hasDates?txt($('termYears'))+' years, '+txt($('termMonths'))+' months, '+txt($('termDays'))+' days':v('inLeaseYears')+(/^\d+$/.test(v('inLeaseYears'))?' years':'')],
+      ['Lease term',leaseDateProblem()?'Not known (see Points to check)':txt($('termYears'))+' years, '+txt($('termMonths'))+' months, '+txt($('termDays'))+' days'],
       ['Months used in calculation',txt($('periodMonthsOut'))],
       ['Lease extent',num(parseFloat(v('inLeaseExtent'))||0)+' sq. ft'],['Monthly rent',rs('inMonthlyRent')],
       ['Escalation',(v('inEscalation')||'0')+'% every '+(v('inEscInterval')||'1')+' '+unit],

@@ -17,7 +17,6 @@ from offices.heirs import (
     MAX_PEOPLE,
     MEN,
     WOMEN,
-    shares,
     work_out,
 )
 from offices.models import SheetItem, User
@@ -44,6 +43,10 @@ def full(case):
 
 
 CASES = [(case, full(case)) for case in FILE["cases"]]
+
+
+def shares(data):
+    return work_out(data)["rows"]
 
 
 def plain(text):
@@ -169,14 +172,15 @@ class SharesTests(SimpleTestCase):
         self.assertEqual([r["name"] for r in found], ["Sample Wife", "Sample Son"])
 
     def test_wives_are_shown_only_for_a_muslim_man_with_a_wife(self):
-        for law, owner, wife, shown in [
-            ("muslim", "Father", "Yes", 3),
-            ("muslim", "Mother", "Yes", None),
-            ("muslim", "Father", "No", None),
-            *((law, "Father", "Yes", None) for law in ("hindu", "isa", "parsi")),
+        for law, owner, wife, typed, shown in [
+            ("muslim", "Father", "Yes", "3", 3),
+            ("muslim", "Father", "Yes", "0", 1),  # never fewer than one, like the sheet
+            ("muslim", "Mother", "Yes", "3", None),
+            ("muslim", "Father", "No", "3", None),
+            *((law, "Father", "Yes", "3", None) for law in ("hindu", "isa", "parsi")),
         ]:
-            with self.subTest(law=law, owner=owner, wife=wife):
-                d = chart(heirLaw=law, heirQ1=owner, heirWife=wife, heirWives="3")
+            with self.subTest(law=law, owner=owner, wife=wife, typed=typed):
+                d = chart(heirLaw=law, heirQ1=owner, heirWife=wife, heirWives=typed)
                 self.assertEqual(work_out(item(d))["wives"], shown)
 
     def test_a_child_who_died_after_the_owner_only_gets_a_warning(self):

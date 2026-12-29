@@ -1,10 +1,10 @@
 """Legal heirs' shares, matching the Legal Heir tab of src/sheet.html.
 
-The sheet saves only what was typed, so shares() works the shares out here, in the same
+The sheet saves only what was typed, so work_out() works the shares out here, in the same
 order as lawHindu(), lawMuslim(), lawISA() and lawParsi() on the page. The rules are
 copied as they are, also where they look odd: see HANDOVER.md before changing one.
 tests/test_heirs.py checks every law against charts shown by the page itself.
-Change RULES_VERSION whenever a rule below changes.
+Shares are worked out each time a chart is opened and never kept.
 
 A chart that the page could not have saved is refused with a ValueError.
 """
@@ -17,7 +17,6 @@ from fractions import Fraction
 
 from .lease import group
 
-RULES_VERSION = "heirs-2026-12"
 MAX_SIZE = 1_000_000
 MAX_PEOPLE = 500  # sons, daughters, brothers, sisters or wives
 MAX_HEIRS = 200  # of one kind for one person who died: the sheet's own limit
@@ -781,8 +780,3 @@ def work_out(data):
         "notes": notes,
         "points": _points(c),
     }
-
-
-def shares(data):
-    """Each heir of a saved chart, with the share as the sheet shows it."""
-    return work_out(data)["rows"]

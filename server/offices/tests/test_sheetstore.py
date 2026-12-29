@@ -330,13 +330,29 @@ class SheetStoreTests(Base):
         self.assertContains(self.client.get(url), "could not be checked")
 
     def test_a_lease_with_wrong_dates_is_marked(self):
-        for end, wrong in [("2025-04-01", True), ("2027-03-31", False), (None, False)]:
-            fields = {"inStartDate": "2026-04-01", "inEndDate": end}
+        order = "The end date is before the start date, so the figures are wrong."
+        missing = "The {} date is missing, so the figures do not follow the dates."
+        first = "2026-04-01"
+        for number, (start, end, note) in enumerate(
+            [
+                (first, "2025-04-01", order),
+                (first, "2027-03-31", ""),
+                (first, first, ""),
+                (first, "", missing.format("end")),
+                (first, None, missing.format("end")),
+                ("", first, missing.format("start")),
+                ("", "", ""),
+            ]
+        ):
+            fields = {"inStartDate": start, "inEndDate": end}
             text = json.dumps({"v": 1, "d": {"f": fields}})
-            data = {"tab": "lease", "title": f"Lease {end}", "text": text}
+            data = {"tab": "lease", "title": f"Lease {number}", "text": text}
             self.add(sheetstore.RECORD, data)
-            page = self.client.get(reverse("records"), {"q": f"Lease {end}"})
-            self.assertEqual(b"before the start date" in page.content, wrong)
+            page = self.client.get(reverse("records"), {"q": f"Lease {number}"})
+            with self.subTest(start=start, end=end):
+                self.assertContains(page, f"Lease {number}")
+                for text in (order, missing.format("start"), missing.format("end")):
+                    self.assertContains(page, text, count=int(text == note))
         SheetItem.objects.update(data=data | {"text": '{"v":1,"d":{"f":[]}}'})
         self.assertEqual(self.client.get(reverse("records")).status_code, 200)
 

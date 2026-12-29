@@ -200,15 +200,17 @@ temporary database. Run it in the main folder:
 npm run test:server
 ```
 
-`offices/tests/lease_cases.json` holds 300 results taken from the original sheet.
+`offices/tests/lease_cases.json` holds 307 results taken from the original sheet.
 `inspection_cases.json` holds 500 inspections from the page
 (`node tests/make-inspection-cases.js`), for `offices/inspection.py`.
 `heir_cases.json` holds 680 heir charts and what the page shows for them
 (`node tests/make-heir-cases.js`), for `offices/heirs.py`.
 After changing a rule in the sheet, run `npm run build` and the script for that rule in the
 main folder (`node tests/make-lease-cases.js` for a lease), then update the file in
-`offices/` until the tests pass, and change its `RULES_VERSION`. `npm run test:cases` fails
-when the built sheet no longer gives the results in these three files.
+`offices/` until the tests pass. For a lease rule, also change `RULES_VERSION` in
+`offices/lease.py`: it is kept with each calculation and printed in its report.
+`npm run test:cases` fails when the built sheet no longer gives the results in these
+three files.
 
 ## Not done yet
 

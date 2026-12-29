@@ -94,7 +94,7 @@ export APP_DEV=1
 |---|---|---|
 | A lease rule or rate | `src/sheet.html`, then `server/offices/lease.py` | Follow "Tests" in `server/README.md`, and change `RULES_VERSION` |
 | Building rates | `src/building-inspection.html`, then `server/offices/inspection.py` | Also the period in `.period` and in the report heading. Run `node tests/make-inspection-cases.js` |
-| An heir rule | `src/sheet.html`, then `server/offices/heirs.py` | Run `node tests/make-heir-cases.js`, and change `RULES_VERSION` |
+| An heir rule | `src/sheet.html`, then `server/offices/heirs.py` | Run `node tests/make-heir-cases.js` |
 | What the sheet saves on the server | `server/offices/sheetstore.py`, `static/sheet-store.js` | Every storage key of the sheet must be listed there |
 | What is found in documents | `server/offices/reader.py` | It must never guess |
 | Who may do what | The decorators in `server/offices/views.py` | Add a test for each role |
