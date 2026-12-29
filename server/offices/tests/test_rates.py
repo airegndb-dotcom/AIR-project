@@ -138,7 +138,7 @@ class RateBase(Base):
     def draft(self):
         self.sign_in("boss")
         self.client.post(reverse("rate_new"))
-        return RateSchedule.objects.get(published_at=None)
+        return rates.draft()
 
     def form(self, draft, values=None, **changes):
         values = values or draft.rates
@@ -275,7 +275,8 @@ class RateAdminTests(RateBase):
 
     def test_published_rates_never_change(self):
         s = self.published()
-        self.assertEqual(self.edit(s, invented(1)).status_code, 302)
+        answer = self.edit(s, invented(1))
+        self.assertContains(answer, "published already. Nothing was", status_code=400)
         self.assertEqual(s.rates, invented())
         self.assertContains(self.publish(s), "published already")
         for change in (s.save, s.delete):
@@ -381,12 +382,78 @@ class RateAdminTests(RateBase):
         self.assertContains(self.discard(draft, 1), "Someone else changed this draft")
         self.assertEqual(self.client.get(self.url("discard", draft)).status_code, 405)
         self.assertTrue(RateSchedule.objects.exists())
-        self.assertContains(self.discard(draft), "The draft was discarded")
-        self.assertFalse(RateSchedule.objects.exists())
+        page = self.discard(draft)
+        self.assertContains(page, "The draft was discarded")
+        # It stays in the list with who and when, and is not used.
+        self.assertContains(page, "Discarded</span>")
+        self.assertContains(page, "boss, ")
+        self.assertIsNone(rates.draft())
+        self.assertEqual(rates.for_page(), [])
+        self.assertEqual(rates.published(), [inspection.BUILT_IN])
         self.assertContains(self.discard(draft), "discarded already")
+        self.assertContains(self.publish(draft), "discarded already")
+        with self.assertRaises(ValueError):
+            draft.save()
+        page = self.client.get(self.url("detail", draft))
+        self.assertContains(page, "never used")
+        self.assertContains(page, "Copy to a new draft")
+        self.client.post(reverse("rate_new"), {"copy": draft.pk})
+        self.assertEqual(rates.draft().reference, ORDER)
+        self.discard(rates.draft())
         s = self.published()
         self.assertContains(self.discard(s), "so they were not discarded")
-        self.assertEqual(RateSchedule.objects.get(), s)
+        self.assertEqual(rates.published(), [inspection.BUILT_IN, s])
+
+    def test_typing_is_kept_when_someone_else_discards_the_draft(self):
+        draft = self.draft()
+        typed = self.form(draft, invented(5))
+        draft.discard(draft.created_by)
+        url = self.url("detail", draft)
+        page = self.client.post(url, typed)
+        text = "Someone else discarded this draft. Nothing was saved."
+        self.assertContains(page, text, status_code=400)
+        self.assertContains(page, 'value="2135"', status_code=400)
+        self.assertContains(page, ORDER, status_code=400)
+        self.assertNotContains(page, "Discard this draft?", status_code=400)
+        self.assertIsNone(rates.draft())
+        # The form shown now can be saved as a new draft, unless there is one again.
+        self.assertContains(page, 'name="again"', status_code=400)
+        other = rates.new_draft(draft.created_by)
+        page = self.client.post(url, typed | {"again": "1"})
+        self.assertContains(page, "There is another draft now", status_code=400)
+        other.discard(draft.created_by)
+        page = self.client.post(url, typed | {"again": "1", "rcc-0-0": "x"})
+        self.assertContains(page, "1 of the rates below", status_code=400)
+        page = self.client.post(url, typed | {"again": "1"})
+        self.assertRedirects(page, self.url("detail", rates.draft()))
+        self.assertEqual(rates.draft().rates, invented(5))
+        draft.refresh_from_db()
+        self.assertEqual(draft.rates, invented(0))
+
+    def test_a_large_change_is_pointed_out(self):
+        draft = self.draft()
+
+        def page(**changes):
+            self.edit(draft, **changes)
+            return self.client.get(self.url("publish", draft))
+
+        title = "More than 50% different from before"
+        # 2130 x 1.5 = 3195 and 2130 x 0.5 = 1065 are just within.
+        for rate, warned in ((3195, 0), (3196, 1), (1065, 0), (1064, 1)):
+            with self.subTest(rate=rate):
+                shown = page(**{"rcc-0-0": rate})
+                self.assertContains(shown, title, count=warned)
+        shown = page(**{"rcc-0-0": 21300, "godown-2-3": 115})
+        self.assertContains(
+            shown,
+            "Independent – RCC roof, A · Load bearing – TW, "
+            "Chennai &amp; other Corporations: ₹ 2130 → ₹ 21300",
+        )
+        self.assertContains(shown, "Other locations: ₹ 1150 → ₹ 115<")
+        self.edit(draft, invented(9000))
+        shown = self.client.get(self.url("publish", draft))
+        self.assertContains(shown, "→", count=10)
+        self.assertContains(shown, "and 125 more")
 
     def url(self, name, s):
         return reverse(f"rate_{name}", args=[s.pk])
@@ -459,7 +526,7 @@ class RateAdminTests(RateBase):
         self.withdraw(s)
         self.assertContains(self.client.get(self.url("detail", s)), "Correct in a new")
         self.client.post(reverse("rate_new"), {"copy": s.pk})
-        draft = RateSchedule.objects.get(published_at=None)
+        draft = rates.draft()
         for name in ("start", "end", "reference", "rates"):
             self.assertEqual(getattr(draft, name), getattr(s, name))
         page = self.client.get(self.url("detail", s))
@@ -491,7 +558,7 @@ class RateAdminTests(RateBase):
         )
         # Replaced by rates that are the same for this building.
         self.client.post(reverse("rate_new"), {"copy": s.pk})
-        draft = RateSchedule.objects.get(published_at=None)
+        draft = rates.draft()
         self.edit(draft, invented())
         self.publish(draft)
         self.assertIn("The figures are the same with", note(made))
@@ -654,22 +721,38 @@ class SameMomentTests(TransactionTestCase):
 
 
 class MigrationTests(TransactionTestCase):
+    REASON = "Extra draft, put aside by an update"
+
     def test_one_of_several_drafts_is_kept(self):
         def go(name):
             executor = MigrationExecutor(connection)
             executor.migrate([("offices", name)])
             return executor.loader.project_state([("offices", name)]).apps
 
-        self.addCleanup(go, "0006_rate_withdrawal")
+        self.addCleanup(go, "0007_discarded_drafts")
         old = go("0004_rate_schedule")
         user = old.get_model("offices", "User").objects.create(username="a", role="admin")
         Old = old.get_model("offices", "RateSchedule")
-        details = {"start": date(2026, 8, 16), "end": date(2027, 8, 15), "rates": {}}
+        details = {"start": date(2026, 8, 16), "end": date(2027, 8, 15)}
         for version, at in ((1, None), (4, None), (2, None), (1, timezone.now())):
             Old.objects.create(
-                **details, version=version, created_by=user, published_at=at
+                **details,
+                version=version,
+                created_by=user,
+                published_at=at,
+                published_by=user if at else None,
+                rates=inspection.BUILT_IN.rates | {"lig": [[version], [1], [1]]},
             )
-        go("0006_rate_withdrawal")
-        drafts = RateSchedule.objects.filter(published_at=None)
-        self.assertEqual([d.version for d in drafts], [4])
-        self.assertEqual(RateSchedule.objects.count(), 2)
+        go("0007_discarded_drafts")
+        self.assertEqual(rates.draft().version, 4)
+        # Nothing is lost: the others can still be opened and copied.
+        aside = rates.discarded()
+        self.assertEqual(sorted(s.rates["lig"][0][0] for s in aside), [1, 2])
+        self.assertEqual({s.withdrawn_reason for s in aside}, {self.REASON})
+        self.assertEqual(len(rates.saved()), 1)
+        self.assertEqual(len(rates.published()), 2)
+        client = Client()
+        boss = User.objects.create(username="b", role="admin", must_change_password=False)
+        client.force_login(boss, "django.contrib.auth.backends.ModelBackend")
+        for url in (reverse("rate_list"), reverse("rate_detail", args=[aside[0].pk])):
+            self.assertContains(client.get(url), self.REASON)

@@ -3,14 +3,23 @@
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
+from django.utils import timezone
 
 
 def keep_one_draft(apps, schema_editor):
-    """Drafts are not used for anything yet. The one that was saved most often stays."""
+    """The one that was saved most often stays the draft. The others are put aside.
+
+    0007 allows withdrawn rows that were never published. Until then they get a date.
+    """
     drafts = apps.get_model("offices", "RateSchedule").objects.filter(published_at=None)
     kept = drafts.order_by("-version", "-pk").first()
     if kept:
-        drafts.exclude(pk=kept.pk).delete()
+        now = timezone.now()
+        drafts.exclude(pk=kept.pk).update(
+            published_at=now,
+            withdrawn_at=now,
+            withdrawn_reason="Extra draft, put aside by an update",
+        )
 
 
 class Migration(migrations.Migration):

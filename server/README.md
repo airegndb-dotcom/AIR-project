@@ -91,8 +91,8 @@ with the sheet; older ones open from Records.
 The first schedule (16.08.2025 to 15.08.2026) is built in. For a new one, an administrator
 opens **Building rates → New rates**. It starts as a copy of the latest rates. Set the
 period and the order, type each new rate, and check the change in rupees and percent.
-A draft is not used until it is published. There is one draft at a time, and it can be
-discarded. A period can be two years at most, and the page warns when it is not one year or
+A draft is not used until it is published. There is one draft at a time. A discarded
+draft stays in the list and can be copied. A period can be two years at most, and the page warns when it is not one year or
 leaves days without rates.
 
 Published rates cannot be changed. To correct a mistake, open them and choose **Withdraw**,
