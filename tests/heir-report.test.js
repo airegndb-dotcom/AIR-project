@@ -227,9 +227,10 @@ const dmy = iso => iso.split('-').reverse().join('/');
   await make('second generation died 20190', ['Son 1 (Ravi): a date of death cannot be right.'], { sons: [['Ravi', ['2019-01-01', { sons: 1 }], ['20190-01-01', { sons: 2 }]]] });
 
   // Odd numbers: a report is refused, or it has none of these words.
-  const refused = 'The report could not be created: a figure is too large or cannot be worked out. Check the numbers entered.';
-  for (const heirLaw in LAWS) for (const f of [{ heirPropVal: '1e300' }, { heirPropVal: '-1e300' }, { heirPropVal: '1e-9' }, { heirBros: '9'.repeat(200) }, { heirBros: '9'.repeat(400), heirSis: '9'.repeat(400) }, { heirWives: '9'.repeat(400) }]) {
-    await set({ f: { ...FULL, heirLaw, ...f }, sons: [], daughters: [['Priya']], solo: { wife: ['Lakshmi'] } });
+  const refusals = [], refused = 'The report could not be created: a figure is too large or cannot be worked out. Check the numbers entered.';
+  for (const heirLaw in LAWS) for (const f of [{ heirPropVal: '1e300' }, { heirPropVal: '-1e300' }, { heirPropVal: '1e-9' }, { heirBros: '9'.repeat(200) }, { heirWives: '9'.repeat(300) }, { alone: 1, heirBros: '9'.repeat(200), heirSis: '9'.repeat(200) }]) {
+    const { alone: noChild, ...typed } = f;
+    await set({ f: { ...FULL, heirLaw, ...typed }, sons: [], daughters: noChild ? [] : [['Priya']], solo: { wife: ['Lakshmi'] } });
     let saved = null; const seen = d => { saved = d; };
     p.on('download', seen);
     await p.waitForTimeout(110);
@@ -239,8 +240,11 @@ const dmy = iso => iso.split('-').reverse().join('/');
     p.off('download', seen);
     if (saved) await saved.saveAs(OUT + 'heir-report_odd.docx');
     const t = saved ? JSON.stringify(read(OUT + 'heir-report_odd.docx')) : '';
+    if (said === refused) refusals.push(heirLaw);
     ok(`odd input, ${heirLaw}, ${JSON.stringify(f).slice(0, 40)}`, saved ? !/NaN|Infinity|∞|undefined/.test(t) : said === refused, [said.slice(0, 200), t.match(/.{30}(NaN|Infinity|∞|undefined).{9}/)]);
   }
+
+  ok('odd input: shares that cannot be worked out are refused', refusals.length > 0, refusals);
 
   // ---- The rest of the page ----
   await make('long', [], {

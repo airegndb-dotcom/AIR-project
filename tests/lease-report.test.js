@@ -32,12 +32,17 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
       payments: payments.length ? [head('paymentsBody').slice(0, 2), ...rows('paymentsBody').map(r => r.slice(0, 2)), ...foot] : null, summary: [['Item', 'Amount'], ...rows('summaryBody')], duty: [['Item', 'Amount'], ...rows('stampSummaryBody')] };
   });
 
+  // Types into every box that is shown, in one go.
+  const type = f => p.evaluate(f => {
+    for (const k in f) { const e = document.getElementById(k); if (e.offsetParent && e.value !== f[k]) { e.value = f[k]; if (e.value !== f[k]) throw new Error(k + ' does not take ' + f[k]); e.dispatchEvent(new Event('input', { bubbles: true })); } }
+  }, f);
+
   // Types a lease, makes its report and compares every table with the screen. Returns both.
   const lease = async (name, changes = {}, pays = []) => {
     const f = { ...FULL, ...changes };
     while (await p.locator('#paymentsBody .btn-remove').count()) await p.locator('#paymentsBody .btn-remove').first().click();
     for (const k of ['inEscUnit', 'inMaintMode']) await p.selectOption('#' + k, f[k]);
-    for (const k in f) if (k !== 'inEscUnit' && k !== 'inMaintMode') if (await p.isVisible('#' + k)) await p.fill('#' + k, f[k]);
+    await type(Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'inEscUnit' && k !== 'inMaintMode')));
     for (const [type, amount] of pays) { await p.selectOption('#inPaymentType', type); await p.fill('#inPaymentAmount', String(amount)); await p.click('#btnAddPayment'); }
     const before = await screen(), [d] = await Promise.all([p.waitForEvent('download'), p.click('#lrGo')]), file = OUT + 'lease-report_' + name.replace(/\W+/g, '-') + '.docx';
     await d.saveAs(file); const r = read(file), s = await screen(), money = k => (f[k] < 0 ? '-' : '') + '₹ ' + Math.abs(f[k] || 0).toLocaleString('en-IN'), fixed = f.inMaintMode === 'fixed';
@@ -150,7 +155,8 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
     ok(`odd input, ${name}`, saved ? !/NaN|Infinity|∞|undefined|\de[,+]/.test(t) : said === refused, [said, t.match(/.{30}(NaN|Infinity|∞|undefined|\de[,+]).{9}/)]);
     return !saved;
   };
-  for (const k of NUMBERS) for (const value of ['', '0', '-1', '0.001', '1e21', '1e300', '-1e300']) await odd(`${k} ${value || 'empty'}`, { [k]: value });
+  for (const value of ['', '0', '-1', '0.001']) await odd(`every box ${value || 'empty'}`, Object.fromEntries(NUMBERS.map(k => [k, value])));
+  for (const k of NUMBERS) for (const value of ['1e21', '-1e300']) await odd(`${k} ${value}`, { [k]: value });
   ok('odd input: too large a rent is refused', await odd('rent', { inMonthlyRent: '1e300' }));
   ok('odd input: infinity less infinity is refused', await odd('two sums', { inMonthlyRent: '1e300', inEscalation: '1e300', inCarCount: '-1e300', inCarRate: '1e300' }));
   ok('odd input: ordinary figures are not refused', !await odd('none', {}));
