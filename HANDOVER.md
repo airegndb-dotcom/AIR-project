@@ -77,8 +77,9 @@ inside `#saveBackupAddon`.
 6. The "Check" worksheet in Building Inspection is not saved.
 7. On the office server, the sheet's own figures are worked out in the browser. Lease
    pages calculate on the server, and the Records page works out each inspection again
-   (`offices/inspection.py`) and shows a warning when it differs. Heir and target
-   figures are stored as they arrive.
+   (`offices/inspection.py`) and shows a warning when it differs. Heir shares
+   are worked out from the saved chart (`offices/heirs.py`), on a page that opens from
+   Records. Target figures are stored as they arrive.
 8. `OfficeServer.bat` downloads the `feature/office-server` branch. Change `CODE` in
    it to `main` when that branch is merged, or new downloads stop working.
 
@@ -89,6 +90,26 @@ the 4% slab; parking and maintenance ignore leftover days; a lease starting on
 Questions about the inspection rules, which were copied as they are: a share such as
 3/2 counts as the full value, a negative share or extent gives a negative value, and
 metal sheet class B1 costs Rs. 10 less than class C at all three places.
+
+Questions about the heir rules, which were copied as they are:
+
+- Every law treats a child who died as having died before the owner (see 2 above).
+- A child who died without heirs entered is left out, so the others get more.
+- When a child's heir has also died, the branch counts all heirs of the last generation,
+  even a spouse, parent or sibling who takes nothing in a branch of one generation.
+- Hindu: the widow of a son who died counts in his branch when the owner is a man, but
+  not when the owner is a woman. A widow, the mother and each child get one equal share.
+- Hindu, woman: her parents inherit with only a note that the husband's heirs come first.
+- Muslim: grandchildren count only when no son or daughter is alive, and only through
+  sons who died. A grandchild who also died still counts, and all sons' children share
+  as one group. Brothers and sisters get one share together, without a share for each.
+- Living brothers and sisters count, but never the children of those who died.
+- The number of wives is used only for a Muslim man, and may be more than four;
+  elsewhere there is one widow.
+- "2.7" sons counts as 3, but 2.7 brothers as 2, and 1e1 brothers as 1.
+- Opening a saved chart again cuts more than 200 heirs of one kind down to 200. The
+  server refuses such a chart, and one with more than 500 children, siblings or wives.
+- Rupee amounts are rounded one by one, so they may not add up to the property value.
 
 Tested in Chromium only. Not tested in Firefox, Safari or Microsoft Word.
 
@@ -118,5 +139,4 @@ Ask the owner privately for the office version of the sheet if you need it.
 
 1. New building rate schedule (waiting for the owner), with a screen where the
    administrator can change rates.
-2. Work out heir shares on the server too, like `offices/inspection.py`.
-3. An independent security test and real hosting, before any real data is used.
+2. An independent security test and real hosting, before any real data is used.

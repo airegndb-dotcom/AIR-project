@@ -88,6 +88,7 @@ export APP_DEV=1
 |---|---|---|
 | A lease rule or rate | `src/sheet.html`, then `server/offices/lease.py` | Follow "Tests" in `server/README.md`, and change `RULES_VERSION` |
 | Building rates | `src/building-inspection.html`, then `server/offices/inspection.py` | Also the period in `.period` and in the report heading |
+| An heir rule | `src/sheet.html`, then `server/offices/heirs.py` | Run `node tests/make-heir-cases.js`, and change `RULES_VERSION` |
 | What the sheet saves on the server | `server/offices/sheetstore.py`, `static/sheet-store.js` | Every storage key of the sheet must be listed there |
 | What is found in documents | `server/offices/reader.py` | It must never guess |
 | Who may do what | The decorators in `server/offices/views.py` | Add a test for each role |
@@ -98,8 +99,6 @@ export APP_DEV=1
 1. **New building rates.** The current ones ended on 15.08.2026. Needs the new
    schedule from the owner. Keep the old rates for earlier inspections.
 2. **Rates in the database**, with a start date and an administrator screen.
-3. **Work out heir shares on the server.** Copy the inspection pattern: a rules module,
-   and figures from the sheet as tests.
-4. **Check heir and target figures** when an officer approves them.
-5. **Before real data:** an independent security test, hosting with HTTPS, and
+3. **Check target figures** when an officer approves them.
+4. **Before real data:** an independent security test, hosting with HTTPS, and
    daily database backups that have been restored once as a trial.

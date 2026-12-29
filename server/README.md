@@ -72,8 +72,9 @@ Nothing is kept in the browser. Everything is saved to the database while typing
 | A lease, heir chart or target report kept with **Save to office** | The office |
 
 The **Records** page lists what the office has saved. Officers can approve a record
-there, which locks it, and reopen it with a reason. If two people change the same
-thing, the second is asked which version to keep.
+there, which locks it, and reopen it with a reason. **Heirs and shares** under an heir
+chart shows the shares worked out on the server, with the points to check. If two
+people change the same thing, the second is asked which version to keep.
 
 **Restore backup** adds what is missing from the shared lists and never removes or
 replaces anything in them, and **Undo** does not take the added entries away. Target
@@ -141,15 +142,17 @@ npm run test:server
 `offices/tests/lease_cases.json` holds 300 results taken from the original sheet.
 `inspection_cases.json` holds 500 inspections from the page
 (`node tests/make-inspection-cases.js`), for `offices/inspection.py`.
+`heir_cases.json` holds 680 heir charts and what the page shows for them
+(`node tests/make-heir-cases.js`), for `offices/heirs.py`.
 After changing a rule in the sheet, run `npm run build` and
 `node tests/make-lease-cases.js` in the main folder, then update `offices/lease.py`
 until the tests pass, and change `RULES_VERSION`.
 
 ## Not done yet
 
-- Checking the heir and target figures again on the server. Those are worked out by the
-  sheet in the browser. Lease pages calculate here, and the Records page works out each
-  inspection again and warns when the figures differ
+- Checking the target figures again on the server. Those are worked out by the sheet in
+  the browser. Lease pages and heir charts calculate here, and the Records page works out
+  each inspection again and warns when the figures differ
 - A screen for changing rates (they are in `offices/lease.py`)
 - Tamil screens
 - An independent security test, which is needed before real data is used

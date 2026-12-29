@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block title %}Legal heirs: {{ item.title }}{% endblock %}
+{% block content %}
+<div class="bar"><h1>{{ item.title }} <span class="tag {{ item.status }}">{{ item.get_status_display }}</span></h1>
+<a class="btn plain" href="{% url 'sheet' %}?open={{ item.pk }}">Open in the full sheet</a>
+<a class="btn plain" href="{% url 'records' %}?kind=heir">Records</a></div>
+{% if chart %}
+{% if chart.points %}<section class="card" id="points"><h2>Points to check</h2><ul>{% for p in chart.points %}<li class="bad">{{ p }}</li>{% endfor %}</ul></section>{% endif %}
+<section class="card"><h2>Owner</h2><dl class="grid">
+<div><dt>Deceased owner (purchaser)</dt><dd>{{ chart.owner_name|default:"Name not entered" }}{% if chart.owner %} ({{ chart.owner }}){% endif %}</dd></div>
+<div><dt>Date of death</dt><dd>{{ chart.died|default:"Not entered" }}</dd></div>
+<div><dt>Governing law</dt><dd>{{ chart.law }}</dd></div>
+<div><dt>Legal Heir Certificate</dt><dd>{% if chart.certificate == "Yes" %}Available{% elif chart.certificate == "No" %}Not yet available{% else %}Not stated{% endif %}</dd></div>
+<div><dt>Surviving brothers / sisters</dt><dd>{{ chart.brothers }} / {{ chart.sisters }}</dd></div>
+{% if chart.wives %}<div><dt>Wives surviving</dt><dd>{{ chart.wives }}</dd></div>{% endif %}
+{% if chart.value %}<div><dt>Property value</dt><dd>{{ chart.value }}</dd></div>{% endif %}
+{% if chart.reference %}<div><dt>Document / Reference No.</dt><dd>{{ chart.reference }}</dd></div>{% endif %}
+{% if chart.property %}<div><dt>Property</dt><dd>{{ chart.property }}</dd></div>{% endif %}
+<div><dt>Last changed</dt><dd>{{ item.updated_by.display_name }}, {{ item.updated_at|date:"d-m-Y H:i" }}</dd></div>
+<div><dt>Approval</dt><dd>{% if item.approved_by %}{{ item.approved_by.display_name }}, {{ item.approved_at|date:"d-m-Y H:i" }}{% else %}Not approved yet{% endif %}</dd></div>
+</dl></section>
+<section class="card scroll"><h2>Legal heirs</h2>
+{% if chart.family %}<table><thead><tr><th>#</th><th>Relation</th><th>Name</th><th>Status</th><th class="num">Effective heirs</th></tr></thead>
+{% for p in chart.family %}<tr><td>{{ forloop.counter }}</td><td>{{ p.relation }}</td><td>{{ p.name|default:"—" }}</td><td>{{ p.status }}</td><td class="num">{{ p.count }}</td></tr>{% endfor %}
+<tr class="total"><td colspan="4">Total</td><td class="num">{{ chart.count }}</td></tr></table>
+{% else %}<p>No heirs are entered.</p>{% endif %}</section>
+<section class="card scroll" id="shares"><h2>Shares</h2>
+{% if chart.title %}<p><b>{{ chart.title }}</b>{% if chart.stage %}<br><small>Stage of succession: {{ chart.stage }}</small>{% endif %}</p>{% endif %}
+{% if chart.rows %}<table><thead><tr><th>#</th><th>Heir</th><th>Section / rule</th><th class="num">Share</th><th class="num">%</th>{% if chart.value %}<th class="num">Amount</th>{% endif %}</tr></thead>
+{% for r in chart.rows %}<tr><td>{{ forloop.counter }}</td><td>{{ r.heir }}{% if r.name %}<br><small>{{ r.name }}</small>{% endif %}</td><td>{{ r.basis }}</td><td class="num"><b>{{ r.share }}</b>{% if r.each %}<br><small>{{ r.each }}</small>{% endif %}</td><td class="num">{{ r.percent }}</td>{% if chart.value %}<td class="num">{{ r.amount }}</td>{% endif %}</tr>{% endfor %}
+<tr class="total"><td colspan="3">Total</td><td class="num">{{ chart.total.share }}</td><td class="num">{{ chart.total.percent }}</td>{% if chart.value %}<td></td>{% endif %}</tr></table>
+{% else %}<p>No share is calculated from the details entered.</p>{% endif %}
+<ul>{% for n in chart.notes %}<li><small>{{ n }}</small></li>{% endfor %}
+<li><small>General guidance only, not legal advice. Verify the heirs and documents with a lawyer for this property.</small></li></ul></section>
+{% else %}<p class="card bad">The shares could not be worked out from this chart. Open it in the full sheet, check it and save it again.</p>
+<p class="card">{% if item.approved_by %}Approved by {{ item.approved_by.display_name }}, {{ item.approved_at|date:"d-m-Y H:i" }}{% else %}Not approved yet{% endif %}. Last changed by {{ item.updated_by.display_name }}, {{ item.updated_at|date:"d-m-Y H:i" }}.</p>{% endif %}
+{% endblock %}

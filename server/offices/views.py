@@ -23,7 +23,7 @@ from django.utils.html import format_html
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
-from . import inspection, reader, report, sheetstore, worklist
+from . import heirs, inspection, reader, report, sheetstore, worklist
 from .forms import (
     CaseForm,
     LeaseInputsForm,
@@ -486,6 +486,21 @@ def dates_note(data):
     if start and end and end < start:
         return "The end date is before the start date, so the figures are wrong."
     return ""
+
+
+@member
+@require_GET
+def record_heirs(request, pk):
+    """The shares of a saved heir chart, worked out here and not in the browser."""
+    items = sheetstore.visible(request.user).filter(
+        area=sheetstore.RECORD, deleted=False, data__tab="heir"
+    )
+    item = get_object_or_404(items.select_related("updated_by", "approved_by"), pk=pk)
+    try:
+        chart = heirs.work_out(item.data)
+    except ValueError:
+        chart = None
+    return render(request, "record_heirs.html", {"item": item, "chart": chart})
 
 
 @officer

@@ -1,0 +1,403 @@
+import copy
+import json
+import math
+import re
+import time
+import uuid
+from pathlib import Path
+
+from django.test import SimpleTestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from offices import sheetstore
+from offices.heirs import (
+    LAWS,
+    MAX_GENERATIONS,
+    MAX_PEOPLE,
+    MEN,
+    WOMEN,
+    shares,
+    work_out,
+)
+from offices.models import SheetItem, User
+
+from .test_access import Base
+
+FILE = json.loads((Path(__file__).parent / "heir_cases.json").read_text("utf-8"))
+TEXTS, GENS = FILE["texts"], FILE["gens"]
+
+
+def item(d, **more):
+    text = json.dumps({"v": 1, "d": d} | more)
+    return {"tab": "heir", "title": "Sample family", "text": text}
+
+
+def full(case):
+    """The chart as the page saved it. See the end of tests/make-heir-cases.js."""
+    d = copy.deepcopy(case["d"])
+    for person in d["sons"] + d["daughters"]:
+        person["chain"] = [copy.deepcopy(GENS[n]) for n in person["chain"]]
+    for name in ("wife", "mother", "father"):
+        d[name] = [copy.deepcopy(GENS[n]) for n in d[name]]
+    return d
+
+
+CASES = [(case, full(case)) for case in FILE["cases"]]
+
+
+def plain(text):
+    return " ".join(text.split())
+
+
+def text(number):
+    return None if number is None else TEXTS[number]
+
+
+def living():
+    kinds = ("wife", "sons", "daughters", "father", "mother", "brother", "sister")
+    return {
+        "died": False,
+        "name": "",
+        "dateOfDeath": "",
+        "heirs": dict.fromkeys(kinds, 0),
+    }
+
+
+def person(name="", **heirs):
+    chain = [living()]
+    if heirs:
+        chain[0].update(died=True, dateOfDeath="2015-03-04")
+        chain[0]["heirs"].update(heirs)
+        chain.append(living())
+    return {"name": name, "chain": chain}
+
+
+def chart(sons=(), daughters=(), **f):
+    f = {
+        "heirLaw": "hindu",
+        "heirBros": "0",
+        "heirSis": "0",
+        "heirWives": "1",
+        "heirPropVal": "",
+        "heirQ1": "Father",
+        "heirPurchaserName": "Sample Owner",
+        "heirPurchaserDod": "2020-01-01",
+        "heirWife": "No",
+        "heirMother": "No",
+        "heirFather": "No",
+        "heirSons": str(len(sons)),
+        "heirDaughters": str(len(daughters)),
+        "heirQ2": "Detailed",
+        "heirQ3": "No",
+        "hrRef": "",
+        "hrProp": "",
+    } | f
+    people = {name: [living()] for name in ("wife", "mother", "father")}
+    names = dict.fromkeys(people, "")
+    return {"f": f, "sons": [*sons], "daughters": [*daughters], "names": names} | people
+
+
+class SheetMatchTests(SimpleTestCase):
+    def test_every_share_matches_the_sheet(self):
+        self.assertGreaterEqual(len(CASES), 400)
+        for number, (case, d) in enumerate(CASES):
+            with self.subTest(case=number, f=d["f"]):
+                shown = []
+                for row in case["rows"]:
+                    share, each = row[3] if isinstance(row[3], list) else (row[3], "")
+                    amount = row[5] if len(row) > 5 else ""
+                    shown.append((row[1], text(row[2]), share, each, row[4], amount))
+                names = ("heir", "basis", "share", "each", "percent", "amount")
+                found = shares(item(d))
+                self.assertEqual([tuple(r[n] for n in names) for r in found], shown)
+
+    def test_everything_else_matches_the_sheet(self):
+        for number, (case, d) in enumerate(CASES):
+            with self.subTest(case=number, f=d["f"]):
+                found = work_out(item(d))
+                self.assertEqual(found["title"], text(case["law"]) or "")
+                self.assertEqual(found["stage"], text(case["stage"]) or "")
+                total = found["total"]
+                total = [total["share"], total["percent"]] if total else []
+                self.assertEqual(total, case["total"])
+                self.assertEqual(found["notes"], [text(n) for n in case["notes"]])
+                self.assertEqual(found["points"], [text(n) for n in case["points"]])
+                family = [
+                    [
+                        plain(p["relation"] + (p["name"] and " — " + p["name"])),
+                        plain(p["status"]),
+                        str(p["count"]),
+                    ]
+                    for p in found["family"]
+                ]
+                self.assertEqual(family, case["family"])
+                count = int((case["count"] or "0").split()[0])
+                self.assertEqual(found["count"], count)
+
+    def test_the_cases_cover_every_law_and_owner(self):
+        seen = {(d["f"]["heirLaw"], d["f"]["heirQ1"] in MEN) for _, d in CASES}
+        self.assertEqual(seen, {(law, man) for law in LAWS for man in (True, False)})
+        self.assertEqual({d["f"]["heirQ1"] for _, d in CASES}, {"", *MEN, *WOMEN})
+        notes = " ".join(text(n) for case, _ in CASES for n in case["notes"])
+        for word in ("Awl", "Radd", "Doctrine of representation", "s.33A"):
+            self.assertIn(word, notes)
+
+
+class SharesTests(SimpleTestCase):
+    def found(self, *people, **f):
+        return [(r["heir"], r["share"]) for r in shares(item(chart(*people, **f)))]
+
+    def test_worked_out_by_hand(self):
+        family = ([person("A")], [person("B")])
+        both = {"heirWife": "Yes", "heirMother": "Yes"}
+        for law, share in [
+            ("hindu", ["1/4"] * 4),
+            # A wife 1/8, the mother 1/6, and the son twice the daughter in the rest.
+            ("muslim", ["1/8", "1/6", "17/36", "17/72"]),
+            ("isa", ["1/3", "1/3", "1/3"]),
+            ("parsi", ["2/7", "2/7", "2/7", "1/7"]),
+        ]:
+            with self.subTest(law=law):
+                found = self.found(*family, heirLaw=law, **both)
+                self.assertEqual([s for _, s in found], share)
+
+    def test_names_come_with_the_shares(self):
+        d = chart([person("Sample Son")], heirWife="Yes")
+        d["names"]["wife"] = "Sample Wife"
+        found = shares(item(d))
+        self.assertEqual([r["name"] for r in found], ["Sample Wife", "Sample Son"])
+
+    def test_a_child_who_died_after_the_owner_only_gets_a_warning(self):
+        # The owner decided to keep this rule as it is. See HANDOVER.md.
+        before, after = person("A", wife=1, sons=1), person("A", wife=1, sons=1)
+        after["chain"][0]["dateOfDeath"] = "2021-01-01"
+        first, second = (work_out(item(chart([p]))) for p in (before, after))
+        self.assertEqual(first["rows"], second["rows"])
+        self.assertEqual(first["points"], [])
+        self.assertIn("died on or after the owner’s date of death", second["points"][0])
+
+    def test_the_chart_is_not_changed_and_the_result_can_be_sent_as_json(self):
+        data = item(CASES[0][1])
+        before = copy.deepcopy(data)
+        json.dumps(work_out(data), allow_nan=False)
+        self.assertEqual(data, before)
+
+
+class MalformedTests(SimpleTestCase):
+    ODD = (
+        None,
+        True,
+        1,
+        1.5,
+        -1,
+        10**400,
+        math.nan,
+        math.inf,
+        [],
+        {},
+        [[]],
+        [1],
+        "NaN",
+        "Infinity",
+        "1_000",
+        " 1",
+        "1\n",
+        "٣",
+        "0x10",
+        "1e999",
+        "9" * 100_000,
+        "x",
+        "__proto__",
+    )
+
+    def refuse(self, data):
+        with self.assertRaises(ValueError) as caught:
+            shares(data)
+        self.assertIs(type(caught.exception), ValueError)
+
+    def good(self):
+        d = chart([person("A", sons=1)], [person("B")], heirWife="Yes")
+        shares(item(d))
+        return d
+
+    def test_not_a_chart(self):
+        good = item(self.good())
+        deep = '{"v":1,"d":' + "[" * 300_000
+        for data in (
+            *(None, [], "x", 1, {}, good | {"tab": "lease"}, good | {"tab": ["heir"]}),
+            *(good | {"text": t} for t in (None, 1, {}, "", "x", "[]", "null", deep)),
+            good | {"text": '{"v":1,"d":{}}'},
+            good | {"text": '{"v":1,"d":[]}'},
+            good | {"text": '{"v":1,"d":' + "9" * 5000 + "}"},
+            good | {"text": good["text"] + " " * 1_000_000},
+            item(self.good(), v=2),
+        ):
+            with self.subTest(data=repr(data)[:60]):
+                self.refuse(data)
+
+    def test_missing_or_wrong_fields(self):
+        texts = ("heirPurchaserName", "hrRef", "hrProp")
+        places = [("f", name) for name in self.good()["f"] if name != "heirQ2"]
+        places += [("names", name) for name in ("wife", "mother", "father")]
+        places += [(name,) for name in self.good()]
+        for start in (("sons", 0), ("daughters", 0)):
+            places += [(*start, "name"), (*start, "chain")]
+        for start in (("sons", 0, "chain", 0), ("wife", 0), ("mother", 0)):
+            places += [(*start, k) for k in living()]
+            places += [(*start, "heirs", k) for k in living()["heirs"]]
+        for *way, last in places:
+            with self.subTest(way=way, missing=last):
+                d = spot = self.good()
+                for step in way:
+                    spot = spot[step]
+                del spot[last]
+                self.refuse(item(d))
+            free = last in texts or last in ("name", "wife", "mother", "father")
+            for odd in self.ODD:
+                if isinstance(odd, str) and free or last == "died" and odd is True:
+                    continue
+                if way[-1:] == ["heirs"] and type(odd) is int and odd == 1:
+                    continue
+                with self.subTest(way=way, name=last, odd=repr(odd)[:30]):
+                    d = spot = self.good()
+                    for step in way:
+                        spot = spot[step]
+                    spot[last] = odd
+                    self.refuse(item(d))
+
+    def test_numbers_that_do_not_fit(self):
+        many = str(MAX_PEOPLE + 1)
+        for f in (
+            {"heirBros": many},
+            {"heirSis": many},
+            {"heirWives": many},
+            {"heirSons": "2"},
+            {"heirSons": many},
+            {"heirDaughters": "1e300"},
+            {"heirLaw": "roman"},
+            {"heirQ1": "Uncle"},
+            {"heirQ1": ""},  # the sheet has no children then
+            {"heirPurchaserDod": "2020-13-01"},
+            {"heirPurchaserDod": "01/01/2020"},
+        ):
+            with self.subTest(f=f):
+                self.refuse(item(chart([person()], **{"heirSons": "1"} | f)))
+        self.refuse(item(chart([person()] * (MAX_PEOPLE + 1))))
+        self.refuse(item(chart([person(sons=201)])))
+        long = {"name": "", "chain": [living()] * (MAX_GENERATIONS + 1)}
+        self.refuse(item(chart([long])))
+
+    def test_half_a_character_is_refused(self):
+        self.refuse(item(chart([person("\ud800")])))
+
+    def test_hostile_input_is_quick(self):
+        dead = [person("x", sons=200)["chain"][0]] * MAX_GENERATIONS
+        people = [{"name": "x", "chain": [person(sons=200)["chain"][0]]}] * MAX_PEOPLE
+        good = item(chart())
+        slow = [
+            item(chart(people, people, heirLaw=law, heirWife="Yes")) for law in LAWS
+        ]
+        slow += [item(chart([{"name": "", "chain": dead}] * 80, heirPropVal="1e308"))]
+        slow += [good | {"text": c * 1_000_000} for c in ("[", "9", '{"a":', '"', " ")]
+        slow += [good | {"text": "[" * 5_000_000}]
+        start = time.monotonic()
+        for data in slow:
+            try:
+                work_out(data)
+            except ValueError:
+                pass
+        self.assertLess(time.monotonic() - start, 3)
+
+
+class PageTests(Base):
+    def add(self, d=None, **more):
+        d = d or chart([person("Sample Son")], heirWife="Yes", heirPropVal="100001")
+        values = {
+            "office": self.a,
+            "area": sheetstore.RECORD,
+            "key": uuid.uuid4(),
+            "title": "Sample family",
+            "data": item(d),
+            "updated_by": User.objects.get(username="staff"),
+        }
+        return SheetItem.objects.create(**values | more)
+
+    def page(self, saved):
+        return self.client.get(reverse("record_heirs", args=[saved.pk]))
+
+    def test_everyone_in_the_office_can_open_it(self):
+        saved = self.add()
+        for name in ["staff", "officer", "viewer"]:
+            with self.subTest(name=name):
+                self.sign_in(name)
+                page = self.page(saved)
+                for words in ["Sample Son", "Widow", "1/2", "50%", "₹ 50,001"]:
+                    self.assertContains(page, words)
+                self.assertContains(page, "Wife: name is not entered.")
+                self.assertContains(page, "Not approved yet")
+                records = self.client.get(reverse("records"))
+                self.assertContains(records, reverse("record_heirs", args=[saved.pk]))
+
+    def test_nobody_else_can_open_it(self):
+        saved = self.add()
+        self.client.logout()
+        self.assertEqual(self.page(saved).status_code, 302)
+        self.sign_in("other")
+        self.assertEqual(self.page(saved).status_code, 404)
+        records = self.client.get(reverse("records"))
+        self.assertNotContains(records, "Heirs and shares")
+        self.sign_in("boss")  # an administrator belongs to no office
+        self.assertEqual(self.page(saved).status_code, 403)
+
+    def test_it_only_shows_and_never_changes(self):
+        saved = self.add()
+        self.sign_in("officer")
+        url = reverse("record_heirs", args=[saved.pk])
+        self.assertEqual(self.client.post(url).status_code, 405)
+
+    def test_only_saved_heir_charts_open(self):
+        lease = self.add(data=item(chart()) | {"tab": "lease"})
+        entry = self.add(area=sheetstore.ENTRY)
+        deleted = self.add(deleted=True)
+        colleague = User.objects.get(username="officer")
+        private = self.add(owner=colleague, area="sheetSave.heir")
+        self.sign_in("staff")
+        for saved in (lease, entry, deleted, private):
+            self.assertEqual(self.page(saved).status_code, 404)
+        for pk in ("0", "9" * 30):
+            url = reverse("record_heirs", args=[1]).replace("1", pk)
+            self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("records")), "Heirs and shares")
+
+    def test_approval_is_shown(self):
+        officer = User.objects.get(username="officer")
+        saved = self.add(
+            status=SheetItem.APPROVED, approved_by=officer, approved_at=timezone.now()
+        )
+        self.sign_in("viewer")
+        page = self.page(saved)
+        self.assertContains(page, "tag approved")
+        self.assertContains(page, officer.display_name)
+        self.assertNotContains(page, "Not approved yet")
+
+    def test_a_damaged_chart_says_so(self):
+        for text in ('{"v":1,"d":{}}', '{"v":1,"d":{"f":"\\ud800"}}'):
+            saved = self.add(data=item(chart()) | {"text": text})
+            self.sign_in("staff")
+            self.assertContains(self.page(saved), "could not be worked out")
+
+    def test_page_code_in_a_name_cannot_run(self):
+        d = chart([person("<script>x</script>")], heirPurchaserName="<b>y</b>")
+        saved = self.add(d, title="<i>z</i>")
+        self.sign_in("staff")
+        page = self.page(saved).content.decode()
+        for code in ("<script>x", "<b>y", "<i>z"):
+            self.assertNotIn(code, page)
+
+    def test_no_owner_chosen(self):
+        saved = self.add(chart(heirQ1=""))
+        self.sign_in("staff")
+        page = self.page(saved)
+        self.assertContains(page, "Select who purchased the property")
+        self.assertIsNone(re.search(r"\(\)", page.content.decode()))
