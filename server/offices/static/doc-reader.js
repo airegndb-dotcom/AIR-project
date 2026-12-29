@@ -153,7 +153,7 @@
   const content = row => JSON.stringify({ ...row, _key: undefined, _version: undefined });
   const blank = row => !Object.values(row).some(value => typeof value === 'string' && value.trim());
   const pending = () => [
-    ...rows.filter(row => known.has(row) ? known.get(row).text !== content(row) : !blank(row)).map(row => [row, false]),
+    ...rows.filter(row => known.has(row) ? known.get(row).text !== content(row) || known.get(row).unsure?.length : !blank(row)).map(row => [row, false]),
     ...[...known.keys()].filter(row => !rows.includes(row)).map(row => [row, true]),
   ].filter(([row]) => !known.get(row)?.stuck);
   const stuck = () => [...known].find(([, item]) => item.stuck);
@@ -161,7 +161,7 @@
 
   function changed() {
     clearTimeout(timer);
-    if (!pending().length) return;
+    if (!pending().length) { if (!saving && state.textContent === 'Saving…') settled(); return; } // typed and taken back
     show('Saving…');
     timer = setTimeout(save, 700);
   }
@@ -169,13 +169,16 @@
   async function send(row, gone) {
     const item = known.get(row) || { key: crypto.randomUUID(), version: 0, text: '' };
     known.set(row, item);
-    const text = content(row);
+    // unsure: what was sent without an answer. It may have arrived, and that is no clash.
+    const text = content(row), unsure = (item.unsure || []).slice(-3);
+    item.unsure = [...unsure, gone ? 'null' : text];
     const reply = await fetch(script.dataset.save, {
       method: 'POST', redirect: 'error', keepalive: true,
       headers: { 'Content-Type': 'application/json', ...headers() },
-      body: JSON.stringify({ key: item.key, version: item.version, delete: gone, row: JSON.parse(text) }),
+      body: JSON.stringify({ key: item.key, version: item.version, delete: gone, row: JSON.parse(text), prev: unsure.map(x => JSON.parse(x)) }),
     });
     const answer = await reply.json();
+    if (reply.ok || reply.status === 409) item.unsure = []; else if (reply.status === 400) item.unsure = unsure;
     if (reply.status === 409) { item.stuck = answer; return; }
     if (!reply.ok) throw new Error(answer.error);
     item.version = answer.version;
@@ -236,6 +239,11 @@
     const hint = [...body.closest('.card').querySelectorAll('.dc-hint')].pop();
     if (hint) hint.textContent = 'Click a row to view and edit it below. Changes are saved automatically for your office.';
     new MutationObserver(changed).observe(body, { childList: true });
+    window.__workListWaits = () => { // asked by sheet-store.js before the page opens again
+      if (pending().length) save();
+      return pending().length > 0 || !!stuck();
+    };
+    addEventListener('online', () => { if (pending().length) save(); });
     addEventListener('pagehide', () => { if (pending().length) save(); });
     addEventListener('beforeunload', event => { if (pending().length || stuck()) { save(); event.preventDefault(); } });
   }

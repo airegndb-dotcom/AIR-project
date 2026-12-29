@@ -91,6 +91,24 @@ class WorkListTests(Base):
         self.assertEqual(self.save(row["_key"], 1, delete=True).status_code, 409)
         self.assertEqual(self.rows("staff")[0]["village"], "First")
 
+    def test_a_lost_answer_is_no_clash(self):
+        row = self.rows("staff")[0]
+        first, second = row | {"village": "First"}, row | {"village": "Second"}
+        self.save(row["_key"], 1, first)  # the page never sees this answer
+
+        def send(data, prev):
+            body = {"key": row["_key"], "version": 1, "row": data, "prev": prev}
+            return self.client.post(
+                reverse("work_list_save"), body, content_type="application/json"
+            )
+
+        self.assertEqual(send(second, [row]).status_code, 409)
+        self.assertEqual(send(second, [first]).json(), {"version": 3})
+        # Put back while an earlier text is still on its way: that one comes too late.
+        self.assertEqual(send(second, [first]).json(), {"version": 4})
+        self.assertEqual(send(first, []).status_code, 409)
+        self.assertEqual(self.rows("staff")[0]["village"], "Second")
+
     def test_offices_do_not_share_rows(self):
         row = self.rows("staff")[0]
         self.rows("other")

@@ -18,6 +18,8 @@ Read the request, then the change, then try it. Give each part a score from 0 to
 - The score of the task is the LOWEST of the five, not the average.
 - Every point taken off names the file and line or the steps, and the change that would
   bring it back. No reason, no deduction.
+- For screens and wording, also read `.claude/skills/air-frontend/SKILL.md` and its
+  `impeccable/critique-rubric.md`, and look at the real pages at 1366, 768 and 360 px.
 - Never round up, and never raise a score because it was reviewed before. Say what you
   could not check; that part cannot score above 8.
 - Finish with `SCORE: n/10` and `PASS` (above 9) or `FIX`.

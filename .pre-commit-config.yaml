@@ -1,4 +1,4 @@
-exclude: ^server/offices/static/vendor/  # other people's files stay as they are
+exclude: ^(server/offices/static/vendor/|\.claude/skills/air-frontend/(taste|frontend-design|impeccable|web-guidelines|feel-better)/)  # other people's files stay as they are
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

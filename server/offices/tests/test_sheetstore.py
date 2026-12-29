@@ -358,6 +358,74 @@ class SheetStoreTests(Base):
         rows = self.start("staff", open=first.pk)["lists"][sheetstore.ENTRY]
         self.assertIn(str(first.key), [x["key"] for x in rows])
 
+    def test_a_late_text_of_the_same_page_is_kept_out(self):
+        """A, then B whose answer got lost, then A again. B may still arrive last."""
+        item, new = self.add(), ENTRY | {"nature": "Gift"}
+        body = {"area": item.area, "key": str(item.key), "version": 1}
+
+        def send(data, prev):
+            text = json.dumps(body | {"data": data, "prev": prev})
+            return self.client.post(
+                reverse("sheet_store"), text, content_type="application/json"
+            )
+
+        self.assertEqual(send(ENTRY, [new]).json(), {"version": 2})
+        self.assertEqual(send(new, []).status_code, 409)
+        item.refresh_from_db()
+        self.assertEqual(item.data, ENTRY)
+        self.sign_in("officer")
+        self.status(item)
+        self.sign_in("staff")
+        body["version"] = 2  # nothing changes in an approved one
+        self.assertEqual(send(ENTRY, [new]).json(), {"version": 3})
+
+    def test_approving_and_reopening_is_no_clash(self):
+        item = self.add()
+        self.sign_in("officer")
+        self.status(item)
+        self.sign_in("staff")
+        new = ENTRY | {"nature": "Gift"}
+        self.assertEqual(self.save(item.area, new, 1, item.key).status_code, 423)
+        self.sign_in("officer")
+        self.status(item, reason="Typing error")
+        self.sign_in("staff")
+        self.assertEqual(self.save(item.area, new, 1, item.key).status_code, 200)
+        self.assertEqual(self.save(item.area, ENTRY, 1, item.key).status_code, 409)
+
+    def test_the_own_other_window_is_named(self):
+        item = self.add()
+        self.save(item.area, ENTRY | {"nature": "Gift"}, 1, item.key)
+        answer = self.save(item.area, ENTRY | {"nature": "Sale"}, 1, item.key).json()
+        self.assertEqual(answer["who"], "You, in another window,")
+
+    def test_a_number_is_in_the_list_only_once(self):
+        first, second = {"tp": "TP/2/2026"}, {"tp": "TP/3/2026"}
+        kept = self.add(sheetstore.TOKEN, first)
+        other = self.add(sheetstore.TOKEN, second)
+        # Another token gets a number that is taken.
+        answer = self.save(other.area, first, 1, other.key)
+        self.assertEqual(answer.status_code, 400)
+        self.assertIn("in the list already", answer.json()["error"])
+        # A deleted one comes back, but its number was used again.
+        self.save(other.area, None, 1, other.key)
+        again = self.add(sheetstore.TOKEN, second)
+        answer = self.save(other.area, second, 2, other.key)
+        self.assertEqual(answer.status_code, 409)
+        self.assertEqual(answer.json()["key"], str(again.key))
+        # An approved one is not added a second time.
+        self.sign_in("officer")
+        self.status(kept)
+        self.sign_in("staff")
+        answer = self.save(kept.area, first, key=uuid.uuid4())
+        self.assertEqual(answer.status_code, 423)
+
+    def test_one_name_for_two_tabs_asks_first(self):
+        self.add(sheetstore.RECORD, HEIR)
+        new = HEIR | {"text": json.dumps({"v": 1, "d": {"other": 1}})}
+        answer = self.save(sheetstore.RECORD, new, key=uuid.uuid4())
+        self.assertEqual(answer.status_code, 409)
+        self.assertIn("key", answer.json())
+
 
 @skipUnlessDBFeature("has_select_for_update")  # SQLite allows one writer at a time
 class SameMomentTests(TransactionTestCase):

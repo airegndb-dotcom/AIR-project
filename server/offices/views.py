@@ -1,5 +1,6 @@
 import json
 import secrets
+import uuid
 from copy import copy
 from datetime import date
 from functools import wraps
@@ -222,6 +223,17 @@ def next_number(office):
     return f"{prefix}{int(last.number.rsplit('/', 1)[1]) + 1 if last else 1:04d}"
 
 
+def typed(case_form, inputs):
+    return dict(case_form.cleaned_data) | to_json(inputs.cleaned_data)
+
+
+def as_uuid(text):
+    try:
+        return uuid.UUID(text)
+    except ValueError:
+        return None
+
+
 @editor
 def case_edit(request, pk=None):
     if pk is None:
@@ -238,12 +250,16 @@ def case_edit(request, pk=None):
     # The version the person started from, kept as posted if the form is shown again.
     version = request.POST.get("version", str(case.version))
     opened_by = request.POST.get("opened_by", str(request.user.pk))
+    form_key = request.POST.get("form_key") or str(uuid.uuid4())
     if request.method == "POST":
         case_form = CaseForm(request.POST, instance=case)
         inputs = LeaseInputsForm(request.POST)
         valid = case_form.is_valid() & inputs.is_valid()
         if opened_by != str(request.user.pk):
             case_form.add_error(None, SIGNED_IN_AS_OTHER)
+        elif valid and pk and old == typed(case_form, inputs):
+            messages.success(request, f"{case.number} saved.")  # sent twice, or no change
+            return redirect("case_detail", pk=pk)
         elif pk and version != str(case.version):
             case_form.add_error(
                 None,
@@ -251,15 +267,21 @@ def case_edit(request, pk=None):
                 "was saved. Open it again to see their changes.",
             )
         elif valid:
+            if not pk:
+                number = next_number(case.office)  # also holds back a second click
+                case.form_key = as_uuid(form_key)
+                sent = cases_for(request.user).filter(form_key=case.form_key).first()
+                if case.form_key and sent:
+                    return redirect("case_detail", pk=sent.pk)
             case = case_form.save(commit=False)
             case.inputs = to_json(inputs.cleaned_data)
             case.result = calculate(inputs.cleaned_data)
             if pk:
                 case.version += 1
             else:
-                case.number = next_number(case.office)
+                case.number = number
             case.save()
-            new = {f: getattr(case, f) for f in CaseForm.Meta.fields} | case.inputs
+            new = typed(case_form, inputs)
             record(
                 request.user,
                 "Edited" if pk else "Created",
@@ -279,6 +301,7 @@ def case_edit(request, pk=None):
             "case_form": case_form,
             "inputs": inputs,
             "version": version,
+            "form_key": form_key,
             "opened_by": opened_by,
             "payment_types": PAYMENT_TYPES,
             "r": case.result if pk else None,
