@@ -3,7 +3,6 @@
 check() works a saved inspection out again, in the same order as calc(), shareInfo()
 and summary() on the page, so the figures agree to the last digit.
 tests/test_inspection.py checks this against entries saved by the page itself.
-Change RULES_VERSION whenever a rate or rule below changes.
 
 The rates here are the built-in schedule. Later ones are entered by an administrator
 (rates.py) and given to check(). The date of inspection decides which one is used.
@@ -17,7 +16,6 @@ import re
 from datetime import date
 from typing import NamedTuple
 
-RULES_VERSION = "inspection-2025-08"
 FIGURES = ("area", "value", "land", "total", "comp")
 MAX_ROWS = 500
 MAX_DIGITS = 64
