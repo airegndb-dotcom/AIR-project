@@ -90,9 +90,6 @@ jobs:
       - name: The whole application in a browser
         working-directory: .
         run: |
-          python build.py
-          mkdir -p server/private
-          cp dist/Lease_Calculation_Sheet.html server/private/sheet.html
           npm ci
           npx playwright install --with-deps chromium
           npm run test:server

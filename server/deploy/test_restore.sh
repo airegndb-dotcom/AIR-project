@@ -160,6 +160,21 @@ sleep 1
 fails "the live database is in use" "$GOOD" After
 sql postgres "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(60)%' AND pid <> pg_backend_pid()" >/dev/null
 
+# The first of the two renamings works here and the second does not.
+(
+    until as_postgres psql -d airoffice_new -c "SELECT 1" >/dev/null 2>&1; do sleep 0.2; done
+    as_postgres psql -d airoffice_new -c "SELECT pg_sleep(90)" >/dev/null 2>&1
+) &
+if $restore "$GOOD" >"$T/out" 2>&1; then expect "the new database is in use" "it worked" "a failure"; fi
+expect "the new database is in use: the renaming was reached" "$(grep -c '^ERROR:.*airoffice_new" is being accessed' "$T/out")" 1
+expect "the new database is in use: databases" "$(names)" "airoffice airoffice_new"
+expect "the new database is in use: live data" "$(sql airoffice 'SELECT name FROM offices_office')" After
+expect "the new database is in use: service" "$(healthy)" ok
+expect "the new database is in use: how to remove it" "$(grep -c 'sudo -u postgres dropdb airoffice_new' "$T/out")" 1
+sql postgres "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(90)%' AND pid <> pg_backend_pid()" >/dev/null
+sleep 1
+as_postgres dropdb airoffice_new
+
 touch "$T/no-start"
 fails "the service does not start" "$GOOD" After
 
