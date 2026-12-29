@@ -236,6 +236,32 @@ class SheetStoreTests(Base):
         self.assertEqual(answer.json(), {"version": 1, "key": str(item.key), "data": ENTRY})
         self.assertEqual(SheetItem.objects.count(), 1)
 
+    def test_restoring_a_backup_brings_back_the_deleted_entry_itself(self):
+        item = self.add()
+        where = {"area": item.area, "key": str(item.key)}
+
+        def send(body):
+            return self.client.post(
+                reverse("sheet_store"), json.dumps(body), content_type="application/json"
+            )
+
+        gone = where | {"version": 1, "data": None}
+        self.assertEqual(send(gone).json(), {"version": 2})
+        new = {"area": item.area, "version": 0, "data": ENTRY, "restored": True}
+        answer = send(new | {"key": str(uuid.uuid4())})
+        self.assertEqual(answer.json(), {"version": 3, "key": str(item.key), "data": ENTRY})
+        item.refresh_from_db()
+        self.assertFalse(item.deleted)
+        self.assertEqual(SheetItem.objects.count(), 1)
+        last = HistoryEntry.objects.order_by("-pk").first()
+        self.assertEqual(last.action, "Restored from a backup")
+        # A page that still shows the entry from before is asked, not told that it is gone.
+        self.assertEqual(send(gone).status_code, 409)
+        # A changed copy in the backup is an entry of its own.
+        self.assertEqual(send(gone | {"version": 3}).status_code, 200)
+        send(new | {"key": str(uuid.uuid4()), "data": ENTRY | {"nature": "Other"}})
+        self.assertEqual(SheetItem.objects.count(), 2)
+
     def test_bad_requests_are_refused(self):
         self.sign_in("staff")
         key = uuid.uuid4()
@@ -330,13 +356,29 @@ class SheetStoreTests(Base):
         self.assertContains(self.client.get(url), "could not be checked")
 
     def test_a_lease_with_wrong_dates_is_marked(self):
-        for end, wrong in [("2025-04-01", True), ("2027-03-31", False), (None, False)]:
-            fields = {"inStartDate": "2026-04-01", "inEndDate": end}
+        order = "The end date is before the start date, so the figures are wrong."
+        missing = "The {} date is missing, so the figures do not follow the dates."
+        first = "2026-04-01"
+        for number, (start, end, note) in enumerate(
+            [
+                (first, "2025-04-01", order),
+                (first, "2027-03-31", ""),
+                (first, first, ""),
+                (first, "", missing.format("end")),
+                (first, None, missing.format("end")),
+                ("", first, missing.format("start")),
+                ("", "", ""),
+            ]
+        ):
+            fields = {"inStartDate": start, "inEndDate": end}
             text = json.dumps({"v": 1, "d": {"f": fields}})
-            data = {"tab": "lease", "title": f"Lease {end}", "text": text}
+            data = {"tab": "lease", "title": f"Lease {number}", "text": text}
             self.add(sheetstore.RECORD, data)
-            page = self.client.get(reverse("records"), {"q": f"Lease {end}"})
-            self.assertEqual(b"before the start date" in page.content, wrong)
+            page = self.client.get(reverse("records"), {"q": f"Lease {number}"})
+            with self.subTest(start=start, end=end):
+                self.assertContains(page, f"Lease {number}")
+                for text in (order, missing.format("start"), missing.format("end")):
+                    self.assertContains(page, text, count=int(text == note))
         SheetItem.objects.update(data=data | {"text": '{"v":1,"d":{"f":[]}}'})
         self.assertEqual(self.client.get(reverse("records")).status_code, 200)
 

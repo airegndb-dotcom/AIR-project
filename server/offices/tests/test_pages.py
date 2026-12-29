@@ -134,6 +134,85 @@ class PageTests(Base):
         self.assertIn("new_password1", form.errors)
         self.assertNotIn("new_password2", form.errors)
 
+    def test_the_menu_marks_the_open_page(self):
+        case = self.make()
+        self.sign_in("officer")
+        for url, mark in (
+            (reverse("case_list"), "page"),
+            (reverse("case_detail", args=[case.pk]), "true"),
+            (reverse("records"), None),
+        ):
+            page = self.client.get(url)
+            link = f'<a href="{reverse("case_list")}"'
+            menu = page.content.decode().partition('id="menu"')[2].partition("</nav>")[0]
+            attributes = menu.partition(link)[2].partition(">")[0].strip()
+            self.assertEqual(attributes, f'aria-current="{mark}"' if mark else "", url)
+            self.assertEqual(menu.count("aria-current"), 1, url)
+
+    def test_one_box_lists_the_problems_of_both_forms(self):
+        self.sign_in("staff")
+        sent = FORM | {"lessor": "", "end_date": "", "monthly_rent": "-1"}
+        page = self.client.post(reverse("case_new"), sent)
+        box = page.content.decode().partition('class="errors"')[2].partition("</div>")[0]
+        self.assertContains(page, 'class="errors"', count=1, status_code=400)
+        for field, words in (
+            ("lessor", "Enter the lessor&#x27;s name."),
+            ("end_date", "Enter the end date."),
+            ("monthly_rent", "Monthly rent (₹): This cannot be less than 0."),
+        ):
+            self.assertIn(f'<a href="#id_{field}">{words}</a>', box)
+        page = self.client.post(reverse("case_new"), FORM | {"end_date": ""})
+        self.assertContains(page, 'class="errors"', count=1, status_code=400)
+
+    def test_approving_asks_first_and_only_officers_can(self):
+        case, item = self.make(), self.save_record()
+        pages = reverse("case_detail", args=[case.pk]), reverse("records")
+        for name, times in (("officer", 1), ("staff", 0), ("viewer", 0)):
+            self.sign_in(name)
+            for url, title in zip(pages, (case.number, item.title), strict=True):
+                page = self.client.get(url)
+                self.assertContains(page, title)
+                self.assertContains(page, "Approve and lock", count=times)
+                asks = 'data-confirm="Approve ' if times else "data-confirm"
+                self.assertContains(page, asks, count=times)
+
+    def test_short_forms_say_each_problem_once(self):
+        self.sign_in("staff")
+        page = self.client.post(reverse("password_change"), {})
+        for words in ("Current password", "New password again"):
+            self.assertContains(page, f">{words}</label>")
+        self.assertContains(page, "Enter your current password.", count=1)
+        self.sign_in("boss")
+        page = self.client.post(reverse("admin_office", args=[self.a.pk]), {"role": "staff"})
+        self.assertContains(page, "Enter a username.", count=1)
+        self.assertContains(page, 'href="#create-login"')
+
+    def test_history_is_in_words(self):
+        case = self.make(monthly_rent="25000")
+        sent = FORM | {
+            "version": case.version,
+            "monthly_rent": "26000.5",
+            "end_date": "2029-03-30",
+            "escalation": "7.5",
+            "maint_mode": "fixed",
+            "document_ref": "TP/1/2026",
+            "pay_type": ["Advance"],
+            "pay_amount": ["150000"],
+        }
+        LeaseCase.objects.update(document_ref="", inputs=case.inputs | {"payments": []})
+        self.client.post(reverse("case_edit", args=[case.pk]), sent)
+        detail = HistoryEntry.objects.filter(action="Edited").get().detail
+        for words in (
+            "Monthly rent: ₹ 25,000 → ₹ 26,000.5",
+            "End date: 31-03-2029 → 30-03-2029",
+            "Rent increase: 5% → 7.5%",
+            "Maintenance basis: Extent × rate → Fixed monthly amount",
+            "Document / TP number: empty → TP/1/2026",
+            "Payments: none → Advance (Lessee → Lessor) ₹ 1,50,000",
+        ):
+            self.assertIn(words, detail)
+        self.assertNotIn("_", detail)
+
     def test_error_pages(self):
         self.sign_in("staff")
         self.assertContains(

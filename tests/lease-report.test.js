@@ -40,7 +40,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
     for (const k in f) if (k !== 'inEscUnit' && k !== 'inMaintMode') if (await p.isVisible('#' + k)) await p.fill('#' + k, f[k]);
     for (const [type, amount] of pays) { await p.selectOption('#inPaymentType', type); await p.fill('#inPaymentAmount', String(amount)); await p.click('#btnAddPayment'); }
     const before = await screen(), [d] = await Promise.all([p.waitForEvent('download'), p.click('#lrGo')]), file = OUT + 'lease-report_' + name.replace(/\W+/g, '-') + '.docx';
-    await d.saveAs(file); const r = read(file), s = await screen(), money = k => '₹ ' + Number(f[k] || 0).toLocaleString('en-IN'), fixed = f.inMaintMode === 'fixed';
+    await d.saveAs(file); const r = read(file), s = await screen(), money = k => (f[k] < 0 ? '-' : '') + '₹ ' + Math.abs(f[k] || 0).toLocaleString('en-IN'), fixed = f.inMaintMode === 'fixed';
     const usable = f.inStartDate && f.inEndDate && f.inStartDate <= f.inEndDate, [info, result, details, rent, charges, ...rest] = r.tables, given = [['Document / Reference No.', f.lrRef], ['Lessor', f.lrLessor], ['Lessee', f.lrLessee], ['Property', f.lrProp]].filter(x => x[1].trim());
     ok(`${name}: making the report changes no figure`, same(before, s));
     ok(`${name}: names, symbols and Tamil`, same(info, [['Date of report', s.today], ...given]), info);
@@ -48,7 +48,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
     const term = details[2][1]; details[2] = details[2].slice(0, 1);
     ok(`${name}: lease details`, same(details, [['Start date', dmy(f.inStartDate)], ['End date', dmy(f.inEndDate)], ['Lease term'], ['Months used in calculation', s.months], ['Lease extent', f.inLeaseExtent + ' sq. ft'], ['Monthly rent', money('inMonthlyRent')],
       ['Escalation', `${f.inEscalation}% every ${f.inEscInterval} ${f.inEscUnit}(s)`], ['Maintenance', fixed ? money('inMaintFixed') + ' per month (fixed)' : money('inMaintRate') + ' per sq. ft per month'], ['Service tax', f.inServiceTax + '%']]), details);
-    ok(`${name}: lease term`, usable ? term === `${s.term[0]} years, ${s.term[1]} months, ${s.term[2]} days` : /^(\d+ years|\d+y \d+m \d+d)$/.test(term), term);
+    ok(`${name}: lease term`, usable ? term === `${s.term[0]} years, ${s.term[1]} months, ${s.term[2]} days` : term === 'Not known (see Points to check)', term);
     ok(`${name}: rent of every year`, same(rent, s.rent) && rent.length > 2, [rent, s.rent]);
     ok(`${name}: other charges`, same(charges, s.charges) && charges.length === 4, charges);
     ok(`${name}: payments`, s.payments ? rest.length === 3 && same(rest[0], s.payments) : rest.length === 2 && r.text.includes('No deposits or other payments.'), rest);
@@ -80,7 +80,11 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   ok('wrong dates: message on screen', r.note === wrong && await p.evaluate(() => !document.getElementById('leaseDateNote').classList.contains('info')), r.note);
   ok('wrong dates: first point in the report', same(r.points, [wrong]), r.points);
   ok('wrong dates: no figure changes', same(r.tables.slice(3), kept.tables.slice(3)) && same(r.tables[1], kept.tables[1]));
-  ok('wrong dates: the term has no extra word', r.term === '3y 0m 0d', r.term);
+  // After 2 years 6 months, the sheet goes on with 2 years. The report must not name a term that its own months contradict.
+  await lease('two and a half years', { inEndDate: '2028-09-30' });
+  r = await lease('wrong after two and a half years', { inEndDate: '2025-01-01' });
+  ok('wrong dates: the report does not contradict itself', r.term === 'Not known (see Points to check)' && r.s.months === '24 months' && same(r.points, [wrong.replace('36', '24')]) && !r.tables.flat(2).some(x => /2y|6m/.test(x)), [r.term, r.s.months, r.points]);
+  await lease('kept term again');
   for (const [name, x] of [['start', { inStartDate: '' }], ['end', { inEndDate: '' }]]) {
     r = await lease(`no ${name} date`, x); const say = `The ${name} date is missing or not complete. The figures do not follow these dates: they are for 36 months.`;
     ok(`no ${name} date: said in both places`, r.note === say && same(r.points, [say]), [r.note, r.points]);
@@ -88,6 +92,15 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   r = await lease('no dates', { inStartDate: '', inEndDate: '' }); ok('no dates: said in both places', r.note === 'The start and end dates are not entered. The figures are for 36 months.' && same(r.points, [r.note]), [r.note, r.points]);
   r = await lease('dates put right'); ok('correct dates: the message goes', r.note === '' && !r.points.length, r.note);
   r = await lease('one day', { inEndDate: '2026-04-01' }); ok('the same day twice is a term of one day', r.note === '' && r.term === '0 years, 0 months, 1 days', [r.note, r.term]);
+
+  // ---- Unusual amounts ----
+  const NEGATIVE = Object.fromEntries(['inLeaseExtent', 'inMonthlyRent', 'inEscalation', 'inCarCount', 'inCarRate', 'inBikeCount', 'inBikeRate', 'inMaintRate', 'inMaintFixed', 'inServiceTax', 'inStampNJ'].map((k, i) => [k, String(-i - 2)]));
+  for (const [mode, name] of [['extent', 'Maintenance rate'], ['fixed', 'Fixed maintenance']]) {
+    r = await lease('every amount negative, maintenance ' + mode, { ...NEGATIVE, inMaintMode: mode });
+    ok(`every amount negative, maintenance ${mode}: all are named`, r.points[0] === `Below zero, and used as entered: Lease extent, Monthly rent, Escalation, Car parking count, Car parking rate, Two-wheeler parking count, Two-wheeler rate, ${name}, Service tax, Stamp already paid.`, r.points);
+  }
+  r = await lease('every 2.5 years', { inEndDate: '2032-03-31', inEscInterval: '2.5' });
+  ok('every 2.5 years: the rent goes up in year 4, and it is said', same(r.tables[3].slice(1, -1).map(x => x[1]), ['0%', '0%', '0%', '5%', '0%', '0%']) && same(r.points, ['The rent goes up only after whole years. “Escalate every 2.5 year(s)” is rounded, as the rent table shows.']), [r.tables[3], r.points]);
 
   // ---- Other points ----
   r = await lease('gaps', { lrLessor: '', lrProp: ' ', lrRef: '', lrLessee: '' }); ok('missing names and property', same(r.points, ['Not entered: lessor name, lessee name, property.']) && r.file === 'Lease_Calculation_Report.docx', r.points);

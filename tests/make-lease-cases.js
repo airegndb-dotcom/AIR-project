@@ -18,6 +18,11 @@ const cases = [...Array(300)].map((_, i) => {
     service_tax: pick([0, 0, 18, 12.36]), stamp_paid: pick([0, 0, 100, 5000000]),
     payments: [...Array(int(0, 4))].map(() => [pick(TYPES), int(1, 5000000)]) };
 });
+// Escalation in months, and a Grand Total of exactly 40,00,000 and one rupee more: 1% registration fee just reaches its limit.
+const plain = x => ({ start_date: '2026-04-01', end_date: '2036-03-31', extent: 0, monthly_rent: 10000, escalation: 5, esc_interval: 1, esc_unit: 'year', car_count: 0, car_rate: 0, bike_count: 0, bike_rate: 0,
+  maint_mode: 'extent', maint_rate: 0, maint_fixed: 0, service_tax: 0, stamp_paid: 0, payments: [], ...x });
+cases.push(...[12, 18, 24, 30, 36].map(esc_interval => plain({ esc_interval, esc_unit: 'month' })),
+  ...[[], [['Advance', 1]]].map(payments => plain({ end_date: '2029-07-31', monthly_rent: 100000, escalation: 0, payments })));
 const IDS = { extent: 'inLeaseExtent', monthly_rent: 'inMonthlyRent', escalation: 'inEscalation', esc_interval: 'inEscInterval', esc_unit: 'inEscUnit',
   car_count: 'inCarCount', car_rate: 'inCarRate', bike_count: 'inBikeCount', bike_rate: 'inBikeRate', maint_mode: 'inMaintMode', maint_rate: 'inMaintRate',
   maint_fixed: 'inMaintFixed', service_tax: 'inServiceTax', stamp_paid: 'inStampNJ', start_date: 'inStartDate', end_date: 'inEndDate' };

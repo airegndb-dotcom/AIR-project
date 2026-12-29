@@ -1,0 +1,49 @@
+/* The look of the full sheet inside the server. sheet-look.js puts it in the inspection page as well. */
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(vendor/inter/inter-latin-400-normal.woff2) format("woff2");unicode-range:U+0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2002,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+20AC,U+2122,U+2212}
+@font-face{font-family:Inter;font-weight:600 800;font-display:swap;src:url(vendor/inter/inter-latin-600-normal.woff2) format("woff2");unicode-range:U+0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2002,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+20AC,U+2122,U+2212}
+/* Tamil, and the rupee sign */
+@font-face{font-family:"Noto Sans Tamil";font-weight:400;font-display:swap;src:url(vendor/noto-sans-tamil/noto-sans-tamil-tamil-400-normal.woff2) format("woff2");unicode-range:U+964-965,U+B80-BFF,U+200C-200D,U+20B9,U+25CC}
+@font-face{font-family:"Noto Sans Tamil";font-weight:600 800;font-display:swap;src:url(vendor/noto-sans-tamil/noto-sans-tamil-tamil-600-normal.woff2) format("woff2");unicode-range:U+964-965,U+B80-BFF,U+200C-200D,U+20B9,U+25CC}
+@media screen{
+  :root{
+    --font:Inter,"Noto Sans Tamil",system-ui,"Segoe UI",sans-serif!important;
+    --bg:#f4f5f7!important;--paper:#f4f5f7!important;--ink:#1b2330!important;--ink-soft:#566072!important;--line:#dce1e8!important;--navy:#16294a!important;
+  }
+
+  /* One short line at the top: the heading, saving, and the reading helps */
+  #srvTop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:8px}
+  #srvTop header.top{display:flex;align-items:baseline;gap:10px;margin:0;padding:0;border:0}
+  #srvTop header.top>div{display:flex;align-items:baseline;gap:10px}
+  #srvTop h1{margin:0;font-size:17px}
+  #srvTop header.top p{display:none}
+  #srvTop #svBar{flex:1 1 auto;margin:0}
+  #srvTop #a11yBar{padding:0;background:none;color:var(--ink-soft)}
+  #srvTop #a11yBar button{min-height:30px;border-color:var(--edge);background:#fff;color:var(--ink)}
+  #srvTop #a11yBar button:hover{background:#eef3fa}
+  #srvTop #a11yBar :focus-visible{outline-color:#2f74d0!important}
+  #srvTop #gtWrap{right:0}
+  #srvTop .sep{display:none}
+  #skipMain{position:absolute;left:12px;top:-60px;z-index:60;padding:10px 16px;background:#fff;color:#1d4f91;border-radius:0 0 6px 6px}
+  #skipMain:focus{top:0}
+  body.mainOnly #skipMain{position:static;padding:4px 10px;border:1px solid var(--edge);border-radius:6px} /* it says "Show menu" now */
+  body:not(.inspection) .wrap{padding:10px 20px 48px}
+  body:not(.inspection) nav.tabs{gap:0;margin-bottom:16px}
+  body:not(.inspection) nav.tabs button{padding:10px 8px;font-size:12.5px;font-weight:400;color:var(--ink)}
+  body:not(.inspection) nav.tabs button.active{font-weight:600;color:var(--navy);border-bottom-width:3px}
+
+  /* The whole page in a frame of the office page */
+  body.inspection .wrap{padding:4px 0 24px}
+  body.inspection header{border-bottom-width:1px;border-color:var(--line);padding-bottom:10px;margin-bottom:12px}
+  body.inspection .wrap h1{font-size:18px}
+  @media (min-width:1300px){body:not(.inspection) nav.tabs button{padding:10px;font-size:13px}}
+  @media (min-width:1500px){#srvTop header.top p{display:block}}
+  @media (max-width:640px){
+    body:not(.inspection) .wrap{padding:8px 12px 48px}
+    body:not(.inspection) nav.tabs button{padding:12px 11px;font-size:14px}
+    #srvTop #svBar{flex:1 1 100%;order:3;gap:6px}
+    #srvTop #a11yBar{margin-left:auto}
+    #srvState{flex:1 1 100%}
+    #srvTop .btn-reset{min-height:38px;padding:6px 10px;font-size:12.5px}
+    #srvTop #a11yBar button{min-height:34px}
+  }
+}

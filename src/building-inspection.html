@@ -8,7 +8,7 @@
 <style>
 :root{
   --ink:#1B3350; --ink2:#35506F; --paper:#F7F9FB; --card:#FFFFFF;
-  --line:#D5DDE5; --muted:#6B7886; --steel:#EAF0F5; --amber:#C98A00; --amberbg:#FFF6DC; --red:#B3261E;
+  --line:#D5DDE5; --muted:#566072; --steel:#EAF0F5; --amber:#C98A00; --amberbg:#FFF6DC; --red:#B3261E;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -169,6 +169,37 @@ body.bi-locked #biLogin{display:flex}
 .hrow .hloc{min-width:260px}
 .hrow .hloc label{display:block;font-size:12px;font-weight:600;margin-bottom:3px}
 </style>
+<style id="screenLook">
+/* Only on a screen. The printed report and the Word file do not use any of this. */
+.place{grid-template-columns:1fr 2.2fr 1.4fr .9fr}
+@media screen{
+  :root{--font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,"Nirmala UI","Noto Sans Tamil",sans-serif;--edge:#8791a1}
+  body{font-family:var(--font)}
+  .wrap h1,.v.grand{font-family:var(--font)}
+  .wrap h1{font-size:22px;text-wrap:balance}
+  .v.grand{font-size:22px}
+  input,select,textarea{border-color:var(--edge);min-height:38px}
+  input[type=checkbox]{min-height:0;width:18px!important;height:18px}
+  :focus-visible{outline:3px solid #2f74d0!important;outline-offset:1px}
+  button{touch-action:manipulation}
+  button.btn{min-height:38px}
+  .rm,#entries .lnk,#rateNew{min-width:28px;min-height:28px}
+  .outs small{font-size:12px}
+  sup{font-size:11px}
+  @media (max-width:900px){
+    .period{text-align:left}
+    .place{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .place>:nth-child(-n+2){grid-column:1/-1}
+  }
+  @media (max-width:640px){
+    .wrap{padding:16px 12px 40px}
+    section{padding:16px 14px}
+    input:not([type=checkbox]),select,textarea,#items input,#items select,#ckItems input,#ckItems select{font-size:16px;min-height:42px}
+    .w-area,.w-age{min-width:88px}
+    .tab{padding:8px 10px}
+  }
+}
+</style>
 </head>
 <body>
 <div id="biLogin"><form class="c" id="biForm" autocomplete="on"><h1>Building Inspection</h1><p>Sign in to continue</p>
@@ -187,9 +218,9 @@ body.bi-locked #biLogin{display:flex}
 
 <div class="warnbox noprint" id="rateNote" role="status" hidden></div>
 <nav class="tabs noprint" role="tablist">
-  <button class="tab active" data-tab="inspection" role="tab">Inspection</button>
-  <button class="tab" data-tab="check" role="tab">Check</button>
-  <button class="tab" data-tab="entries" role="tab">Entries <span id="entryCount">0</span></button>
+  <button class="tab active" data-tab="inspection" role="tab" aria-selected="true">Inspection</button>
+  <button class="tab" data-tab="check" role="tab" aria-selected="false">Check</button>
+  <button class="tab" data-tab="entries" role="tab" aria-selected="false">Entries <span id="entryCount">0</span></button>
 </nav>
 
 <div id="tab-check" class="tabpane" hidden>
@@ -270,9 +301,9 @@ body.bi-locked #biLogin{display:flex}
         <option value="poanon">Power of attorney – Non family member</option>
       </select>
       <label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600;cursor:pointer"><input type="checkbox" id="f_share" style="width:auto"> Share (this document is for a share)</label></div>
-    <div id="shareBox" hidden><label>Share (e.g. 2 / 6)</label><div style="display:flex;gap:6px;align-items:center"><input id="f_sn" type="number" min="1" step="1" placeholder="1" style="min-width:0"><span>/</span><input id="f_sd" type="number" min="1" step="1" placeholder="1" style="min-width:0"></div><div class="sub warn" id="shareNote"></div></div>
+    <div id="shareBox" hidden><label>Share (e.g. 2 / 6)</label><div style="display:flex;gap:6px;align-items:center"><input id="f_sn" aria-label="Share: top figure" type="number" min="1" step="1" placeholder="1" style="min-width:0"><span>/</span><input id="f_sd" aria-label="Share: bottom figure" type="number" min="1" step="1" placeholder="1" style="min-width:0"></div><div class="sub warn" id="shareNote"></div></div>
   </div>
-  <div class="grid" style="grid-template-columns:1fr 2.6fr 1fr .9fr;margin-top:14px">
+  <div class="grid place" style="margin-top:14px">
     <div><label for="f_village">Village name</label>
       <select id="f_village"><option value="">Select village</option></select></div>
     <div><label for="f_street">Street name</label>
@@ -441,13 +472,13 @@ function rowHTML(r){
   const t=TYPES[r.type];
   const typeOpts=Object.entries(TYPES).filter(([k])=>cat().types.includes(k)).map(([k,v])=>`<option value="${k}"${k===r.type?" selected":""}>${v.name}</option>`).join("");
   const clsOpts=t.classes.map((c,i)=>`<option value="${i}"${i==r.cls?" selected":""}>${c.code==="—"?c.desc:c.code+" · "+c.desc}</option>`).join("");
-  const basis=t.flat?`<select data-f="basis" style="margin-top:6px"><option value="sba"${r.basis==="sba"?" selected":""}>Super built-up</option><option value="carpet"${r.basis==="carpet"?" selected":""}>Carpet area</option></select>`:"";
+  const basis=t.flat?`<select data-f="basis" aria-label="Kind of area" style="margin-top:6px"><option value="sba"${r.basis==="sba"?" selected":""}>Super built-up</option><option value="carpet"${r.basis==="carpet"?" selected":""}>Carpet area</option></select>`:"";
   return `<tr data-id="${r.id}">
-    <td class="w-desc"><input data-f="desc" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
-    <td class="w-type"><select data-f="type">${typeOpts}</select><div class="sub">Annexure ${t.ann}</div></td>
-    <td class="w-cls"><select data-f="cls"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
-    <td class="w-area"><input data-f="area" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
-    <td class="w-age"><input data-f="age" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
+    <td class="w-desc"><input data-f="desc" aria-label="Description" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
+    <td class="w-type"><select data-f="type" aria-label="Building type">${typeOpts}</select><div class="sub">Annexure ${t.ann}</div></td>
+    <td class="w-cls"><select data-f="cls" aria-label="Class"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
+    <td class="w-area"><input data-f="area" aria-label="Area (sq.ft)" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
+    <td class="w-age"><input data-f="age" aria-label="Age (years)" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
     <td class="num" data-o="rate"></td>
     <td class="num" data-o="dep"></td>
     <td class="num value" data-o="val"></td>
@@ -861,7 +892,7 @@ $("#entries tbody").addEventListener("click",ev=>{
 
 /* Tabs */
 function switchTab(name){
-  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.tab===name));
+  document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",String(t.classList.toggle("active",t.dataset.tab===name))));
   document.querySelectorAll(".tabpane").forEach(p=>p.hidden=p.id!=="tab-"+name);
 }
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>switchTab(t.dataset.tab));
@@ -921,13 +952,13 @@ rows=[newRow()];render();showDoc();renderEntries();
     const t=TYPES[r.type];
     const typeOpts=Object.entries(TYPES).filter(([k])=>ccat().types.includes(k)).map(([k,v])=>`<option value="${k}"${k===r.type?" selected":""}>${v.name}</option>`).join("");
     const clsOpts=t.classes.map((c,i)=>`<option value="${i}"${i==r.cls?" selected":""}>${c.code==="—"?c.desc:c.code+" · "+c.desc}</option>`).join("");
-    const basis=t.flat?`<select data-f="basis" style="margin-top:6px"><option value="sba"${r.basis==="sba"?" selected":""}>Super built-up</option><option value="carpet"${r.basis==="carpet"?" selected":""}>Carpet area</option></select>`:"";
+    const basis=t.flat?`<select data-f="basis" aria-label="Kind of area" style="margin-top:6px"><option value="sba"${r.basis==="sba"?" selected":""}>Super built-up</option><option value="carpet"${r.basis==="carpet"?" selected":""}>Carpet area</option></select>`:"";
     return `<tr data-id="${r.id}">
-      <td class="w-desc"><input data-f="desc" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
-      <td class="w-type"><select data-f="type">${typeOpts}</select><div class="sub">Annexure ${t.ann}</div></td>
-      <td class="w-cls"><select data-f="cls"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
-      <td class="w-area"><input data-f="area" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
-      <td class="w-age"><input data-f="age" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
+      <td class="w-desc"><input data-f="desc" aria-label="Description" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
+      <td class="w-type"><select data-f="type" aria-label="Building type">${typeOpts}</select><div class="sub">Annexure ${t.ann}</div></td>
+      <td class="w-cls"><select data-f="cls" aria-label="Class"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
+      <td class="w-area"><input data-f="area" aria-label="Area (sq.ft)" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
+      <td class="w-age"><input data-f="age" aria-label="Age (years)" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
       <td class="num" data-o="rate"></td><td class="num" data-o="dep"></td><td class="num value" data-o="val"></td>
       <td class="noprint"><button class="rm" title="Remove component" aria-label="Remove component">×</button></td></tr>`;
   }
