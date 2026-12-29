@@ -53,10 +53,9 @@ jobs:
       - run: npm run test:cases
 
   server:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # its PostgreSQL programs are version 16, like the server below
     timeout-minutes: 15
-    # PostgreSQL is what a real installation uses. Not newer than the pg_dump of the
-    # runner, which refuses newer servers.
+    # PostgreSQL is what a real installation uses.
     services:
       postgres:
         image: postgres:16
