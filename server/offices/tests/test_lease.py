@@ -4,7 +4,7 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from offices.lease import calculate, inr, quantity
+from offices.lease import calculate, inr, percent, quantity
 
 CASES = json.loads((Path(__file__).parent / "lease_cases.json").read_text("utf-8"))
 
@@ -45,6 +45,19 @@ def as_sheet(result):
 
 
 class SheetMatchTests(SimpleTestCase):
+    def test_percentages_have_up_to_two_decimals(self):
+        rates = {
+            0: "0",
+            5: "5",
+            2.25: "2.25",
+            12.5: "12.5",
+            10: "10",
+            7.005: "7",
+            100: "100",
+        }
+        for n, shown in rates.items():
+            self.assertEqual(percent(n / 100), shown)
+
     def test_every_figure_matches_the_sheet(self):
         self.assertGreaterEqual(len(CASES), 300)
         for number, case in enumerate(CASES):

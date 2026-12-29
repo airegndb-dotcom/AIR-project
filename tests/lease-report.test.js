@@ -41,7 +41,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
     for (const [type, amount] of pays) { await p.selectOption('#inPaymentType', type); await p.fill('#inPaymentAmount', String(amount)); await p.click('#btnAddPayment'); }
     const before = await screen(), [d] = await Promise.all([p.waitForEvent('download'), p.click('#lrGo')]), file = OUT + 'lease-report_' + name.replace(/\W+/g, '-') + '.docx';
     await d.saveAs(file); const r = read(file), s = await screen(), money = k => (f[k] < 0 ? '-' : '') + '₹ ' + Math.abs(f[k] || 0).toLocaleString('en-IN'), fixed = f.inMaintMode === 'fixed';
-    const usable = f.inStartDate && f.inEndDate && f.inStartDate <= f.inEndDate, [info, result, details, rent, charges, ...rest] = r.tables, given = [['Document / Reference No.', f.lrRef], ['Lessor', f.lrLessor], ['Lessee', f.lrLessee], ['Property', f.lrProp]].filter(x => x[1].trim());
+    const usable = f.inStartDate && f.inEndDate && f.inStartDate <= f.inEndDate && !/cannot be right|more than/.test(await note()), [info, result, details, rent, charges, ...rest] = r.tables, given = [['Document / Reference No.', f.lrRef], ['Lessor', f.lrLessor], ['Lessee', f.lrLessee], ['Property', f.lrProp]].filter(x => x[1].trim());
     ok(`${name}: making the report changes no figure`, same(before, s));
     ok(`${name}: names, symbols and Tamil`, same(info, [['Date of report', s.today], ...given]), info);
     ok(`${name}: result`, same(result, [['Grand Total', s.grand], ['Total Payable (Stamp Duty + Registration Fee + BG Stamp Duty)', s.payable]]) && s.grand === s.summary.at(-1)[1] && s.payable === s.duty.at(-1)[1], result);
@@ -93,6 +93,16 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   r = await lease('dates put right'); ok('correct dates: the message goes', r.note === '' && !r.points.length, r.note);
   r = await lease('one day', { inEndDate: '2026-04-01' }); ok('the same day twice is a term of one day', r.note === '' && r.term === '0 years, 0 months, 1 days', [r.note, r.term]);
 
+  // The year of a date box can have six digits. No term can be worked out from these, on screen or on paper.
+  const follow = ' The figures do not follow these dates: they are for 36 months.';
+  for (const [name, x, why] of [['five-digit end year', { inEndDate: '20290-03-31' }, 'The year of the end date cannot be right.'], ['five-digit start year', { inStartDate: '20260-04-01', inEndDate: '20290-03-31' }, 'The year of the start date cannot be right.'],
+    ['year 1899', { inStartDate: '1899-12-31', inEndDate: '1900-12-30' }, 'The year of the start date cannot be right.'], ['1000 years', { inEndDate: '3026-03-31' }, 'The dates give a term of more than 999 years.']]) {
+    await lease('before ' + name); r = await lease(name, x);
+    ok(`${name}: said in both places, and no figure follows it`, r.note === why + follow && same(r.points, [r.note]) && r.s.months === '36 months' && same(r.tables.slice(3), kept.tables.slice(3)), [r.note, r.points, r.s.months]);
+  }
+  r = await lease('year 1900', { inStartDate: '1900-01-01', inEndDate: '1902-12-31' }); ok('the year 1900 can be used', r.note === '' && r.term === '3 years, 0 months, 0 days', [r.note, r.term]);
+  r = await lease('999 years', { inEndDate: '3025-03-31', inEscalation: '0' }); ok('999 years can be used', r.note === '' && r.term === '999 years, 0 months, 0 days', [r.note, r.term]);
+
   // ---- Unusual amounts ----
   const NEGATIVE = Object.fromEntries(['inLeaseExtent', 'inMonthlyRent', 'inEscalation', 'inCarCount', 'inCarRate', 'inBikeCount', 'inBikeRate', 'inMaintRate', 'inMaintFixed', 'inServiceTax', 'inStampNJ'].map((k, i) => [k, String(-i - 2)]));
   for (const [mode, name] of [['extent', 'Maintenance rate'], ['fixed', 'Fixed maintenance']]) {
@@ -102,6 +112,18 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   r = await lease('every 2.5 years', { inEndDate: '2032-03-31', inEscInterval: '2.5' });
   ok('every 2.5 years: the rent goes up in year 4, and it is said', same(r.tables[3].slice(1, -1).map(x => x[1]), ['0%', '0%', '0%', '5%', '0%', '0%']) && same(r.points, ['The rent goes up only after whole years. “Escalate every 2.5 year(s)” is rounded, as the rent table shows.']), [r.tables[3], r.points]);
 
+  r = await lease('2.25%', { inEscalation: '2.25', inServiceTax: '12.36' });
+  ok('a percentage keeps two decimals', same(r.tables[3].slice(1, -1).map(x => x[1]), ['0%', '2.25%', '2.25%']) && r.s.summary[4][0] === 'Service Tax (12.36%)' && !r.points.length, [r.tables[3], r.s.summary]);
+  r = await lease('12.50%', { inEscalation: '12.50', inServiceTax: '18.00' }); ok('a percentage has no needless zeros', r.tables[3][2][1] === '12.5%' && r.s.summary[4][0] === 'Service Tax (18%)', [r.tables[3], r.s.summary]);
+
+  // ---- Example figures: the report names the same ones as the line on the tab ----
+  const line = async tab => { await p.waitForTimeout(250); return p.evaluate(t => { const e = document.querySelector(`#${t} .exampleNote`); return !e || e.hidden ? '' : e.lastChild.textContent; }, tab); };
+  for (const [name, x, left] of [['all', { inLeaseExtent: '8', inMonthlyRent: '197966', inMaintRate: '1555' }, 'Lease Extent, Monthly Rent, Maintenance Rate'], ['two', { inLeaseExtent: '8', inMaintRate: '1555' }, 'Lease Extent, Maintenance Rate'],
+    ['rent', { inLeaseExtent: '8', inMonthlyRent: '197966', inMaintMode: 'fixed' }, 'Monthly Rent']]) {
+    r = await lease('example figures, ' + name, x);
+    ok(`example figures, ${name}: on the tab and in the report`, same(r.points, [`Still example figures: ${left}.`]) && await line('lease') === `Not changed yet: ${left}.`, [r.points, await line('lease')]);
+  }
+
   // ---- Other points ----
   r = await lease('gaps', { lrLessor: '', lrProp: ' ', lrRef: '', lrLessee: '' }); ok('missing names and property', same(r.points, ['Not entered: lessor name, lessee name, property.']) && r.file === 'Lease_Calculation_Report.docx', r.points);
   await p.fill('#inMonthlyRent', '-500'); r = await p.evaluate(() => { document.getElementById('lrGo').click(); return document.getElementById('lrMsg').textContent; }); ok('a point more for a negative rent', /\. 2 points to check/.test(r), r);
@@ -110,7 +132,30 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   r = await points({ inMonthlyRent: '', inCarRate: '1', inServiceTax: '0', inStampNJ: '0' }); ok('no rent', same(r, ['The monthly rent is not entered, so the rent is 0.']), r);
   r = await points({ inMonthlyRent: '100', inStampNJ: '99999999' }); ok('more stamp paid than due', same(r, ['The net stamp duty is below zero, and this lowers the total payable.']), r);
   await p.selectOption('#inEscUnit', 'month'); r = await points({ inStampNJ: '0', inEscInterval: '18' }); ok('escalation that is not whole years', same(r, ['The rent goes up only after whole years. “Escalate every 18 month(s)” is rounded, as the rent table shows.']), r);
-  await p.selectOption('#inEscUnit', 'year'); await p.fill('#inEscInterval', '1'); await p.fill('#inEndDate', '2025-01-01'); await p.locator('#leaseDateNote').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + 'lease-report_note.png' });
+  await p.selectOption('#inEscUnit', 'year');
+  for (const every of ['0', '', '-1']) { r = await points({ inEscInterval: every }); ok(`escalate every “${every}”`, same(r, [`The rent goes up only after whole years. “Escalate every ${every || '(empty)'} year(s)” is rounded, as the rent table shows.`]), r); }
+  r = await points({ inEscInterval: '1', inStampNJ: '-100' }); ok('stamp paid below zero is not a net duty below zero', same(r, ['Below zero, and used as entered: Stamp already paid.']), r);
+  for (const [amount, shown] of [['500000', '₹ 5,00,000'], ['-5', '-₹ 5']]) { r = await points({ inStampNJ: '0', inPaymentAmount: amount }); ok(`a payment of ${amount} that is typed but not added`, same(r, [`An amount is typed under Deposits but not added: ${shown}.`]), r); }
+  await p.fill('#inPaymentAmount', '500000'); await p.click('#btnAddPayment'); r = await points({}); ok('no such point after it is added', !r.length, r);
+
+  // ---- Odd numbers: a report is refused, or it has none of these words ----
+  const NUMBERS = ['inLeaseExtent', 'inMonthlyRent', 'inEscalation', 'inEscInterval', 'inCarCount', 'inCarRate', 'inBikeCount', 'inBikeRate', 'inMaintRate', 'inServiceTax', 'inStampNJ', 'inPaymentAmount'], refused = 'The report could not be created: a figure is too large or cannot be worked out. Check the numbers entered.';
+  const good = { ...FULL, inPaymentAmount: '0' }; delete good.inMaintFixed; delete good.inEscUnit; delete good.inMaintMode;
+  const odd = async (name, changes) => {
+    await p.evaluate(f => { for (const k in f) document.getElementById(k).value = f[k]; }, { ...good, ...changes }); // making the report calculates
+    let saved = null; const seen = d => { saved = d; }; p.on('download', seen); await p.waitForTimeout(110); // Chromium drops downloads above 10 in a second
+    await p.click('#lrGo'); const said = await p.textContent('#lrMsg');
+    if (said !== refused) { for (let i = 0; !saved && i < 250; i++) await p.waitForTimeout(20); await saved.saveAs(OUT + 'lease-report_odd.docx'); }
+    p.off('download', seen); const t = saved ? JSON.stringify(read(OUT + 'lease-report_odd.docx')) : '';
+    ok(`odd input, ${name}`, saved ? !/NaN|Infinity|∞|undefined|\de[,+]/.test(t) : said === refused, [said, t.match(/.{30}(NaN|Infinity|∞|undefined|\de[,+]).{9}/)]);
+    return !saved;
+  };
+  for (const k of NUMBERS) for (const value of ['', '0', '-1', '0.001', '1e21', '1e300', '-1e300']) await odd(`${k} ${value || 'empty'}`, { [k]: value });
+  ok('odd input: too large a rent is refused', await odd('rent', { inMonthlyRent: '1e300' }));
+  ok('odd input: infinity less infinity is refused', await odd('two sums', { inMonthlyRent: '1e300', inEscalation: '1e300', inCarCount: '-1e300', inCarRate: '1e300' }));
+  ok('odd input: ordinary figures are not refused', !await odd('none', {}));
+  r = await points({ lrProp: 'Infinity Towers, NaN Street' }); ok('a property may be called Infinity', !r.length, r);
+  await p.fill('#inEscInterval', '1'); await p.fill('#inEndDate', '2025-01-01'); await p.locator('#leaseDateNote').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + 'lease-report_note.png' });
   await p.click('#btnReset'); ok('after a reset: no dates, 36 months', await note() !== '' && (await p.textContent('#periodMonthsOut')) === '36 months', await note());
   ok('no page errors', !errors.length, errors);
   await b.close(); if (bad) process.exitCode = 1;

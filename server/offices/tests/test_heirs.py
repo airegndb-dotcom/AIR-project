@@ -134,9 +134,9 @@ class SheetMatchTests(SimpleTestCase):
                     ]
                     for p in found["family"]
                 ]
-                self.assertEqual(family, case["family"])
-                count = int((case["count"] or "0").split()[0])
-                self.assertEqual(found["count"], count)
+                known = [[who, text(status), n] for who, status, n in case["family"]]
+                self.assertEqual(family, known)
+                self.assertEqual(found["count"], case["count"])
 
     def test_the_cases_cover_every_law_and_owner(self):
         seen = {(d["f"]["heirLaw"], d["f"]["heirQ1"] in MEN) for _, d in CASES}
@@ -186,11 +186,65 @@ class SharesTests(SimpleTestCase):
     def test_a_child_who_died_after_the_owner_only_gets_a_warning(self):
         # The owner decided to keep this rule as it is. See HANDOVER.md.
         before, after = person("A", wife=1, sons=1), person("A", wife=1, sons=1)
-        after["chain"][0]["dateOfDeath"] = "2021-01-01"
-        first, second = (work_out(item(chart([p]))) for p in (before, after))
+        after["chain"][0]["dateOfDeath"] = "2021-02-01"
+        first, second = (
+            work_out(item(chart([p], heirPurchaserName="Test Owner")))
+            for p in (before, after)
+        )
         self.assertEqual(first["rows"], second["rows"])
         self.assertEqual(first["points"], [])
         self.assertIn("died on or after the owner’s date of death", second["points"][0])
+
+    def points(self, *people, **f):
+        known = {"heirPurchaserName": "Test Owner", "heirPurchaserDod": "2024-05-10"}
+        return work_out(item(chart(*people, **known | f)))["points"]
+
+    def test_example_entries_are_named(self):
+        sample = [person("Sample Son"), person("B")]
+        self.assertEqual(
+            self.points(sample, heirPurchaserName="Sample Owner"),
+            ["Still example figures: Purchaser's Name, Son 1."],
+        )
+        self.assertEqual(self.points([person("A")]), [])
+
+    def test_numbers_and_dates_that_cannot_be_right_are_named(self):
+        kid = [person("A")]
+        date = "The owner’s date of death cannot be right: {}."
+        for f, point in [
+            ({"heirPropVal": "-5"}, "The property value is below zero, so"),
+            ({"heirBros": "-3"}, "Surviving brothers: “-3” is counted as 0."),
+            ({"heirSons": "1.4"}, "Sons: “1.4” is counted as 1."),
+            ({"heirPurchaserDod": "20240-05-10"}, date.format("10/05/20240")),
+            ({"heirPurchaserDod": "2999-05-10"}, date.format("10/05/2999")),
+        ]:
+            with self.subTest(f=f):
+                found = self.points(kid, **f)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith(point), found)
+
+    def test_a_later_generation_without_a_date_of_death_is_named(self):
+        son = person("A", sons=1)
+        son["chain"][1].update(died=True)
+        son["chain"][1]["heirs"]["sons"] = 1
+        self.assertEqual(
+            self.points([son]),
+            [
+                "Son 1 (A): a later generation has also died, but a date of death is "
+                "not entered."
+            ],
+        )
+
+    def test_the_list_of_heirs_and_the_shares_are_compared(self):
+        muslim = {"heirLaw": "muslim", "heirWife": "Yes", "heirWives": "3"}
+        for f, words in [
+            ({"heirQ1": "Mother", "heirMother": "Yes"}, "Mother: counted in the list"),
+            (muslim, "The shares are for 3 wives, but the list"),
+        ]:
+            with self.subTest(f=f):
+                self.assertIn(words, " ".join(self.points([person("A")], **f)))
+        f = {"heirLaw": "isa", "heirWife": "Yes", "heirBros": "1", "heirSis": "2"}
+        words = "also gives a share to the brother and sisters. The list"
+        self.assertIn(words, " ".join(self.points(**f)))
 
     def test_the_chart_is_not_changed_and_the_result_can_be_sent_as_json(self):
         data = item(CASES[0][1])
@@ -373,6 +427,17 @@ class PageTests(Base):
         self.assertEqual(family.count('<td class="count nowrap">'), 12)
         self.assertEqual(family.count('data-label="Status"'), 12)
         self.assertEqual(family.count('data-label="Effective heirs"'), 13)
+
+    def test_shares_of_brothers_and_sisters_are_not_called_no_heirs(self):
+        self.sign_in("officer")
+        page = self.page(self.add(chart(heirBros="2", heirSis="1")))
+        self.assertContains(
+            page,
+            "No spouse, parent or child is entered. "
+            "The shares go to the brothers and sister.",
+        )
+        self.assertNotContains(page, "No heirs are entered.")
+        self.assertContains(self.page(self.add(chart())), "No heirs are entered.")
 
     def test_nobody_else_can_open_it(self):
         saved = self.add()
