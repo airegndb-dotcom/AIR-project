@@ -118,7 +118,8 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // ---- The Work List, with two people ----
     const work = async me => { await me.tab('docCheck'); await me.frame.click('[data-dcsub="dcWorkPanel"]'); };
     const openRow = (me, tp) => me.frame.click(`#dcBody tr:has-text("${tp}") .dc-open`);
-    const rowsOf = me => me.frame.evaluate(() => window.__dcRows().map(r => r.tp));
+    // Without the three sample rows that the demo office starts with.
+    const rowsOf = me => me.frame.evaluate(() => window.__dcRows().map(r => r.tp).filter(tp => !/^TP\/10000000[1-3]\//.test(tp)));
     const field = (me, name) => me.frame.inputValue(`#dcEditor [data-f="${name}"]`);
     const put = (me, name, value) => me.frame.fill(`#dcEditor [data-f="${name}"]`, value);
     const says = (me, id, text) => me.frame.waitForFunction(([id, text]) => document.getElementById(id).textContent.includes(text), [id, text]);
