@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 from django.db.migrations.loader import MigrationLoader
 
-from .backup import run_postgres, sqlite_is_whole
+from .backup import run_postgres, sqlite_is_whole, too_new
 
 STARTS_WITH = {"postgresql": b"PGDMP", "sqlite": b"SQLite format 3\0"}
 
@@ -37,6 +37,8 @@ def restored_sqlite(file):
 def restored_postgres(file):
     import psycopg
 
+    if problem := too_new("pg_restore"):
+        raise CommandError(problem)
     live, name = connection.settings_dict, new_name()
 
     def connect(database):

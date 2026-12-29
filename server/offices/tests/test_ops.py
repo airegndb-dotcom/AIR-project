@@ -214,6 +214,26 @@ class BackupTests(TransactionTestCase):
             manage("restore_check", str(self.make()))
 
     @skipUnless(POSTGRES, "PostgreSQL only")
+    def test_programs_newer_than_the_server_are_explained(self):
+        file, server = self.make(), connection.pg_version // 10000
+        real = backup.run_postgres
+
+        def newer(*command, database):
+            if command[1:] == ("--version",):
+                said = f"{command[0]} (PostgreSQL) {server + 1}.1 (Ubuntu)"
+                return subprocess.CompletedProcess(command, 0, said, "")
+            return real(*command, database=database)
+
+        with mock.patch.object(backup, "run_postgres", newer):
+            with self.assertRaisesMessage(CommandError, f"is version {server + 1}"):
+                manage("restore_check", str(file))
+            said = io.StringIO()
+            other = self.folder / "other"
+            call_command("backup", str(other), stdout=io.StringIO(), stderr=said)
+        self.assertIn(f"pg_dump is version {server + 1}", said.getvalue())
+        self.assertEqual(len(list(other.iterdir())), 1)
+
+    @skipUnless(POSTGRES, "PostgreSQL only")
     def test_missing_program_is_explained(self):
         with (
             mock.patch.dict(os.environ, {"PATH": ""}),

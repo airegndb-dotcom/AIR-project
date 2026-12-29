@@ -50,6 +50,21 @@ def run_postgres(*command, database):
         ) from None
 
 
+def too_new(program):
+    """What to do when a PostgreSQL program is newer than the server, or "".
+
+    A newer pg_dump writes settings into the file that an older server refuses.
+    """
+    said = run_postgres(program, "--version", database="").stdout
+    found, server = re.search(r"\) (\d+)", said), connection.pg_version // 10000
+    if not found or int(found[1]) <= server:
+        return ""
+    return (
+        f"{program} is version {found[1]}, but the PostgreSQL server is version {server}. "
+        f"Install the client programs of version {server}, then make a new backup."
+    )
+
+
 class Command(BaseCommand):
     help = "Saves the whole database as one dated file, and removes the oldest ones."
 
@@ -68,6 +83,9 @@ class Command(BaseCommand):
         except (OSError, Error, sqlite3.Error) as error:
             raise CommandError(f"No backup was made: {error}") from error
         self.stdout.write(f"Saved {file} ({file.stat().st_size:,} bytes)")
+        # Such a file is better than none, so this does not stop the backup.
+        if connection.vendor == "postgresql" and (problem := too_new("pg_dump")):
+            self.stderr.write(f"It cannot be restored on this server yet: {problem}")
         try:
             self.tidy(folder, keep)
         except OSError as error:
