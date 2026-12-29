@@ -13,6 +13,10 @@ from threading import Lock
 
 MAX_BYTES = 15 * 1024 * 1024
 MAX_PAGES = 30
+MAX_PIXELS = 60_000_000  # a larger picture can use up the memory
+MAX_XML = 20 * 1024 * 1024
+MAX_TEXT = 200_000  # characters
+MAX_SECONDS = 90  # one file must not keep the server busy for longer
 MAX_SIDE = 2400  # pixels: enough to read small print, small enough to stay quick
 IMAGES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")
 TYPES = (".pdf", ".docx", ".txt", *IMAGES)
@@ -103,7 +107,10 @@ def _pdf(data):
     pdf = pdfium.PdfDocument(data)
     try:
         pages, scanned = [], False
+        end = time.monotonic() + MAX_SECONDS
         for number in range(min(len(pdf), MAX_PAGES)):
+            if time.monotonic() > end:
+                break
             page = pdf[number]
             text = page.get_textpage().get_text_bounded()
             # PDFs often store Tamil letters out of order, so those pages are read
@@ -112,23 +119,27 @@ def _pdf(data):
                 scale = min(MAX_SIDE / max(page.get_size()), 4)
                 text, scanned = _recognise(page.render(scale=scale).to_pil()), True
             pages.append(text)
-        return "\n".join(pages), scanned, len(pdf) > MAX_PAGES
+        return "\n".join(pages), scanned, len(pages) < len(pdf) and len(pages)
     finally:
         pdf.close()
 
 
 def _docx(data):
     from docx import Document
-    from docx.table import Table
+    from docx.table import Table, _Cell
 
     with zipfile.ZipFile(BytesIO(data)) as archive:
         if sum(item.file_size for item in archive.infolist()) > 100 * 1024 * 1024:
+            raise ReadError("This Word file is too large to read.")
+        if archive.getinfo("word/document.xml").file_size > MAX_XML:
             raise ReadError("This Word file is too large to read.")
     lines = []
     for block in Document(BytesIO(data)).iter_inner_content():
         if isinstance(block, Table):
             for row in block.rows:
-                lines.append("\t".join(cell.text.strip() for cell in row.cells))
+                # Not row.cells: it repeats a wide cell as often as the file says.
+                cells = [_Cell(cell, block).text.strip() for cell in row._tr.tc_lst]
+                lines.append("\t".join(cells))
         else:
             lines.append(block.text)
     return "\n".join(lines)
@@ -142,8 +153,11 @@ def read_text(name, data):
     if len(data) > MAX_BYTES:
         raise ReadError("This file is larger than 15 MB.")
     scanned = cut = False
+    # Waiting for long would use up the server's few workers, and nobody could sign in.
+    if not _lock.acquire(timeout=3):
+        raise ReadError("Another file is being read. Try again in a minute.")
     try:
-        with _lock:
+        try:
             if kind == ".pdf":
                 text, scanned, cut = _pdf(data)
             elif kind == ".docx":
@@ -153,15 +167,20 @@ def read_text(name, data):
             else:
                 from PIL import Image, ImageOps
 
-                text = _recognise(ImageOps.exif_transpose(Image.open(BytesIO(data))))
+                image = Image.open(BytesIO(data))
+                if image.width * image.height > MAX_PIXELS:
+                    raise ReadError("This picture is too large. Use a smaller one.")
+                text = _recognise(ImageOps.exif_transpose(image))
                 scanned = True
+        finally:
+            _lock.release()
     except ReadError:
         raise
     except Exception as error:  # a damaged file can fail in many ways
         raise ReadError(
             "This file could not be read. It may be damaged or have a password."
         ) from error
-    text = re.sub(r"\r\n?", "\n", text).replace("\x00", "").strip()
+    text = re.sub(r"\r\n?", "\n", text).replace("\x00", "").strip()[:MAX_TEXT]
     if not text:
         raise ReadError("No text was found in this file.")
     notes = []
@@ -170,7 +189,7 @@ def read_text(name, data):
         if "tamil" not in _engines:
             notes.append("Tamil could not be read: its reader is not installed yet.")
     if cut:
-        notes.append(f"Only the first {MAX_PAGES} pages were read.")
+        notes.append(f"Only the first {cut} pages were read.")
     return text, notes
 
 
@@ -216,7 +235,7 @@ def _clean(value):
 def _label(text, names):
     """The value beside or under a label, as office pages and forms show it."""
     for match in re.finditer(
-        rf"(?im)^[\W\d]*(?:{names})[ ]*\*?(?:[ ]*[:\-–]+[ \t]*|\t+|[ ]{{2,}}|[ ]*\n)"
+        rf"(?im)^(?:[^\w\n]|\d)*(?:{names})[ ]*\*?(?:[ ]*[:\-–]+[ \t]*|\t+|[ ]{{2,}}|[ ]*\n)"
         r"[ \t]*([^\n\t]+)",
         text,
     ):
@@ -268,7 +287,7 @@ def _area(match):
 def _schedule(text):
     match = re.search(
         r"(?im)^[^\n\w]*(?:[A-Z\"' ]{0,6})schedule(?:\s+of\s+(?:the\s+)?property|\s+[A-Z])?"
-        r"[^\n\w]*\n(.+?)(?=^\W*(?:in\s+witness|witness(?:es)?\b|executants?\b|signature)|\Z)",
+        r"[^\n\w]*\n(.+?)(?=^[^\w\n]*(?:in\s+witness|witness(?:es)?\b|executants?\b|signature)|\Z)",
         text,
         re.S | re.M | re.I,
     )
@@ -372,7 +391,7 @@ def find_details(text):
 
     number = r"(\d{1,6})\s*(?:/|of)\s*(?:the\s+year\s+)?((?:19|20)\d\d)\b"
     registered = re.search(
-        rf"(?im)^\W*(?:registered|registration)\s+(?:document\s+)?(?:no|number)\b\.?\s*[:\-]?\s*{number}",
+        rf"(?im)^[^\w\n]*(?:registered|registration)\s+(?:document\s+)?(?:no|number)\b\.?\s*[:\-]?\s*{number}",
         text,
     )
     out["regno"] = f"{registered[1]}/{registered[2]}" if registered else ""

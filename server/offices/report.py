@@ -1,5 +1,6 @@
 """Word report of a saved calculation. It prints stored figures and calculates none."""
 
+import re
 from io import BytesIO
 
 from django.utils import timezone
@@ -10,6 +11,8 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
 from .lease import inr, quantity
+
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def add_table(doc, head, rows, widths, bold_rows=()):
@@ -39,6 +42,11 @@ def when(moment):
     return timezone.localtime(moment).strftime("%d-%m-%Y %H:%M")
 
 
+def printable(value):
+    """Word files cannot hold control characters, and one would stop the report."""
+    return CONTROL.sub(" ", value)
+
+
 def build(case):
     r = case.result
     doc = Document()
@@ -48,7 +56,7 @@ def build(case):
     section.page_width, section.page_height = Cm(21), Cm(29.7)
     section.left_margin = section.right_margin = Cm(2)
     section.footer.paragraphs[0].text = (
-        f"{case.office.name} · {case.number} · Rules: {r['rules']}"
+        f"{printable(case.office.name)} · {case.number} · Rules: {r['rules']}"
     )
     doc.add_heading("Lease Calculation Report", 0)
     if case.status != case.APPROVED:
@@ -59,19 +67,19 @@ def build(case):
     )
     t = r["term"]
     facts = [
-        ("Office", case.office.name),
+        ("Office", printable(case.office.name)),
         ("Calculation number", case.number),
-        ("Document / TP number", case.document_ref or "—"),
-        ("Lessor", case.lessor),
-        ("Lessee", case.lessee),
-        ("Property", case.property_details or "—"),
+        ("Document / TP number", printable(case.document_ref) or "—"),
+        ("Lessor", printable(case.lessor)),
+        ("Lessee", printable(case.lessee)),
+        ("Property", printable(case.property_details) or "—"),
         ("Lease period", f"{start} to {end} (both dates counted)"),
         ("Term", f"{t['years']} years {t['months']} months {t['days']} days"),
-        ("Prepared by", f"{case.created_by.display_name}, {when(case.created_at)}"),
+        ("Prepared by", f"{printable(case.created_by.display_name)}, {when(case.created_at)}"),
     ]
     if case.status == case.APPROVED:
         facts.append(
-            ("Approved by", f"{case.approved_by.display_name}, {when(case.approved_at)}")
+            ("Approved by", f"{printable(case.approved_by.display_name)}, {when(case.approved_at)}")
         )
     for label, value in facts:
         p = doc.add_paragraph()

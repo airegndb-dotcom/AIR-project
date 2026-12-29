@@ -52,7 +52,8 @@
   const ask = window.confirm.bind(window);
   window.confirm = text => {
     clearsTarget = false;
-    if (/^Restore the backup/.test(text)) text += '\n\nHere, only your own unfinished forms are replaced. In the lists your office shares, missing entries are added; entries that are already there stay as they are now, and undo does not take the added ones away. Target figures are only filled in if your office has none.';
+    if (/^Restore the backup/.test(text)) text = text.replace('It REPLACES everything now in this browser:', 'Saved now:') + '\n\nOnly your own unfinished forms are replaced. In the lists your office shares, missing entries are added; entries that are already there stay as they are now, and undo does not take the added ones away. Target figures are only filled in if your office has none.';
+    text = text.replace('The Work List goes back to its original rows and the unfinished New Entry is cleared. Today Token', 'The unfinished New Entry is cleared. The Work List, Today Token');
     const target = /^Clear "/.test(text) && !!document.querySelector('#target.active');
     if (target) text += '\n\nThese figures are shared: they are cleared for your WHOLE OFFICE.';
     const yes = ask(text);
@@ -193,7 +194,7 @@
     const x = every().find(x => x.stuck), no = every().find(x => x.refused && x.refused.local === x.local);
     if (!start.edit) say('View only. Nothing you type here is saved.');
     else if (failed) say('NOT SAVED. ' + failed, true, button('Try again', flush));
-    else if (x?.stuck.locked) say(x.stuck.locked + ' Your change was not saved.', true, button('Put it back', () => reload(() => { x.local = x.text; })));
+    else if (x?.stuck.locked) say(x.stuck.locked + ' Your change was not saved. To keep it, save it under another number or name first.', true, button('Discard my change', () => reload(() => { x.local = x.text; })));
     else if (x) say(`${x.stuck.who} also changed ${title(x)}. Your version is not saved.`, true,
       button('Keep mine', () => { x.version = x.stuck.version; x.key = x.stuck.key || x.key; x.stuck = null; flush(); }),
       button('Use theirs', () => reload(() => { x.local = x.text = x.stuck.data === null ? null : JSON.stringify(x.stuck.data); x.stuck = null; })));
@@ -230,6 +231,9 @@
     const $ = id => document.getElementById(id), bar = $('svBar');
     if (!bar) return;
     try { parent.history.replaceState(null, '', parent.location.pathname); } catch { /* not in a frame */ }
+    // On a phone only the row of tabs moves sideways, not the whole page.
+    document.head.append(Object.assign(document.createElement('style'), { textContent: '@media(max-width:900px){nav.tabs{overflow-x:auto}nav.tabs button{flex:none}}' }));
+    for (const hint of document.querySelectorAll('.dc-hint')) if (hint.textContent.startsWith('Saved entries are kept in this browser')) hint.textContent = 'Saved entries are kept on the server for your office. Use Download CSV for a copy of your own.';
     $('svStatus').hidden = true; // it speaks of this browser only
     state = Object.assign(document.createElement('span'), { id: 'srvState' });
     state.setAttribute('role', 'status');

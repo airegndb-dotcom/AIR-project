@@ -1,3 +1,4 @@
+import json
 import secrets
 from datetime import date
 from functools import wraps
@@ -5,7 +6,9 @@ from functools import wraps
 from axes.utils import reset
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.contrib.sessions.models import Session
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -114,11 +117,30 @@ class ChangePassword(PasswordChangeView):
         messages.success(self.request, "Your password has been changed.")
         return response
 
+    def form_invalid(self, form):
+        # Somebody at a computer that was left signed in must not be able to guess it.
+        if "old_password" in form.errors:
+            tries = self.request.session.get("wrong_passwords", 0) + 1
+            self.request.session["wrong_passwords"] = tries
+            if tries >= 5:
+                logout(self.request)
+                messages.error(self.request, "Too many wrong passwords. Sign in again.")
+                return redirect("login")
+        return super().form_invalid(form)
+
+
+def end_sessions(people):
+    """Signs people out everywhere, so that an old window cannot come back to life."""
+    ids = {str(person.pk) for person in people}
+    for session in Session.objects.filter(expire_date__gt=timezone.now()):
+        if session.get_decoded().get("_auth_user_id") in ids:
+            session.delete()
+
 
 def home(request):
     if request.user.is_admin:
         return redirect("admin_home")
-    return redirect("sheet" if settings.SHEET_FILE.is_file() else "case_list")
+    return redirect("sheet" if worklist.sheet_path(request.user.office).is_file() else "case_list")
 
 
 # ---- Lease calculations ----
@@ -327,7 +349,7 @@ def sheet(request):
     return render(
         request,
         "sheet.html",
-        {"ready": settings.SHEET_FILE.is_file(), "open": wanted.pk if wanted else ""},
+        {"ready": worklist.sheet_path(request.user.office).is_file(), "open": wanted.pk if wanted else ""},
     )
 
 
@@ -349,7 +371,7 @@ def wanted_item(request):
 @xframe_options_sameorigin
 def sheet_file(request):
     try:
-        file = settings.SHEET_FILE.open("rb")
+        file = worklist.sheet_path(request.user.office).open("rb")
     except FileNotFoundError:
         raise Http404 from None
     # The file stays as it is; the saved rows and our script are added on the way out.
@@ -433,6 +455,8 @@ def records(request):
     for item in shown:
         if item.area == sheetstore.INSPECTION:
             item.figures = figures_note(item.data)
+        elif item.area == sheetstore.RECORD and item.data["tab"] == "lease":
+            item.figures = dates_note(item.data)
     return render(
         request,
         "records.html",
@@ -452,6 +476,16 @@ def figures_note(data):
     except ValueError:
         return "Figures could not be checked. Open the inspection and save it again."
     return "Figures differ from the rules: " + ", ".join(wrong) if wrong else "ok"
+
+
+def dates_note(data):
+    """The sheet keeps the earlier term when the dates are the wrong way round."""
+    fields = json.loads(data["text"])["d"].get("f")
+    fields = fields if isinstance(fields, dict) else {}
+    start, end = (str(fields.get(n) or "") for n in ("inStartDate", "inEndDate"))
+    if start and end and end < start:
+        return "The end date is before the start date, so the figures are wrong."
+    return ""
 
 
 @officer
@@ -555,6 +589,8 @@ def admin_office_status(request, pk):
     office = get_object_or_404(Office, pk=pk)
     office.active = request.POST.get("active") == "1"
     office.save()
+    if not office.active:
+        end_sessions(office.user_set.all())
     word = "opened" if office.active else "closed"
     record(request.user, f"Office {word}", office=office)
     messages.success(request, f"{office.name} is now {word}.")
@@ -582,6 +618,7 @@ def admin_user(request, pk):
     if action in ("disable", "enable"):
         person.is_active = action == "enable"
         person.save()
+        end_sessions([person])
         done = f"Login {action}d"
         record(request.user, done, detail=person.username, office=person.office)
         messages.success(request, f"{person.username}: {done.lower()}.")

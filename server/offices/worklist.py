@@ -5,6 +5,7 @@ import re
 import uuid
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from .models import Office, WorkItem, record
@@ -44,6 +45,24 @@ def _clean(row):
     return data | {"files": files}
 
 
+# Where the general sheet prints the name of the office it was first made for.
+NAMES = [
+    ("Sub Registrar Office, Villivakkam", "{}"),
+    ("Villivakkam SRO", "{}"),
+    ('id="targetSroName" placeholder="Enter SRO name" value="Villivakkam"',)
+    + ('id="targetSroName" placeholder="Enter SRO name" value="{}"',),
+]
+
+
+def sheet_path(office):
+    """The office's own version of the sheet if it has one, else the general one.
+
+    An own version can hold real rows and figures, so no other office may get it.
+    """
+    own = settings.SHEET_FILE.with_name(f"office-{office.pk}.html")
+    return own if own.is_file() else settings.SHEET_FILE
+
+
 def _import(user, rows):
     """The first time an office opens the sheet, its rows move to the database."""
     # Locking the office stops two people from importing the rows twice.
@@ -60,16 +79,24 @@ def _import(user, rows):
 def fill(page, user):
     """Puts the office's saved rows into the page. Also returns whether it could."""
     text = page.decode("utf-8")
+    own = sheet_path(user.office) != settings.SHEET_FILE
+    if not own:
+        # The name also lands inside scripts, so only harmless characters are kept.
+        name = re.sub(r"[^\w .,()/-]", " ", user.office.name)
+        for old, new in NAMES:
+            text = text.replace(old, new.format(name))
     start = START.search(text)
     try:
         rows, end = json.JSONDecoder().raw_decode(text, start.end())
         if not text[end:].lstrip().startswith(";"):
-            return page, False
+            return text.encode(), False
         items = WorkItem.objects.filter(office_id=user.office_id)
-        if user.can_edit and not items.exists():
+        if not own:
+            rows = []  # sample rows, which are nobody's work
+        elif user.can_edit and not items.exists():
             _import(user, rows)
     except (AttributeError, ValueError):
-        return page, False  # a sheet without a work list we know: leave it alone
+        return text.encode(), False  # a sheet without a work list we know: leave it alone
     if items.exists():
         rows = [
             _clean(i.data) | {"_key": str(i.key), "_version": i.version}

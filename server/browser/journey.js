@@ -130,7 +130,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await bi.click('.tab[data-tab="entries"]'); await bi.click('#entries [data-del="0"]');
     await staff.frame.waitForFunction(() => /locked/.test(document.getElementById('srvState').textContent));
     ok('an approved inspection cannot be deleted', (await staff.state()).includes(number + ' is approved and locked'), await staff.state());
-    await staff.frame.click('#srvState button:has-text("Put it back")'); await staff.page.waitForTimeout(1200);
+    await staff.frame.click('#srvState button:has-text("Discard my change")'); await staff.page.waitForTimeout(1200);
     await staff.sheet(); await staff.tab('buildInsp'); bi = await inspect(staff);
     ok('it is put back', await bi.textContent('#entryCount') === '1', await bi.textContent('#entryCount'));
     await officer.page.goto(site + '/records/');

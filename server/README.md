@@ -52,9 +52,14 @@ Running `create_admin admin` again resets a forgotten administrator password.
 ## The full sheet
 
 Office logins also get a **Full sheet** page, which shows the original one-file
-sheet. It opens first after signing in. `create_demo` adds the sample version. For a
-real office, save its own version as `server/private/sheet.html`. That folder is
-ignored by Git, because the office version can hold real records.
+sheet. It opens first after signing in. `create_demo` adds the sample version. Two kinds of
+files can stand in `server/private/`, which Git ignores:
+
+- `sheet.html`: the general sheet, for every office. Build it from this repository. It
+  must hold no real data. Its sample rows are not used, and the office's name is put in.
+- `office-<number>.html`: one office's own version, which can hold its real records. Only
+  that office gets it. The number is in the address of the office's page in the admin
+  portal.
 
 ### What is saved, and who sees it
 
@@ -96,8 +101,8 @@ scans are read in English only and a note says so. The server log has the reason
 
 ### The saved work list
 
-The first officer or staff member to open the sheet moves its work list rows into
-the database for their office. After that, every added, changed or deleted row is
+If the office has its own version of the sheet, the first officer or staff member to open
+it moves its work list rows into the database. After that, every added, changed or deleted row is
 saved automatically and is there after a refresh, for everyone in the office. If
 two people change one row, the second is asked which version to keep. Deleted rows
 are hidden, not erased.
