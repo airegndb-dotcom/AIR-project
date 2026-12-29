@@ -167,6 +167,22 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // ---- Backup, and a lost connection ----
     await staff.tab('lease');
     ok('a backup can be downloaded', /\.json$/.test(await reports(staff, '#svDown')));
+    // Two entries with the same number, saved in the same minute, are still two entries.
+    const [download] = await Promise.all([staff.page.waitForEvent('download'), staff.frame.click('#svDown')]), file = path.join(folder, 'twins.json');
+    await download.saveAs(file);
+    const kept = JSON.parse(fs.readFileSync(file, 'utf8')), twin = nature => ({ tp: 'TP/77/2026', nature, time: '01-10-2026 10:15', patta: [], docs: [], parties: [] });
+    kept.data = { villivakkamSavedEntries: [twin('First'), twin('Second')] }; fs.writeFileSync(file, JSON.stringify(kept));
+    const twins = () => staff.frame.evaluate(() => JSON.parse(localStorage.getItem('villivakkamSavedEntries')).filter(x => x.tp === 'TP/77/2026').map(x => x.nature).sort().join());
+    const bringBack = async () => { await staff.frame.evaluate(() => { window.old = true; }); await staff.frame.setInputFiles('#svFile', file); await staff.page.waitForTimeout(1500); await staff.sheet(); };
+    await bringBack();
+    const both = await twins();
+    await staff.frame.evaluate(() => { const k = 'villivakkamSavedEntries'; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).filter(x => x.nature !== 'Second'))); });
+    kept.data = { villivakkamSavedEntries: [twin('Second')] }; fs.writeFileSync(file, JSON.stringify(kept)); // an older backup, with only that one
+    await staff.saved(); await bringBack();
+    ok('a backup brings back one of two entries with the same number and minute', both === 'First,Second' && await twins() === both, [both, await twins()]);
+    await bringBack();
+    ok('and restoring again adds nothing twice', await twins() === both, await twins());
+    await staff.tab('lease');
     await staff.context.setOffline(true); await staff.type('lrLessor', 'Typed offline');
     await staff.frame.waitForFunction(() => /NOT SAVED/.test(document.getElementById('srvState').textContent));
     await staff.context.setOffline(false); await staff.saved(); await staff.sheet();
@@ -221,7 +237,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('Escape cancels it', await admin.page.locator('dialog').count() === 0 && /\/admin\/office\//.test(admin.page.url()));
 
     // ---- The administrator enters new building rates (invented: every rate 100 more) ----
-    await admin.page.goto(site + '/admin/rates/'); await admin.page.click('text="New rates"');
+    await admin.page.goto(site + '/admin/rates/'); await admin.page.click('text="New rates"'); await admin.page.waitForURL(/rates\/./); await admin.page.waitForLoadState('load');
     await admin.page.fill('[name=start]', '2026-08-16'); await admin.page.fill('[name=end]', '2027-08-15'); await admin.page.fill('[name=reference]', 'Proc. No. TEST/1/2026 dated 01.08.2026');
     const boxes = admin.page.locator('#rates input[data-old]');
     ok('there is a box for each of the 135 rates', await boxes.count() === 135, await boxes.count());

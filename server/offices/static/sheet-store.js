@@ -4,7 +4,10 @@
   const script = document.currentScript, start = JSON.parse(document.getElementById('srvData').textContent);
   const session = window.sessionStorage, STASH = 'srvPending', RECORD = 'record';
   // How the page tells that an entry is an earlier one that was changed.
-  const NAME = { 'building-inspection-entries': x => x.docFull, todayTokens: x => x.tp, villivakkamSavedEntries: x => x.tp + ' ' + x.time, [RECORD]: x => x.tab + ' ' + x.title };
+  // Saved entries are never edited, only added and deleted, and two can have the same number and
+  // minute. So the whole entry tells them apart. The database may return the names in another order.
+  const inOrder = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x);
+  const NAME = { 'building-inspection-entries': x => x.docFull, todayTokens: x => x.tp, villivakkamSavedEntries: x => inOrder(x), [RECORD]: x => x.tab + ' ' + x.title };
   const NEWEST_FIRST = 'building-inspection-entries';
   const lists = {}, singles = {}, other = {};
   // text: what the server has. local: what the page has. Both are null when there is nothing.
