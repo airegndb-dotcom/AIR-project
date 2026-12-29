@@ -117,13 +117,21 @@ class Command(BaseCommand):
             raise CommandError(f"No backup was made. {done.stderr.strip()}")
 
     def verify(self, partial):
-        """Reads the new file back once. restore_check does the full test."""
+        """Reads the whole new file back. restore_check does the full test."""
         if connection.vendor == "sqlite":
             with contextlib.closing(sqlite3.connect(partial)) as copy:
                 good = copy.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         else:
-            done = run_postgres("pg_restore", "--list", str(partial), database="")
-            good = not done.returncode
+            # The list alone does not notice missing rows, and reading alone accepts a
+            # file without any tables.
+            tables = run_postgres("pg_restore", "--list", str(partial), database="")
+            whole = run_postgres(
+                "pg_restore", f"--file={os.devnull}", str(partial), database=""
+            )
+            good = (
+                not (tables.returncode or whole.returncode)
+                and "TABLE DATA public offices_user " in tables.stdout
+            )
         if not good:
             raise CommandError("No backup was made: the new file could not be read.")
 

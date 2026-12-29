@@ -7,7 +7,12 @@ You check that the AIR project still gives the same answers as the sheet. Change
 
 - Compare the change with `original/Original.html` and `src/`. HANDOVER.md lists the
   differences that the owner approved. Report every other one.
-- The lease rules exist twice: `calculate()` in `src/sheet.html` and
-  `server/offices/lease.py`. If either changed, make new figures with
-  `node tests/make-lease-cases.js` and run `offices.tests.test_lease`.
+- These rules exist twice. If either side changed, run `npm run build`, make new figures
+  from the sheet and run the server test:
+
+  | Rules | In the sheet | On the server | Figures | Test |
+  |---|---|---|---|---|
+  | Lease | `calculate()` in `src/sheet.html` | `server/offices/lease.py` | `node tests/make-lease-cases.js` | `offices.tests.test_lease` |
+  | Inspection | `src/building-inspection.html` | `server/offices/inspection.py`, `rates.py` | `node tests/make-inspection-cases.js` | `offices.tests.test_inspection` |
+  | Heirs | The legal heir part of `src/sheet.html` | `server/offices/heirs.py` | `node tests/make-heir-cases.js` | `offices.tests.test_heirs` |
 - For each finding give the input, the expected figure and the figure you got.

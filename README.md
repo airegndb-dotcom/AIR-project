@@ -6,6 +6,9 @@ in Chrome or Edge.
 
 **New developer? Start with [HANDOVER.md](HANDOVER.md).**
 
+The office server, a version with logins for several offices, is in
+[server/](server/README.md) on the branch `feature/all-tabs-on-server`.
+
 ## Getting started
 
 You need [Git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/getting-started/installation/).

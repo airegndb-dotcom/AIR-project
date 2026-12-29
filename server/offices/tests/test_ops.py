@@ -21,8 +21,10 @@ from unittest import mock, skipIf, skipUnless
 
 from django.conf import settings
 from django.core.management import CommandError, call_command
-from django.db import DatabaseError, connection
+from django.db import DatabaseError, connection, transaction
+from django.db.migrations.recorder import MigrationRecorder
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from waitress import wasyncore
 from waitress.adjustments import Adjustments
 from waitress.server import create_server
 
@@ -104,6 +106,50 @@ class BackupTests(TransactionTestCase):
             self.make("--keep", "1")
         self.assertEqual(self.files(), [old.name])
 
+    def pretend_failure(self, module, program):
+        """Runs the real program, but reports that it failed."""
+        real = module.run_postgres
+
+        def run(*command, **options):
+            done = real(*command, **options)
+            done.returncode = done.returncode or command[0] == program
+            return done
+
+        return mock.patch.object(module, "run_postgres", run)
+
+    @skipUnless(POSTGRES, "PostgreSQL only")
+    def test_a_failed_pg_dump_is_no_backup(self):
+        with (
+            self.pretend_failure(backup, "pg_dump"),
+            self.assertRaisesMessage(CommandError, "No backup was made"),
+        ):
+            self.make()
+        self.assertEqual(self.files(), [])
+
+    @skipUnless(POSTGRES, "PostgreSQL only")
+    def test_a_failed_pg_restore_is_no_good_backup(self):
+        file, before = self.make(), databases()
+        with (
+            self.pretend_failure(restore_check, "pg_restore"),
+            self.assertRaisesMessage(CommandError, "pg_restore stopped"),
+        ):
+            manage("restore_check", str(file))
+        self.assertEqual(databases(), before)
+
+    def test_a_new_file_that_cannot_be_read_back_is_no_backup(self):
+        whole = self.make().read_bytes()
+        with mock.patch.object(backup, "file_name", return_value="office-new"):
+            for part in (whole[: len(whole) * 9 // 10], whole[:16] + b"x" * 5000):
+                with (
+                    self.subTest(size=len(part)),
+                    mock.patch.object(
+                        backup.Command, "write", lambda _, file: file.write_bytes(part)
+                    ),
+                    self.assertRaisesMessage(CommandError, "No backup was made"),
+                ):
+                    self.make()
+        self.assertEqual(len(self.files()), 1)
+
     def test_an_existing_backup_is_never_replaced(self):
         first = self.make()
         before = first.read_bytes()
@@ -127,11 +173,11 @@ class BackupTests(TransactionTestCase):
 
     def test_a_database_without_the_application_is_refused(self):
         # For example, settings that were not loaded and point to a new, empty file.
-        with (
-            mock.patch.object(backup, "is_ready", return_value=False),
-            self.assertRaisesMessage(CommandError, "no office data"),
-        ):
-            self.make()
+        with transaction.atomic():
+            MigrationRecorder.Migration.objects.all().delete()
+            with self.assertRaisesMessage(CommandError, "no office data"):
+                self.make()
+            transaction.set_rollback(True)
         self.assertEqual(self.files(), [])
 
     def test_damaged_and_wrong_files_are_refused(self):
@@ -236,12 +282,30 @@ class LogTests(SimpleTestCase):
             self.assertIn(part, text)
         self.assertIn("test_ops.py", text)
 
+    def test_an_error_while_handling_another_shows_both(self):
+        def text(hide):
+            try:
+                try:
+                    raise KeyError(SECRET)
+                except KeyError:
+                    if hide:
+                        raise RuntimeError(SECRET) from None
+                    raise RuntimeError(SECRET)  # noqa: B904
+            except RuntimeError:
+                return PrivateFormatter().formatException(sys.exc_info())
+
+        self.assertIn("KeyError", text(hide=False))
+        self.assertNotIn("KeyError", text(hide=True))
+        self.assertNotIn(SECRET, text(hide=False))
+
     def test_production_settings(self):
         code = (
             "import django; django.setup(); import logging, os\n"
             "try: raise ValueError(os.environ['PRIVATE'])\n"
             "except ValueError: logging.getLogger('django.request').exception('Broken')\n"
             "logging.getLogger('django.request').warning('Not Found: /typed')\n"
+            "from django.test import Client\n"
+            "print(Client().get('/login/', headers={'host': 'typed.example'}).status_code)\n"
             "logging.getLogger('axes').warning('Locking out')\n"
         )
         env = {k: v for k, v in os.environ.items() if not k.startswith("APP_")}
@@ -260,6 +324,8 @@ class LogTests(SimpleTestCase):
         self.assertIn("Locking out", done.stderr)
         self.assertNotIn(SECRET, done.stderr)
         self.assertNotIn("/typed", done.stderr)
+        self.assertEqual(done.stdout.strip(), "400")
+        self.assertNotIn("typed.example", done.stderr)
 
 
 class ProxyTests(SimpleTestCase):
@@ -274,6 +340,21 @@ class ProxyTests(SimpleTestCase):
         self.assertEqual(app, "config.wsgi:application")
         return {k: v for k, v in options.items() if k not in ("call", "help")}
 
+    @contextlib.contextmanager
+    def running(self, app, **changes):
+        options = self.options() | {"listen": "127.0.0.1:0"} | changes
+        server = create_server(app, **options)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        try:
+            yield server.effective_port
+        finally:
+            # Closed by its own thread, which otherwise still waits on the closed socket.
+            server.trigger.pull_trigger(lambda: wasyncore.close_all(server._map))
+            thread.join(5)
+            server.task_dispatcher.shutdown()
+            self.assertFalse(thread.is_alive())
+
     def ask(self, headers, **changes):
         seen = {}
 
@@ -282,18 +363,20 @@ class ProxyTests(SimpleTestCase):
             start_response("200 OK", [])
             return [b""]
 
-        options = self.options() | {"listen": "127.0.0.1:0"} | changes
-        server = create_server(app, **options)
-        thread = threading.Thread(target=server.run, daemon=True)
-        thread.start()
-        try:
-            url = f"http://127.0.0.1:{server.effective_port}/"
+        with self.running(app, **changes) as port:
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            opener.open(urllib.request.Request(url, headers=headers), timeout=5).close()
-        finally:
-            server.close()
-            thread.join(5)
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}/", headers=headers
+            )
+            opener.open(request, timeout=5).close()
         return seen
+
+    def test_the_explained_command_is_the_real_one(self):
+        guide = settings.BASE_DIR.parent / "docs/HOSTING.md"
+        command = re.search(r"\nwaitress-serve ((?:.*\\\n)*.*)", guide.read_text())[1]
+        options, _ = Adjustments.parse_args(shlex.split(command.replace("\\\n", " ")))
+        options = {k: v for k, v in options.items() if k not in ("call", "help")}
+        self.assertEqual(str(options).split(), str(self.options()).split())
 
     def test_only_this_computer_can_reach_it(self):
         self.assertEqual(self.options()["listen"].split(), ["127.0.0.1:8000"])
@@ -310,24 +393,18 @@ class ProxyTests(SimpleTestCase):
 
     def test_a_too_large_upload_is_refused_before_it_is_sent(self):
         seen = {}
-        options = self.options() | {"listen": "127.0.0.1:0"}
-        server = create_server(lambda environ, start: seen.update(environ), **options)
-        thread = threading.Thread(target=server.run, daemon=True)
-        thread.start()
-        try:
-            port = server.effective_port
-            with socket.create_connection(("127.0.0.1", port), timeout=5) as client:
-                client.sendall(
-                    b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 300000000\r\n\r\n"
-                )
-                self.assertIn(b" 413 ", client.recv(200))
-        finally:
-            server.close()
-            thread.join(5)
+        with (
+            self.running(lambda environ, start: seen.update(environ)) as port,
+            socket.create_connection(("127.0.0.1", port), timeout=5) as client,
+        ):
+            client.sendall(
+                b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 300000000\r\n\r\n"
+            )
+            self.assertIn(b" 413 ", client.recv(200))
         self.assertEqual(seen, {})
         # A document of the largest allowed size still fits, with its form.
         self.assertGreater(
-            int(options["max_request_body_size"]), reader.MAX_BYTES + 100_000
+            int(self.options()["max_request_body_size"]), reader.MAX_BYTES + 100_000
         )
 
     def test_anyone_else_is_not_believed(self):

@@ -76,9 +76,10 @@ there, which locks it, and reopen it with a reason. **Heirs and shares** under a
 chart shows the shares worked out on the server, with the points to check. If two
 people change the same thing, the second is asked which version to keep.
 
-**Restore backup** adds what is missing from the shared lists and never removes or
-replaces anything in them, and **Undo** does not take the added entries away. Target
-figures are only filled in when the office has none. A backup from the offline sheet can be brought in this way.
+**Restore backup** adds what is missing from the shared lists, except the
+work list, and never removes or replaces anything in them. **Undo** does not take the
+added entries away. Target figures are only filled in when the office has none. A backup
+from the offline sheet can be brought in this way.
 Pages from before this version kept entries in the browser; those are not moved.
 
 `static/sheet-store.js` stands in for the browser's storage, so `src/` did not have to
@@ -167,22 +168,13 @@ search box finds rows in a list that is all on the page. A new icon is added to
 
 Leave `APP_DEV` unset. [docs/HOSTING.md](../docs/HOSTING.md) has every step for a real
 server, with the files in `deploy/`: HTTPS, daily backup, restore, updates and monitoring.
-
-Waitress behind a web server on the same computer needs all of this. Without the second
-`trusted-proxy` option, five wrong passwords lock that login for everyone:
-
-```bash
-waitress-serve --listen=127.0.0.1:8000 \
-  --trusted-proxy=127.0.0.1 \
-  "--trusted-proxy-headers=x-forwarded-proto x-forwarded-for" \
-  --max-request-body-size=16777216 --threads=16 \
-  config.wsgi:application
-```
+It also explains the Waitress command, which needs every one of its options.
 
 | Command or address | What it does |
 |---|---|
 | `manage.py backup FOLDER --keep 30` | Saves the whole database as one dated file and removes the oldest ones |
 | `manage.py restore_check FILE` | Restores a backup into a new temporary database, checks it and removes it |
+| `deploy/restore.sh FILE` | Puts a backup in place of the live database, or changes nothing. `deploy/test_restore.sh` tests it |
 | `/health/` | Says `ok`, or `fails` when the database does not answer |
 
 In production the server log shows where an error happened and its type, but not its
@@ -206,9 +198,9 @@ npm run test:server
 (`node tests/make-inspection-cases.js`), for `offices/inspection.py`.
 `heir_cases.json` holds 680 heir charts and what the page shows for them
 (`node tests/make-heir-cases.js`), for `offices/heirs.py`.
-After changing a rule in the sheet, run `npm run build` and
-`node tests/make-lease-cases.js` in the main folder, then update `offices/lease.py`
-until the tests pass, and change `RULES_VERSION`.
+After changing a rule in the sheet, run `npm run build` and the script for that rule in the
+main folder (`node tests/make-lease-cases.js` for a lease), then update the file in
+`offices/` until the tests pass, and change its `RULES_VERSION`.
 
 ## Not done yet
 
