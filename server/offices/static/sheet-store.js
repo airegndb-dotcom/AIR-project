@@ -31,35 +31,51 @@
     if (kept && kept.user === start.user && start.edit) for (const old of kept.items) {
       const now = every().find(x => x.key === old.key);
       if (now) {
-        if (same(now.text, old.local)) continue;
-        // The first half may have arrived just before the page closed. That is no clash.
-        if (now.version !== old.version && !old.unsure.some(text => same(now.text, text))) now.stuck = { who: 'Someone', version: now.version, data: now.text === null ? null : JSON.parse(now.text) };
-        now.local = old.local;
+        // With the same version, an earlier text may still be on its way, so this one is sent again.
+        if (same(now.text, old.local) && (now.version !== old.version || !old.unsure.length)) continue;
+        // The server decides whether that is a clash, an approved entry, or its own earlier text.
+        now.version = old.version;
+        now.local = old.local; now.unsure = [...old.unsure, old.local].slice(-3);
       } else if (old.local !== null && lists[old.area]) lists[old.area].push({ ...old, version: 0, text: null, sent: undefined, stuck: null });
+    }
+    // A colleague may have deleted entries of a restored backup that the older page still showed.
+    if (kept && kept.user === start.user && start.edit) for (const [area, local] of kept.restored || []) {
+      const name = NAME[area](JSON.parse(local));
+      if (lists[area].some(x => NAME[area](JSON.parse(x.local)) === name)) continue;
+      lists[area][area === NEWEST_FIRST ? 'unshift' : 'push']({ area, key: crypto.randomUUID(), version: 0, text: null, local, stuck: null, restored: true });
     }
   } catch { /* a blocked session storage only loses this safety net */ }
 
   // ---- The storage ----
   // sent: what is on its way to the server at this moment.
   // unsure: what was sent without an answer. It may have arrived, and that is not a clash.
-  const changed = x => x.local !== x.text || x.sent !== undefined;
+  const changed = x => x.local !== x.text || x.sent !== undefined || x.unsure?.length > 0;
   // The sheet restores a backup, undoes or clears by replacing everything it holds. Here that
   // would undo colleagues' work, so then shared lists only ever grow, and the target figures are
   // only filled in when there are none, or cleared when that is what the person asked for.
   const adding = () => window.__svStop === true;
   const TARGET = 'sheetSave.target', UNDO = 'sheetSave.undo';
-  let clearsTarget = false;
+  let clearsTarget = false, restoring = null;
   const ask = window.confirm.bind(window);
   window.confirm = text => {
-    clearsTarget = false;
+    clearsTarget = false; restoring = null;
+    // The page opens again after these, which would leave unsaved rows of the work list behind.
+    if (/^(Restore the backup|Clear "|Undo )/.test(text) && rowsWait()) return false;
+    const restore = /^Restore the backup/.test(text);
     if (/^Restore the backup/.test(text)) text = text.replace('It REPLACES everything now in this browser:', 'Saved now:') + '\n\nOnly your own unfinished forms are replaced. In the lists your office shares, missing entries are added; entries that are already there stay as they are now, and undo does not take the added ones away. Target figures are only filled in if your office has none.';
     text = text.replace('The Work List goes back to its original rows and the unfinished New Entry is cleared. Today Token', 'The unfinished New Entry is cleared. The Work List, Today Token');
     const target = /^Clear "/.test(text) && !!document.querySelector('#target.active');
     if (target) text += '\n\nThese figures are shared: they are cleared for your WHOLE OFFICE.';
     const yes = ask(text);
     clearsTarget = target && yes;
+    if (restore && yes) restoring = [];
     return yes;
   };
+  function rowsWait() {
+    if (!window.__workListWaits?.()) return false; // see doc-reader.js
+    alert('The Work List has changes that are not saved yet. Look at it, then try again.');
+    return true;
+  }
   // The undo copy leaves out what an undo does not put back. It would also be too large.
   function lighter(text) {
     const undo = JSON.parse(text);
@@ -106,6 +122,7 @@
     match((x, i) => x.local === texts[i]);
     match((x, i) => name(JSON.parse(x.local)) === name(values[i]));
     if (adding()) {
+      if (restoring) values.forEach((v, i) => { if (found[i]) restoring.push([area, texts[i]]); });
       const fresh = values.map((v, i) => i).filter(i => !found[i]).map(i => ({ ...create(area, texts[i]), restored: true }));
       if (area === NEWEST_FIRST) lists[area].unshift(...fresh); else lists[area].push(...fresh);
       return;
@@ -124,7 +141,8 @@
 
   // ---- Sending ----
   let timer, leaving = false, sending = false, failed = '', state = null;
-  const waiting = () => start.edit ? every().filter(x => x.local !== x.text && !x.stuck && x.refused?.local !== x.local) : [];
+  // Deletions go first, so that a number is free before it is used again.
+  const waiting = () => start.edit ? every().filter(x => (x.local !== x.text || x.unsure?.length) && !x.stuck && x.refused?.local !== x.local).sort((a, b) => (a.local !== null) - (b.local !== null)) : [];
   // A browser lets only 64 KB in all arrive after the page is closed.
   const SMALL = 15000, ALL = 50000;
   const headers = () => ({
@@ -146,13 +164,14 @@
     try {
       const reply = await fetch(script.dataset.url, { method: 'POST', redirect: 'error', keepalive: x.small, headers: headers(), body });
       const answer = await reply.json();
-      x.unsure = [];
+      x.unsure = reply.status === 400 ? unsure : [];
       if (reply.status === 409) { x.stuck = answer; return; }
       if (reply.status === 423) { x.stuck = { locked: answer.error }; return; }
       if (reply.status === 400) { x.refused = { local, error: answer.error }; return; } // the others still go
       if (!reply.ok) throw new Error(answer.error);
       x.version = answer.version;
       x.text = local;
+      if (local === null) for (const y of lists[x.area] || []) y.refused = undefined; // its number is free now
       if (answer.key) { // it was here already
         x.key = answer.key;
         x.text = JSON.stringify(answer.data);
@@ -185,18 +204,20 @@
   };
   function say(text, bad, ...buttons) {
     if (!state) return;
-    if (state.dataset.text === text) return; // keeps the buttons in place while typing
-    state.dataset.text = text;
+    const now = text + (shown?.key || '');
+    if (state.dataset.text === now) return; // keeps the buttons in place while typing
+    state.dataset.text = now;
     state.replaceChildren(text + ' ', ...buttons);
     state.style.color = bad ? 'var(--red)' : '';
   }
+  let shown = null; // the entry the message is about
   function show() {
-    const x = every().find(x => x.stuck), no = every().find(x => x.refused && x.refused.local === x.local);
+    const x = shown = every().find(x => x.stuck), no = every().find(x => x.refused && x.refused.local === x.local);
     if (!start.edit) say('View only. Nothing you type here is saved.');
     else if (failed) say('NOT SAVED. ' + failed, true, button('Try again', flush));
     else if (x?.stuck.locked) say(x.stuck.locked + ' Your change was not saved. To keep it, save it under another number or name first.', true, button('Discard my change', () => reload(() => { x.local = x.text; })));
     else if (x) say(`${x.stuck.who} also changed ${title(x)}. Your version is not saved.`, true,
-      button('Keep mine', () => { x.version = x.stuck.version; x.key = x.stuck.key || x.key; x.stuck = null; flush(); }),
+      button('Keep mine', () => { if (!x.stuck) return; x.version = x.stuck.version; x.key = x.stuck.key || x.key; x.stuck = null; flush(); }),
       button('Use theirs', () => reload(() => { x.local = x.text = x.stuck.data === null ? null : JSON.stringify(x.stuck.data); x.stuck = null; })));
     else if (no) say(`NOT SAVED: ${title(no)}. ${no.refused.error}`, true);
     else if (waiting().length) say('Saving…');
@@ -204,16 +225,24 @@
   }
   // The sheet read its lists at the start, so it has to start again to show other ones. It would
   // save its old copy while closing, so nothing more is taken from it.
+  let restarting = false;
   function reload(change) {
+    if (rowsWait()) return;
     window.dispatchEvent(new Event('pagehide')); // makes the sheet store what is on screen now
     try { document.getElementById('biFrame').contentWindow.__biSave(); } catch { /* not opened */ }
     change();
+    if (!stash()) return void (alert('This browser does not allow the page to open again by itself. Wait until it says “Saved”, then reload it.'), flush());
+    restarting = true;
     store.setItem = store.removeItem = () => {};
     location.reload();
   }
   function stash() {
     const items = start.edit ? every().filter(changed).map(({ area, key, version, local, unsure, restored }) => ({ area, key, version, local, unsure: unsure || [], restored })) : [];
-    try { if (items.length) session.setItem(STASH, JSON.stringify({ user: start.user, items })); else session.removeItem(STASH); return true; } catch { return false; }
+    const put = more => { try { session.setItem(STASH, JSON.stringify({ user: start.user, items, ...more })); return true; } catch { return false; } };
+    if (restoring?.length && put({ restored: restoring })) return true;
+    if (items.length) return put();
+    try { session.removeItem(STASH); } catch { /* blocked, and there is nothing to keep */ }
+    return true;
   }
 
   // ---- Opening something from the Records page ----
@@ -225,7 +254,17 @@
     const text = JSON.stringify(saved.text), what = saved.tab === 'target' ? 'the target figures your whole office sees now' : 'what is now in this tab';
     if (draft.local === null || draft.local === text || confirm(`Open “${saved.title}”?\n\nIt replaces ${what}. To keep that, press Cancel and use Save to office first.`)) draft.local = text;
     tab = saved.tab;
-  } else if (wanted) tab = start.open.area === 'building-inspection-entries' ? 'buildInsp' : 'docCheck';
+  } else if (wanted) tab = start.open.area === NEWEST_FIRST ? 'buildInsp' : 'docCheck';
+  // Opening a saved inspection replaces the form, which may hold one that is not saved yet.
+  function maySwitchInspection() {
+    const draft = singles['sheetSave.inspection'].local;
+    if (draft === null) return true;
+    const form = JSON.parse(JSON.parse(draft)).d, text = x => String(x ?? '');
+    const like = e => ['doc', 'date', 'village', 'street', 'extent'].every(k => text(e[k]) === text(form[k])) && e.rows.length === form.rows.length
+      && e.rows.every((r, i) => ['desc', 'type', 'cls', 'area', 'basis', 'age'].every(k => text(r[k]) === text(form.rows[i][k])));
+    return lists[NEWEST_FIRST].some(x => x.local !== null && like(JSON.parse(x.local)))
+      || confirm(`Open inspection “${JSON.parse(wanted.local).docFull}”?\n\nIt replaces the inspection form you have not saved yet. To keep that, press Cancel and use Save entry first.`);
+  }
 
   document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id), bar = $('svBar');
@@ -269,14 +308,14 @@
       else $('biFrame').addEventListener('load', function () {
         const page = this.contentDocument, at = lists[start.open.area].filter(x => x.local !== null).indexOf(wanted);
         page.querySelector('.tab[data-tab="entries"]')?.click();
-        page.querySelector(`#entries [data-open="${at}"]`)?.click();
+        if (maySwitchInspection()) page.querySelector(`#entries [data-open="${at}"]`)?.click();
       }, { once: true });
     }
     place();
   });
   // Nothing can be waited for any more: everything is sent at once, and also set aside in case it
   // does not arrive. The inspection page, in its frame, stores its form even later than this.
-  const unsent = () => start.edit ? every().filter(x => !x.stuck && x.local !== (x.sent === undefined ? x.text : x.sent)) : [];
+  const unsent = () => start.edit ? every().filter(x => !x.stuck && (x.sent === undefined ? x.local !== x.text || x.unsure?.length : x.local !== x.sent)) : [];
   function leave() {
     stash();
     for (const x of unsent()) send(x).catch(() => {});
@@ -288,9 +327,12 @@
     leave();
   }));
   addEventListener('pageshow', event => { if (event.persisted) { leaving = false; later(); } });
+  addEventListener('online', () => { if (waiting().length) flush(); });
   // Asks before closing when something cannot arrive in time.
   addEventListener('beforeunload', event => {
-    if (!start.edit || (adding() && stash())) return; // the sheet opens again at once and sends the rest
+    if (!start.edit || restarting || (adding() && stash())) return; // the sheet opens again at once and sends the rest
+    // If a colleague changed the same entry, the answer to a save would find nobody to ask.
+    if (waiting().some(x => NAME[x.area] || x.area === TARGET)) { flush(); event.preventDefault(); return; }
     const size = new Blob(unsent().map(x => x.local ?? '')).size;
     if (failed || size > ALL || every().some(x => x.stuck || (x.refused && x.refused.local === x.local) || (x.sent !== undefined && !x.small))) event.preventDefault();
   });

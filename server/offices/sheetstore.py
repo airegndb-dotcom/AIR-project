@@ -184,13 +184,13 @@ def _log(user, item, action):
         record(user, action, detail=f"{item.kind}: {item.title}")
 
 
-def _follows(user, item, version, prev):
+def follows(user, item, version, prev, clean):
     """Whether the newer version is one that this same page sent without an answer."""
     if not isinstance(prev, list) or item.updated_by != user or item.version < version:
         return False
     for data in prev[:3]:
         try:
-            before = None if data is None else _clean(item.area, data)[0]
+            before = None if data is None else clean(data)
         except ValueError:
             continue
         if before == (None if item.deleted else item.data):
@@ -201,7 +201,7 @@ def _follows(user, item, version, prev):
 def save(user, area, key, version, data=None, title="", restored=False, prev=None):
     """Saves an item, or deletes it when data is None. Never overwrites newer work.
 
-    restored: it comes from a backup. prev: see _follows.
+    restored: it comes from a backup. prev: see follows.
     """
     # Writing history needs a share of the office row, which this kind of lock allows.
     # The item is locked too, so an approval at the same moment is never undone.
@@ -213,18 +213,15 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
     if item is None:
         if data is None:
             return {"version": 0}, 200
-        # The page may not show it: a colleague has just added it, or it is an old one.
-        numbered = area == INSPECTION or (area == TOKEN and data.get("tp"))
-        for same in items.filter(area=area, title=title, deleted=False):
-            if restored and (numbered or same.data == data):
-                found = {"version": same.version, "key": str(same.key)}
-                return found | {"data": same.data}, 200
-            if numbered and same.status == SheetItem.DRAFT:
-                return _clash(same) | {"key": str(same.key)}, 409
-        if area in (INSPECTION, RECORD):
-            locked = items.filter(area=area, title=title, status=SheetItem.APPROVED)
-            if any(i.data.get("tab") == data.get("tab") for i in locked):
-                raise Locked(f"{title} is approved and locked.")
+        same = _same_name(items, area, title, data)
+        if restored:
+            for other in items.filter(area=area, title=title, deleted=False):
+                # Tabs saved under one name can differ, so a backup may add the second one.
+                if other.data == data or (area != RECORD and other in same):
+                    found = {"version": other.version, "key": str(other.key)}
+                    return found | {"data": other.data}, 200
+        if same and not (restored and same[0].status == SheetItem.DRAFT):
+            return _taken(user, same[0])
         item = SheetItem.objects.create(
             office_id=user.office_id,
             owner=user if area in PERSONAL else None,
@@ -239,12 +236,26 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         return {"version": item.version}, 200
     if item.area != area or item.owner_id not in (None, user.pk):
         raise ValueError("This entry could not be understood.")
-    if data == (None if item.deleted else item.data):
+    unchanged = data == (None if item.deleted else item.data)
+    # An earlier text of the page may still be on its way. A new version keeps that one out.
+    if unchanged and (not prev or item.status == item.APPROVED):
         return {"version": item.version}, 200  # a repeated save
     if item.status == item.APPROVED:
         raise Locked(f"{item.title} is approved and locked.")
-    if version != item.version and not _follows(user, item, version, prev):
-        return _clash(item), 409
+    # Approving and reopening give a new version, but leave the content as the page has it.
+    current = item.content_version <= version <= item.version
+
+    def clean(data):
+        return _clean(area, data)[0]
+
+    if not unchanged and not current and not follows(user, item, version, prev, clean):
+        return _clash(user, item), 409
+    if data is not None and (item.deleted or title != item.title):
+        same = _same_name(items.exclude(pk=item.pk), area, title, data)
+        if same and item.deleted:
+            return _taken(user, same[0])
+        if same:
+            raise ValueError(f"{title} is in the list already. Use another number.")
     # Typing saves often, so the history gets one line for each spell of editing.
     now = timezone.now()
     recent = (
@@ -254,7 +265,9 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         and not item.deleted
         and title == item.title
     )
-    if data is None:
+    if unchanged:
+        pass
+    elif data is None:
         _log(user, item, "Deleted in the sheet")
         item.deleted = True
     else:
@@ -266,15 +279,36 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
             _log(user, item, action)
         item.data, item.deleted = data, False
     item.version += 1
+    item.content_version = item.version
     item.updated_by = user
     item.save()
     return {"version": item.version}, 200
 
 
-def _clash(item):
+def _same_name(items, area, title, data):
+    """Other items with this number or name. The page may not show them yet."""
+    if area not in (INSPECTION, RECORD) and not (area == TOKEN and data.get("tp")):
+        return []
+    found = items.filter(area=area, title=title, deleted=False).order_by("status")
+    return [i for i in found if i.data.get("tab") == data.get("tab")]
+
+
+def _taken(user, item):
+    if item.status == item.APPROVED:
+        raise Locked(f"{item.title} is approved and locked.")
+    return _clash(user, item) | {"key": str(item.key)}, 409
+
+
+def who_changed(user, item):
+    if item.updated_by == user:
+        return "You, in another window,"
+    return item.updated_by.display_name
+
+
+def _clash(user, item):
     return {
         "error": "Someone else changed this.",
-        "who": item.updated_by.display_name,
+        "who": who_changed(user, item),
         "title": item.title,
         "version": item.version,
         "data": None if item.deleted else item.data,

@@ -13,7 +13,8 @@ You lead work on the AIR project. Read HANDOVER.md and docs/WORKFLOW.md first.
    report. Check each finding yourself before passing it to `air-builder`.
 5. Repeat 3 and 4 until no confirmed finding is left and every test passes.
 6. Give each finished task to `air-reviewer`. Below or at 9 out of 10 it goes back to
-   `air-builder`. After three rounds, stop and tell the owner what holds it back.
+   `air-builder`. Repeat until it is above 9. Always report
+   the real score. If something only the owner can settle holds it back, tell the owner.
 7. Report the result first, then what was not tested and what the owner must decide.
 
 `original/Original.html` is the reference and is never edited. Do not merge or publish
