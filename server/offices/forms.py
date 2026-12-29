@@ -5,7 +5,7 @@ from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.core.exceptions import ValidationError
 
 from .lease import PAYMENT_TYPES
-from .models import LeaseCase, Office, User
+from .models import LeaseCase, Office, RateSchedule, User
 
 MAX_AMOUNT = 1e12
 MAX_YEARS = 200
@@ -114,6 +114,30 @@ class OfficeForm(forms.ModelForm):
         model = Office
         fields = ["name"]
         labels = {"name": "Office name"}
+
+
+class RateScheduleForm(forms.ModelForm):
+    start = day("First day")
+    end = day("Last day")
+
+    class Meta:
+        model = RateSchedule
+        fields = ["start", "end", "reference"]
+        labels = {"reference": "Order (proceedings number and date)"}
+        help_texts = {
+            "reference": "Printed on the inspection report, after “TNPWD”. "
+            "For example: Proc. No. … dated …"
+        }
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("start"), data.get("end")
+        if start and end:
+            if end < start:
+                self.add_error("end", "The last day is before the first day.")
+            elif start.year not in START_YEARS or end.year > start.year + MAX_YEARS:
+                self.add_error("end", "Please check these dates.")
+        return data
 
 
 class NewUserForm(forms.ModelForm):

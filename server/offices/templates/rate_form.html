@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% load rates %}{% block title %}Building rates{% endblock %}
+{% block content %}<p><a href="{% url 'rate_list' %}">All building rates</a></p>
+<h1>New building rates <span class="tag">Draft</span></h1>
+{% for e in form.non_field_errors %}<p class="msg error" role="alert">{{ e }}</p>{% endfor %}
+<form method="post" id="rates">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+<section class="card"><div class="grid">{% for field in form %}{% include "_field.html" %}{% endfor %}</div>
+<p class="hint">Rates are in ₹ per sq.ft. Each starts as the rate for {{ before|period }}. Type the new rate over it; the change is shown below the box.</p></section>
+{% include "_rates.html" with edit=True %}
+<div class="card savebar"><button class="btn">Save draft</button> <button class="btn plain" name="publish" value="1">Save and check before publishing</button> <span id="rate-count" role="status"></span></div>
+</form>{% endblock %}

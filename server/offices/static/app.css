@@ -24,3 +24,7 @@ dl{margin:0 0 16px}dt{font-size:12px;color:var(--soft)}dd{margin:0 0 10px}code{f
 main.sheet{max-width:none;padding:0}iframe.sheet{display:block;width:100%;height:calc(100vh - 60px);min-height:480px;border:0;background:#fff}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}main{padding:16px}.search{width:100%}.search input{width:100%}header{padding:12px 16px}}
 .scroll td input{min-width:9em}
+.rates td{width:20%}.rates th[scope=row]{font-size:14px;color:inherit}.rates small{display:block;margin-top:3px}.rates .changed{color:#7a4b00;font-weight:600}.rates .place{display:none}
+html:has(.savebar){scroll-padding-bottom:170px}.savebar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 20px}.tick{display:flex;gap:10px;align-items:flex-start}.tick input{width:auto;margin-top:4px}
+@media(max-width:640px){header nav{flex-wrap:wrap}.rates thead{display:none}.rates,.rates tbody{display:block}.rates tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line);padding:8px 0}
+.rates th[scope=row]{grid-column:1/-1;border:0;padding:4px}.rates td{width:auto;border:0;padding:4px;display:flex;flex-direction:column}.rates .place{display:block;font-size:12px;line-height:1.35;min-height:2.8em;color:var(--soft)}.savebar{padding:10px}.savebar .btn{padding:9px 10px}}

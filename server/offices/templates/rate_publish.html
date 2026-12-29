@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% load rates %}{% block title %}Publish building rates{% endblock %}
+{% block content %}<p><a href="{% url 'rate_detail' s.pk %}">Back to the draft</a></p>
+<h1>Publish these rates?</h1>
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="version" value="{{ s.version }}">
+<dl><dt>Period</dt><dd>{{ s|period }}</dd><dt>Order</dt><dd>{{ s.reference }}</dd><dt>Compared with</dt><dd>Rates for {{ before|period }}</dd><dt>Changed</dt><dd><b>{{ changed }} of {{ count }} rates</b></dd></dl>
+{% if not changed %}<p class="msg error">No rate is different from the ones before.</p>{% endif %}
+{% if gap %}<p class="msg error">No rates cover {{ gap }}. Inspections on those days keep using the earlier rates, with a warning.</p>{% endif %}
+<p>Every office uses these rates for inspections in this period. <b>After publishing they cannot be changed or removed.</b> Inspections that are already saved keep their figures.</p>
+<p><label class="tick"><input type="checkbox" name="checked" value="1" required> I have checked every rate below against the order.</label></p>
+<button class="btn">Publish</button></form>
+{% include "_rates.html" %}{% endblock %}

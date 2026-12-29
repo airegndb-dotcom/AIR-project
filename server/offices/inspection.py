@@ -5,12 +5,17 @@ and summary() on the page, so the figures agree to the last digit.
 tests/test_inspection.py checks this against entries saved by the page itself.
 Change RULES_VERSION whenever a rate or rule below changes.
 
-Only the details that decide a figure are looked at. The document number, date,
-village, street and descriptions are not checked here.
+The rates here are the built-in schedule. Later ones are entered by an administrator
+(rates.py) and given to check(). The date of inspection decides which one is used.
+
+Only the details that decide a figure are looked at. The document number, village,
+street and descriptions are not checked here.
 """
 
 import math
 import re
+from datetime import date
+from typing import NamedTuple
 
 RULES_VERSION = "inspection-2025-08"
 FIGURES = ("area", "value", "land", "total", "comp")
@@ -81,6 +86,24 @@ TYPES = {
         ),
     ),
 }
+
+
+class Schedule(NamedTuple):
+    """The same details as a published models.RateSchedule."""
+
+    start: date
+    end: date
+    reference: str
+    rates: dict
+
+
+BUILT_IN = Schedule(
+    date(2025, 8, 16),
+    date(2026, 8, 15),
+    "Proc. No. HDO(B)/65325/2001 dated 07.08.2025",
+    {name: [list(place) for place in rates] for name, (_, _, rates) in TYPES.items()},
+)
+
 BUILDING_TYPES = ("house", "apartment", "godown")
 BASES = ("sba", "carpet")
 # Nature of document: stamp duty %, registration fee %.
@@ -171,16 +194,45 @@ def _class(row, count):
     return cls
 
 
-def _row(row, loc):
+def choose(schedules, day):
+    """rateFor(): the schedule for a date of inspection.
+
+    A date that no schedule covers uses the one before it, and the page warns. An
+    inspection without a date uses the built-in one.
+    """
+    if day is None:
+        return BUILT_IN
+    started = [s for s in schedules if s.start <= day]
+    if started:
+        return max(started, key=lambda s: s.start)
+    return min(schedules, key=lambda s: s.start)
+
+
+def _day(data):
+    text = data.get("date") or ""
+    if not isinstance(text, str):
+        raise _bad("date")
+    if not text:
+        return None
+    if not re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+        raise _bad("date")
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise _bad("date") from None
+
+
+def _row(row, loc, rates):
     """calc(): the area counted and the value of one component."""
     if not isinstance(row, dict):
         raise _bad("rows")
-    depreciation, multiplier, rates = TYPES[_one_of(row, "type", TYPES)]
+    kind = _one_of(row, "type", TYPES)
+    depreciation, multiplier, _ = TYPES[kind]
     cls = _class(row, len(depreciation))
     basis = _one_of(row, "basis", BASES)
     years = max(0.0, _number(_typed(row, "age"), "age"))
     area = max(0.0, _number(_typed(row, "area"), "area"))
-    rate = rates[loc][cls] * math.pow(1 - depreciation[cls] / 100, years)
+    rate = rates[kind][loc][cls] * math.pow(1 - depreciation[cls] / 100, years)
     if multiplier and basis == "carpet":
         area = area * multiplier
     return area, _round(area * rate, "area")
@@ -211,8 +263,8 @@ def _tidy(n):
     return int(n) if n.is_integer() and abs(n) < 2**53 else n
 
 
-def check(data):
-    """Works out a saved inspection again.
+def check(data, schedules=(BUILT_IN,)):
+    """Works out a saved inspection again, with the schedule for its date.
 
     Returns the figures as they should be, and in "differs" the names of those that
     were saved differently. Raises ValueError if the entry cannot be understood.
@@ -229,9 +281,10 @@ def check(data):
     if not isinstance(rows, list) or len(rows) > MAX_ROWS:
         raise _bad("rows")
 
+    rates = choose(schedules, _day(data)).rates
     area = value = 0.0
     for row in rows:
-        row_area, row_value = _row(row, loc)
+        row_area, row_value = _row(row, loc, rates)
         area += row_area
         value += row_value
 

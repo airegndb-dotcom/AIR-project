@@ -36,3 +36,31 @@ if (form) {
   show();
   refresh();
 }
+
+// Building rates: shows each change while typing. The server works it out again (rates.py, note).
+const rates = document.getElementById('rates');
+if (rates) {
+  const boxes = [...rates.querySelectorAll('input[data-old]')];
+  const note = (now, old) => {
+    if (now === old) return 'No change';
+    const by = Math.abs(now - old), sign = now > old ? '+' : '−', tenths = Math.floor((by * 2000 + old) / (2 * old));
+    return `${sign}₹ ${by} (${sign}${Math.floor(tenths / 10)}.${tenths % 10}%)`;
+  };
+  const show = box => {
+    const good = /^[1-9][0-9]{0,5}$/.test(box.value.trim()), text = box.nextElementSibling;
+    text.textContent = good ? note(+box.value, +box.dataset.old) : 'Whole rupees only';
+    text.className = good && +box.value !== +box.dataset.old ? 'changed' : '';
+    box.parentElement.classList.toggle('bad', !good);
+    box.toggleAttribute('aria-invalid', !good);
+  };
+  const count = () => { document.getElementById('rate-count').textContent = `${boxes.filter(b => b.value.trim() !== b.dataset.old).length} of ${boxes.length} rates changed`; };
+  let saved = true;
+  rates.addEventListener('input', e => {
+    saved = false;
+    if (e.target.dataset.old) { show(e.target); count(); }
+  });
+  rates.addEventListener('submit', () => { saved = true; });
+  addEventListener('beforeunload', e => { if (!saved) e.preventDefault(); });
+  // The browser may put back what was typed before a reload.
+  addEventListener('pageshow', () => { boxes.forEach(show); count(); });
+}

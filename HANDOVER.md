@@ -60,8 +60,9 @@ inside `#saveBackupAddon`.
 
 1. **Building rates have expired.** They cover 16.08.2025 to 15.08.2026. Later
    dates are accepted, with a warning on screen and in the Word report. The owner
-   will supply the new schedule. Plan: choose rates by inspection date and keep the
-   old ones for earlier inspections.
+   will supply the new schedule. On the office server an administrator can enter it
+   under **Building rates**; the date of inspection then decides which rates are used.
+   The offline sheet still has the first schedule only.
 2. **Heirs who died after the owner.** The share table assumes a deceased child
    died before the owner. The owner chose to keep a warning in the report and
    leave the rule unchanged. Do not change it without their confirmation.
@@ -115,7 +116,7 @@ Ask the owner privately for the office version of the sheet if you need it.
 
 ## Next steps
 
-1. New building rate schedule (waiting for the owner), with a screen where the
-   administrator can change rates.
+1. New building rate schedule (waiting for the owner): enter it under **Building
+   rates** on the office server, and decide whether the offline sheet needs it too.
 2. Work out heir shares on the server too, like `offices/inspection.py`.
 3. An independent security test and real hosting, before any real data is used.
