@@ -216,6 +216,12 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
                     return found | {"data": other.data}, 200
         if same and not (restored and same[0].status == SheetItem.DRAFT):
             return _taken(user, same[0])
+        if restored:
+            # The deleted entry itself comes back. With a second copy, a colleague whose page
+            # still shows the first one would delete that, and wonder why the entry is still there.
+            for gone in items.filter(area=area, title=title, deleted=True).order_by("-pk"):
+                if gone.data == data:
+                    return _bring_back(user, gone), 200
         item = SheetItem.objects.create(
             office_id=user.office_id,
             owner=user if area in PERSONAL else None,
@@ -277,6 +283,16 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
     item.updated_by = user
     item.save()
     return {"version": item.version}, 200
+
+
+def _bring_back(user, item):
+    item.deleted = False
+    item.version += 1
+    item.content_version = item.version
+    item.updated_by, item.logged_at = user, timezone.now()
+    item.save()
+    _log(user, item, "Restored from a backup")
+    return {"version": item.version, "key": str(item.key), "data": item.data}
 
 
 def _same_name(items, area, title, data):
