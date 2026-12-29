@@ -2,7 +2,7 @@
 Description=Back up the office server every night
 
 [Timer]
-OnCalendar=*-*-* 01:30:00
+OnCalendar=*-*-* 01:30:00 Asia/Kolkata
 Persistent=true
 
 [Install]

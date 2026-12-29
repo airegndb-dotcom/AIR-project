@@ -5,7 +5,7 @@ rem one folder. It needs no administrator rights and changes nothing else.
 setlocal
 title Office Server
 set "PYVER=3.13.17"
-set "CODE=https://github.com/airegndb-dotcom/AIR-project/archive/refs/heads/feature/office-server.zip"
+set "CODE=https://github.com/airegndb-dotcom/AIR-project/archive/refs/heads/feature/all-tabs-on-server.zip"
 set "PYURL=https://api.nuget.org/v3-flatcontainer/python/%PYVER%/python.%PYVER%.nupkg"
 set "APP=%~dp0"
 if exist "%APP%manage.py" goto haveapp

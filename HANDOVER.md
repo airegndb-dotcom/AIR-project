@@ -82,8 +82,9 @@ inside `#saveBackupAddon`.
    (`offices/inspection.py`) and shows a warning when it differs. Heir shares
    are worked out from the saved chart (`offices/heirs.py`), on a page that opens from
    Records. Target figures are stored as they arrive.
-8. `OfficeServer.bat` downloads the `feature/office-server` branch. Change `CODE` in
-   it to `main` when that branch is merged, or new downloads stop working.
+8. `OfficeServer.bat` downloads the `feature/all-tabs-on-server` branch. Change `CODE` in
+   it to `main` when that branch is merged, or new downloads stop working. The same
+   branch name is in `README.md` and `docs/HOSTING.md`.
 
 Rules the owner has not confirmed: exactly 30 years and exactly 99 years both use
 the 4% slab; parking and maintenance ignore leftover days; a lease starting on
@@ -128,12 +129,25 @@ Start it with `claude --agent air-lead`.
 
 ## Start here
 
-1. Clone the `feature/office-server` branch. It holds everything.
+1. Clone the newest branch, `feature/all-tabs-on-server`. `main` has no program yet, and
+   `feature/office-server` is an older state.
+
+   ```bash
+   git clone --branch feature/all-tabs-on-server https://github.com/airegndb-dotcom/AIR-project
+   ```
+
 2. Follow [server/README.md](server/README.md) to run it with the demo logins.
 3. Run `manage.py get_reader` once, then the server tests, then `npm test`.
 4. Read [docs/WORKFLOW.md](docs/WORKFLOW.md) for how the parts fit together.
-5. Review pull request 1 (the sheet), then 3 (the office server). Merge them in
-   that order. Pull request 2 (Record Room page) is separate.
+5. Review and merge the work. Start with 1:
+
+   | Pull request | What | Goes into |
+   |---|---|---|
+   | 1 | The sheet | `main` |
+   | 3 | The office server | `main`, after 1 |
+   | 4 | More of the office server | `feature/office-server`, the branch of 3. Merge it before 3 |
+   | none yet | `feature/all-tabs-on-server`: open one | See its history for what it adds |
+   | 2 | Record Room page | Separate from the others |
 
 Ask the owner privately for the office version of the sheet if you need it.
 
@@ -141,4 +155,5 @@ Ask the owner privately for the office version of the sheet if you need it.
 
 1. New building rate schedule (waiting for the owner): enter it under **Building
    rates** on the office server, and decide whether the offline sheet needs it too.
-2. An independent security test and real hosting, before any real data is used.
+2. An independent security test and real hosting ([docs/HOSTING.md](docs/HOSTING.md)),
+   before any real data is used.

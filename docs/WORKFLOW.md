@@ -11,9 +11,14 @@ known issues, and [server/README.md](../server/README.md) has the server setting
 | Code | `src/` (plain JavaScript) | `server/` (Python, Django) |
 | Data | The browser's `localStorage` | PostgreSQL, or SQLite for a trial |
 | Lease rules | `calculate()` in `src/sheet.html` | `server/offices/lease.py` |
+| Inspection rules | `src/building-inspection.html` | `server/offices/inspection.py`, `rates.py` |
+| Heir rules | The legal heir part of `src/sheet.html` | `server/offices/heirs.py` |
 
-The lease rules exist twice. 300 figures taken from the sheet
-(`server/offices/tests/lease_cases.json`) prove that both give the same answer.
+The lease, inspection and heir rules exist twice. Figures taken from the sheet prove that
+both give the same answer: `tests/make-lease-cases.js`, `make-inspection-cases.js` and
+`make-heir-cases.js` write them to `server/offices/tests/*_cases.json`.
+`npm run test:cases` makes them again and fails if they differ from the saved ones.
+GitHub runs it for each pull request.
 
 ```mermaid
 flowchart LR
@@ -88,7 +93,7 @@ export APP_DEV=1
 | To change | Edit | Remember |
 |---|---|---|
 | A lease rule or rate | `src/sheet.html`, then `server/offices/lease.py` | Follow "Tests" in `server/README.md`, and change `RULES_VERSION` |
-| Building rates | `src/building-inspection.html`, then `server/offices/inspection.py` | Also the period in `.period` and in the report heading |
+| Building rates | `src/building-inspection.html`, then `server/offices/inspection.py` | Also the period in `.period` and in the report heading. Run `node tests/make-inspection-cases.js` |
 | An heir rule | `src/sheet.html`, then `server/offices/heirs.py` | Run `node tests/make-heir-cases.js`, and change `RULES_VERSION` |
 | What the sheet saves on the server | `server/offices/sheetstore.py`, `static/sheet-store.js` | Every storage key of the sheet must be listed there |
 | What is found in documents | `server/offices/reader.py` | It must never guess |

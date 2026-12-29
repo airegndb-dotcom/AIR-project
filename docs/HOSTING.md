@@ -18,6 +18,9 @@ the database, and the visitor's address arrives unchanged, which the sign-in loc
 Replace `lease.example.in` and every `CHANGE-ME`. Do not use real data before an
 independent security test.
 
+Blocks that start with `( set -e` stop at the first command that fails. Paste them whole,
+and look at the last lines before you go on.
+
 ## 1. Before you start
 
 - A server that only administrators can sign in to. Any other login on it could
@@ -29,13 +32,16 @@ independent security test.
 
 ```bash
 sudo apt update
-sudo apt install -y git python3-venv postgresql caddy
+sudo apt install -y git curl python3-venv postgresql caddy
 sudo adduser --system --group --no-create-home airoffice
 sudo mkdir -p /opt/airoffice
-sudo git clone https://github.com/OWNER/REPOSITORY.git /opt/airoffice/app
+sudo git clone --branch feature/all-tabs-on-server https://github.com/airegndb-dotcom/AIR-project /opt/airoffice/app
 sudo python3 -m venv /opt/airoffice/venv
 sudo /opt/airoffice/venv/bin/pip install -r /opt/airoffice/app/server/requirements.txt
 ```
+
+Until that branch is merged, `main` has no server. After the merge, use `main` here and in
+step 9.
 
 The code belongs to root, so the running service cannot change it.
 
@@ -57,7 +63,7 @@ was used, and believes that only from Caddy.
 ```bash
 sudo -u postgres createuser --createdb --pwprompt airoffice    # APP_DB_PASSWORD
 sudo -u postgres createdb --owner=airoffice --template=template0 --encoding=UTF8 --locale=C.UTF-8 airoffice
-sudo -u postgres psql -c "ALTER ROLE airoffice SET log_error_verbosity = 'terse'" \
+sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER ROLE airoffice SET log_error_verbosity = 'terse'" \
   -c "ALTER ROLE airoffice SET log_min_error_statement = 'panic'"
 ```
 
@@ -80,10 +86,12 @@ sudo deploy/manage.sh create_admin admin
 `check --deploy` gives two warnings, W005 and W021. They are about subdomains and
 browser preload lists, and are your choice.
 
-Build the general sheet from this repository (`python3 build.py`) and put it in place.
-Every office gets `sheet.html`, so it must never hold one office's real records:
+Build the general sheet from this repository and put it in place. Every office gets
+`sheet.html`, so it must never hold one office's real records:
 
 ```bash
+cd /opt/airoffice/app/server
+sudo python3 ../build.py
 sudo install -d -m 750 -o root -g airoffice private
 sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html private/sheet.html
 # Only if one office has a version with its own records. See "The full sheet" in server/README.md:
@@ -93,6 +101,7 @@ sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html pr
 ## 6. Start
 
 ```bash
+cd /opt/airoffice/app/server
 sudo cp deploy/airoffice.service deploy/airoffice-backup.service deploy/airoffice-backup.timer /etc/systemd/system/
 sudo install -d -m 700 -o airoffice -g airoffice /var/backups/airoffice
 sudo systemctl daemon-reload
@@ -105,7 +114,7 @@ sudo systemctl reload caddy
 Check it:
 
 ```bash
-curl http://127.0.0.1:8000/health/       # ok
+curl --retry 10 --retry-connrefused http://127.0.0.1:8000/health/    # ok
 curl https://lease.example.in/health/    # ok
 ```
 
@@ -149,7 +158,7 @@ that matters, use a Caddy built with a rate-limit module, or a firewall or CDN t
 
 ## 7. Backup
 
-Every night at 01:30 (server time) the timer saves the whole database to
+Every night at 01:30, Indian time, the timer saves the whole database to
 `/var/backups/airoffice/office-DATE-TIME.dump` and keeps the newest 30. Only the
 `airoffice` user can read the files. They are not encrypted.
 
@@ -171,6 +180,7 @@ new temporary database, checks the version, counts the rows and removes only tha
 database. The live one is not touched.
 
 ```bash
+cd /opt/airoffice/app/server
 sudo deploy/manage.sh restore_check /var/backups/airoffice/office-DATE-TIME.dump
 ```
 
@@ -179,47 +189,128 @@ a copy and can be dropped.
 
 ## 8. Restore
 
-The present database is renamed, not deleted. Everything after the backup is missing
-from the restored one, so tell the offices.
+Everything entered after the backup is missing from the restored data, so tell the
+offices first.
 
 ```bash
 cd /opt/airoffice/app/server
-FILE=/var/backups/airoffice/office-DATE-TIME.dump
-sudo deploy/manage.sh restore_check "$FILE"
-sudo systemctl stop airoffice airoffice-backup.timer
-sudo -u postgres createdb --owner=airoffice --template=template0 --encoding=UTF8 --locale=C.UTF-8 airoffice_new
-sudo cat "$FILE" | sudo -u postgres pg_restore --exit-on-error --no-owner --role=airoffice -d airoffice_new
-sudo -u postgres psql -c "ALTER DATABASE airoffice RENAME TO airoffice_old" \
-  -c "ALTER DATABASE airoffice_new RENAME TO airoffice"
-sudo deploy/manage.sh migrate
-sudo systemctl start airoffice airoffice-backup.timer
+sudo deploy/restore.sh /var/backups/airoffice/office-DATE-TIME.dump
 ```
 
-Stop if any command fails: the renaming must only follow a complete restore. Drop
-`airoffice_old` once everybody agrees that the restored data is right.
+The script checks the backup and restores it into `airoffice_new` while the site still
+runs. Only when that is complete does it stop the service for a few seconds, rename the
+live database to `airoffice_old_DATE_TIME`, put the new one in its place and start again.
+If anything fails, it puts everything back and says so. If the server itself goes down
+in the middle, look at `sudo -u postgres psql -l` before you go on.
 
-On a new server, do steps 2 to 4 with the saved settings file, restore as above
-(without renaming: restore straight into the empty `airoffice`), then steps 5 and 6.
+Then:
+
+1. **Check every login in the admin portal.** Passwords and logins are those of the
+   backup: an old password works again, and a login or office that was closed since then
+   is open again. Close them, and reset the passwords, before the offices go on.
+2. When everybody agrees that the data is right, remove the copy from before. It holds
+   real names: `sudo -u postgres dropdb airoffice_old_DATE_TIME`.
+
+### On a new server
+
+You need three things from the other place: a backup, the settings file (`env`) and the
+`private` folder.
+
+1. Do step 2. In step 3, install the saved file instead of the example, and change
+   nothing in it except `APP_HOSTS` if the address is new:
+
+   ```bash
+   sudo install -d -m 750 -o root -g airoffice /etc/airoffice
+   sudo install -m 640 -o root -g airoffice /path/to/saved/env /etc/airoffice/env
+   ```
+
+2. Do step 4, with the `APP_DB_PASSWORD` from that file.
+3. Prepare the application. There is **no `create_admin`**, because the logins come with
+   the backup:
+
+   ```bash
+   ( set -e
+   cd /opt/airoffice/app/server
+   sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py collectstatic --noinput
+   sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py get_reader
+   sudo deploy/manage.sh migrate
+   sudo install -d -m 750 -o root -g airoffice private
+   sudo install -m 640 -o root -g airoffice /path/to/saved/private/*.html private/
+   )
+   ```
+
+4. Do step 6, up to the two `curl` checks.
+5. Put the backup in place and restore it:
+
+   ```bash
+   ( set -e
+   cd /opt/airoffice/app/server
+   sudo install -m 600 -o airoffice -g airoffice /path/to/saved/office-DATE-TIME.dump /var/backups/airoffice/
+   sudo deploy/restore.sh /var/backups/airoffice/office-DATE-TIME.dump
+   )
+   ```
+
+6. Check the logins as above. `airoffice_old_DATE_TIME` is empty here and can be removed.
 
 ## 9. Update
 
+The site is away for some minutes. It is stopped first, so that the backup has everything.
+
 ```bash
+( set -e
 cd /opt/airoffice/app/server
-sudo systemctl start airoffice-backup       # must not fail
-sudo git log -1 --format=%h                 # note this version
+sudo git log -1 --format='The version before: %h'    # note it
 sudo systemctl stop airoffice
+sudo systemctl start airoffice-backup
+sudo ls /var/backups/airoffice | tail -n 1           # note it too
+sudo git switch feature/all-tabs-on-server           # later: main
 sudo git pull --ff-only
 sudo /opt/airoffice/venv/bin/pip install -r requirements.txt
 sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py collectstatic --noinput
+sudo python3 ../build.py
+sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html private/sheet.html
 sudo deploy/manage.sh migrate
 sudo systemctl start airoffice
-curl http://127.0.0.1:8000/health/
+curl --retry 10 --retry-connrefused http://127.0.0.1:8000/health/
+)
 ```
 
-If files in `deploy/` changed, copy them again as in step 6. To go back, check out the
-noted version, install its requirements, run `collectstatic`, and restore the backup made
-before the update if `migrate` changed anything. Let `unattended-upgrades` install the
-security updates of Ubuntu, PostgreSQL and Caddy.
+If it stops before `migrate`, go back as below. The site stays away until you do.
+
+- **An office with its own `private/office-NUMBER.html`** keeps the old sheet: this does
+  not change it. Make that office's version again from the new one and install it, or
+  its pages may not fit the server. **Building rates** in the admin portal warns when a
+  sheet is too old for new rates.
+- If files in `deploy/` changed, copy them again as in step 6, then
+  `sudo systemctl daemon-reload` and `sudo systemctl restart airoffice`.
+
+### Going back
+
+Use the version and the backup that you noted:
+
+```bash
+( set -e
+cd /opt/airoffice/app/server
+sudo systemctl stop airoffice
+sudo git switch --detach VERSION
+sudo /opt/airoffice/venv/bin/pip install -r requirements.txt
+sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py collectstatic --noinput
+sudo python3 ../build.py
+sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html private/sheet.html
+)
+```
+
+If `migrate` had printed a line with `Applying`, the database must go back too. This also
+starts the service:
+
+```bash
+sudo deploy/restore.sh /var/backups/airoffice/office-DATE-TIME.dump
+```
+
+If not, start it yourself: `sudo systemctl start airoffice`. The next update returns to
+the branch with its `git switch`.
+
+Let `unattended-upgrades` install the security updates of Ubuntu, PostgreSQL and Caddy.
 
 ## 10. What to monitor
 
