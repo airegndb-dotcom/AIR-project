@@ -400,6 +400,7 @@
   .tr-report tr.tr-grand td{background:#e3e9f2;font-weight:700;}
   .tr-report .tr-signature{margin-top:36px;text-align:right;font-size:12.5px;line-height:1.6;}
   .tr-report .tr-actions{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;}
+  #septArchiveView:not([hidden]) ~ #trCard{display:none;} /* the Word report is for the current period only */
 
   @media print{
     body *{visibility:hidden;}
@@ -1188,6 +1189,11 @@
 
         <div id="targetReportView" hidden></div>
         <div id="septArchiveView" hidden></div>
+        <div class="law-box" id="trCard" style="margin-top:16px">
+          <div class="law-title">Target Report</div>
+          <button class="btn-reset" id="trGo" type="button" style="border-color:var(--navy);color:var(--navy);margin-top:10px;">Generate Word report (.docx)</button>
+          <div id="trMsg" role="status" style="font-size:12.5px;color:var(--ink-soft);margin-top:8px;"></div>
+        </div>
       </div>
 
       <div class="subtabpanel" id="targetDailyFeedPanel">
@@ -1223,6 +1229,11 @@
           </div>
 
           <div class="kv" style="margin-top:8px;"><span class="k">Day Total (all categories)</span><span class="v" id="dayViewTotal">0</span></div>
+          <div class="law-box" id="dfCard" style="margin-top:16px">
+            <div class="law-title">Daily Feed Report (selected day)</div>
+            <button class="btn-reset" id="dfGo" type="button" style="border-color:var(--navy);color:var(--navy);margin-top:10px;">Generate Word report (.docx)</button>
+            <div id="dfMsg" role="status" style="font-size:12.5px;color:var(--ink-soft);margin-top:8px;"></div>
+          </div>
         </div>
 
         <div id="dailyMonthView" hidden>
@@ -3575,7 +3586,7 @@
     function dcEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
     var PILL = {'Registered':'dc-p-reg','Refused':'dc-p-ref','Present less Document':'dc-p-draft','Pending':'dc-p-pend','Returned':'dc-p-ret'};
     function dcStatus(r){
-      if (r.statusOv) return r.statusOv;
+      if (Object.prototype.hasOwnProperty.call(PILL,r.statusOv)) return r.statusOv;
       var rg = r.regno || '', rf = r.refusal || '';
       if (rf || /refus|porambol/i.test(rg)) return 'Refused';
       if (/draft|present less/i.test(rg)) return 'Present less Document';
@@ -4979,6 +4990,58 @@
   });
 })();
 </script>
+<script id="targetReportAddon">
+/* Target Report and Daily Feed Report (Word). Copy the figures the Target tab shows; do no calculation of their own. */
+(function(){
+  var W=window.__wordReport;
+  function $(i){return document.getElementById(i);}
+  function txt(e){return e?e.textContent.replace(/\s+/g,' ').trim():'';}
+  function today(){var d=new Date();return ('0'+d.getDate()).slice(-2)+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+d.getFullYear();}
+  /* Word needs separate marks for Tamil letters in bold and in heading size */
+  function table(d,o){return W.table(d,o).replace(/<w:b\/>/g,'<w:b/><w:bCs/>');}
+  function head(t){return W.para(t,'Heading1').replace('<w:rPr></w:rPr>','<w:rPr><w:bCs/><w:szCs w:val="24"/></w:rPr>');}
+  function sign(lines){return lines.map(function(t,i){return W.para(t).replace('<w:p>','<w:p><w:pPr>'+(i<lines.length-1?'<w:keepNext/>':'')+'<w:spacing w:before="'+(i?0:700)+'" w:after="40"/><w:jc w:val="right"/></w:pPr>');}).join('');}
+  function targetBody(){
+    var v=$('targetReportView'),q=function(c){return txt(v.querySelector(c));},info=[['Date of report',today()]];
+    if(q('.tr-refno'))info.push(['Reference No.',q('.tr-refno')]);
+    info.push(['Office',q('.tr-office')],['Report',q('.tr-title')],['Period',q('.tr-period')||'Not entered']);
+    var b=W.para('Target Report','Title')+table(info,{w:[3000,6638],label:1});
+    [].forEach.call(v.querySelectorAll('table'),function(t,i){
+      var bold=[];
+      var d=[].map.call(t.rows,function(r,k){if(/tr-(section-head|total|grand)/.test(r.className))bold.push(k);return [].map.call(r.cells,txt);});
+      b+=head(['1. Revenue','2. Documents registered'][i])+table(d,{w:[950,3438,1750,1750,1750],num:[2,3,4],head:1,keepEnd:1,total:bold});
+    });
+    return b+sign([].filter.call(v.querySelector('.tr-signature').childNodes,function(n){return n.nodeType===3;}).map(txt));
+  }
+  function dailyBody(date){
+    var b=W.para('Daily Feed Report','Title'),day=+$('dailyDaySelect').value;
+    b+=table([['Date of report',today()],['Sub Registrar Office',$('targetSroName').value.trim()||'Not entered'],['Period',$('targetPeriod').value.trim()||'Not entered'],['Day',date]],{w:[3000,6638],label:1});
+    [['1. Document registration and search','Docs',targetDocsRows],['2. Stamp duty (\u0bae\u0bc1\u0ba4\u0bcd\u0ba4\u0bbf\u0bb0\u0bc8 \u0ba4\u0bc0\u0bb0\u0bcd\u0bb5\u0bc8)','Stamp',targetStampRows],['3. Registration fee (\u0baa\u0ba4\u0bbf\u0bb5\u0bc1\u0b95\u0b9f\u0bcd\u0b9f\u0ba3\u0bae\u0bcd)','Fee',targetFeeRows]].forEach(function(s){
+      var d=[['Category',date]];
+      [].forEach.call($('dayView'+s[1]+'Body').rows,function(r,i){d.push([s[2][i].label.trim(),(+r.querySelector('input').value).toLocaleString('en-IN',{maximumFractionDigits:20})]);});
+      /* this section's Day Total, as shown in Month View */
+      d.push(['Day Total',txt($('daily'+s[1]+'Body').rows[day-1].querySelector('.tbl-total'))]);
+      b+=head(s[0])+table(d,{w:[7038,2600],num:[1],head:1,keepEnd:1,total:[d.length-1]});
+    });
+    return b+head('Total')+table([['Day Total (all categories)',txt($('dayViewTotal'))]],{w:[7038,2600],num:[1],total:[0]})+W.para('');
+  }
+  function go(id,make){
+    $(id+'Go').addEventListener('click',function(){
+      try{$(id+'Msg').textContent='Report created: '+make();}
+      catch(e){$(id+'Msg').textContent='The report could not be created: '+e.message;}
+    });
+  }
+  go('tr',function(){
+    renderTargetReport();
+    return W.save(targetBody(),'Target_Report',(($('targetPeriod').value.match(/\(([^)]+)\)/)||[])[1]||'').trim());
+  });
+  go('df',function(){
+    renderDayView();renderAllDailyGrids();
+    var date=txt($('dailyDaySelect').selectedOptions[0]);
+    return W.save(dailyBody(date),'Daily_Feed_Report',date);
+  });
+})();
+</script>
 <script id="saveBackupAddon">
 /* Saving and backup. Keeps what is typed in every tab in this browser, and moves it between
    computers with a backup file. Does no calculation: it only puts the inputs back. */
@@ -4993,7 +5056,8 @@
   function n(x){x=parseFloat(x);return isFinite(x)?x:0;}
   /* these tabs print names straight into the page, so characters that could act as page code are swapped */
   function clean(x){
-    if(typeof x==='string')return x.replace(/</g,'\u2039').replace(/>/g,'\u203a').replace(/"/g,'\u201d');
+    /* and an "&" that starts a code such as &lt; which a text box would turn into the character */
+    if(typeof x==='string')return x.replace(/&(?=#|[a-z][a-z0-9]*;|lt|gt|quot|amp)/gi,'\uff06').replace(/</g,'\u2039').replace(/>/g,'\u203a').replace(/"/g,'\u201d');
     if(Array.isArray(x))return x.map(clean);
     if(x&&typeof x==='object'){var o={};Object.keys(x).forEach(function(k){o[k]=clean(x[k]);});return o;}
     return x;
