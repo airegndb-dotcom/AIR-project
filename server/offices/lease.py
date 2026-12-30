@@ -13,6 +13,11 @@ from decimal import ROUND_HALF_UP, Decimal
 RULES_VERSION = "sheet-0.6"
 REGISTRATION_FEE_CAP = 40000
 BANK_GUARANTEE_RATE = 0.024
+HOW_RENT = (
+    "Amount = monthly rent × months + monthly rent ÷ 30 × days. Amounts are worked "
+    "out in full and then shown in whole rupees."
+)
+HOW_TAX = "Service tax is on the rent and parking."
 REVERSE_GUARANTEE = "Bank Guarantee Reverse"
 PAYMENT_TYPES = [
     ("Advance", "Advance (Lessee → Lessor)"),
@@ -83,6 +88,45 @@ def term(start, end):
     if add_months(start, total) > after:
         total -= 1
     return total // 12, total % 12, (after - add_months(start, total)).days
+
+
+def explain(data, result):
+    """The words beside the figures: what was typed, how the sums work, what to check.
+
+    The same as in the Word report of the sheet: points() and body() in src/sheet.html.
+    """
+    every = f"{quantity(data['esc_interval'])} {data['esc_unit']}(s)"
+    facts = [
+        ("Monthly rent", inr_rate(data["monthly_rent"])),
+        ("Rent increase", f"{quantity(data['escalation'])}% every {every}"),
+        ("Lease extent", f"{quantity(data['extent'])} sq. ft"),
+    ]
+    points = []
+    if not data["monthly_rent"]:
+        points.append("The monthly rent is 0.")
+    whole = 12 if data["esc_unit"] == "month" else 1
+    if data["escalation"] and data["esc_interval"] % whole:
+        points.append(
+            f"The rent goes up only after whole years. “Increase every {every}” is "
+            "rounded, as the rent table shows."
+        )
+    if any(x["label"].startswith("Net Stamp") and x["value"] < 0 for x in result["duty"]):
+        points.append(
+            "The net stamp duty is below zero, and this lowers the total payable."
+        )
+    paid = [n for kind, n in data["payments"] if kind != REVERSE_GUARANTEE]
+    back = [n for kind, n in data["payments"] if kind == REVERSE_GUARANTEE]
+    totals = [("Total (Lessee → Lessor, included in Grand Total)", sum(paid))]
+    if back:
+        note = "Bank Guarantee (Lessor → Lessee, not included in Grand Total)"
+        totals.append((note, sum(back)))
+    return {
+        "facts": facts,
+        "points": points,
+        "rent": HOW_RENT,
+        "tax": HOW_TAX if data["service_tax"] else "",
+        "totals": totals,
+    }
 
 
 def slab(years):

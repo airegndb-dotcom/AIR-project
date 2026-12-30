@@ -164,8 +164,8 @@ const dmy = iso => iso.split('-').reverse().join('/');
   ok('sample: the tab and the report name the same example entries', r.text.includes('•Still example figures: ' + left.replace('Not changed yet: ', '')), left);
 
   // Under some laws the widow of a son who died takes nothing, but the list counts her.
-  const only = (who, n, some) => `${who}: ${n} heirs are counted in the list of legal heirs, but only ${some} of them take${some === 1 ? 's' : ''} a share under the selected law.`;
-  const RAVI = only('Son 2 (Ravi)', 3, 2);
+  const only = (who, n, some, not) => `${who}: ${n} heirs are counted in the list of legal heirs, but only ${some} of them take${some === 1 ? 's' : ''} a share under the selected law (not: ${not}).`;
+  const RAVI = only('Son 2 (Ravi)', 3, 2, 'Wife');
 
   // ---- Every law, and a family worked out by hand ----
   for (const heirLaw in LAWS) {
@@ -220,10 +220,11 @@ const dmy = iso => iso.split('-').reverse().join('/');
 
   // ---- Heirs who are counted, but do not all take a share ----
   const CHILDREN = { sons: [['Kumar']], daughters: [['Meena', ['2019-01-01', { wife: 1, sons: 2 }]]] };
-  for (const heirLaw of ['hindu', 'isa', 'parsi']) await make(`husband of a daughter who died, ${heirLaw}`, [only('Daughter 1 (Meena)', 3, 2)], { ...CHILDREN, f: { heirLaw } });
-  await make('husband and one son', [only('Daughter 1 (Meena)', 2, 1)], { daughters: [['Meena', ['2019-01-01', { wife: 1, sons: 1 }]]], sons: [['Kumar']] });
-  await make('widow of a son, mother owned it', [only('Son 1 (Ravi)', 3, 2)], { f: { heirQ1: 'Mother' }, sons: [['Ravi', ['2019-01-01', { wife: 1, sons: 2 }]], ['Kumar']] });
-  await make('muslim: widow of a son, no child alive', [only('Son 1 (Ravi)', 3, 2)], { f: { heirLaw: 'muslim' }, sons: [['Ravi', ['2019-01-01', { wife: 1, sons: 2 }]]] });
+  for (const heirLaw of ['hindu', 'isa', 'parsi']) await make(`husband of a daughter who died, ${heirLaw}`, [only('Daughter 1 (Meena)', 3, 2, 'Husband')], { ...CHILDREN, f: { heirLaw } });
+  await make('husband and one son', [only('Daughter 1 (Meena)', 2, 1, 'Husband')], { daughters: [['Meena', ['2019-01-01', { wife: 1, sons: 1 }]]], sons: [['Kumar']] });
+  await make('widow of a son, mother owned it', [only('Son 1 (Ravi)', 3, 2, 'Wife')], { f: { heirQ1: 'Mother' }, sons: [['Ravi', ['2019-01-01', { wife: 1, sons: 2 }]], ['Kumar']] });
+  await make('muslim: widow of a son, no child alive', [only('Son 1 (Ravi)', 3, 2, 'Wife')], { f: { heirLaw: 'muslim' }, sons: [['Ravi', ['2019-01-01', { wife: 1, sons: 2 }]]] });
+  await make('a widow who takes a share is not named', [only('Son 1 (Ravi)', 5, 3, 'Father, Mother')], { sons: [['Ravi', ['2019-01-01', { wife: 1, sons: 2, father: 1, mother: 1 }]], ['Kumar']] });
   await make('muslim: a child is alive', [], { ...CHILDREN, f: { heirLaw: 'muslim' } });
   await make('muslim: two generations', ['Son 1 (Ravi): 3 heirs are counted in the list of legal heirs, but the share table counts the children of this son: 2.'],
     { f: { heirLaw: 'muslim' }, sons: [['Ravi', ['2019-01-01', { sons: 2 }], ['2020-02-01', { wife: 1, sons: 2 }]]] });

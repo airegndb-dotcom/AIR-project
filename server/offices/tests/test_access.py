@@ -18,6 +18,7 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from docx import Document
 
+from offices.lease import inr
 from offices.models import HistoryEntry, LeaseCase, Office, User
 from offices.urls import urlpatterns
 
@@ -512,6 +513,130 @@ class CaseTests(Base):
         text = "\n".join(p.text for p in Document(BytesIO(reply.content)).paragraphs)
         self.assertNotIn("DRAFT", text)
         self.assertIn("Approved by: officer", text)
+
+    # A lease with paise, part of a year, an increase that is rounded, and payments.
+    FULL = {
+        "start_date": "2026-04-01",
+        "end_date": "2032-02-27",
+        "extent": "1200.5",
+        "monthly_rent": "10000.05",
+        "esc_interval": "18",
+        "esc_unit": "month",
+        "car_count": "2",
+        "car_rate": "99.5",
+        "maint_rate": "2.75",
+        "service_tax": "18",
+        "pay_type": ["Advance", "Royalties", "Bank Guarantee Reverse"],
+        "pay_amount": ["50000", "2500.4", "100000"],
+    }
+    HOW = (
+        "Monthly rent: ₹ 10,000.05",
+        "Rent increase: 5% every 18 month(s)",
+        "Lease extent: 1,200.5 sq. ft",
+        "The rent goes up only after whole years. “Increase every 18 month(s)” is "
+        "rounded, as the rent table shows.",
+        "Service tax is on the rent and parking.",
+        "Amount = monthly rent × months + monthly rent ÷ 30 × days. Amounts are worked "
+        "out in full and then shown in whole rupees.",
+    )
+
+    def report(self, case):
+        reply = self.client.get(reverse("case_report", args=[case.pk]))
+        doc = Document(BytesIO(reply.content))
+        tables = [[[c.text for c in r.cells] for r in t.rows] for t in doc.tables]
+        return [p.text for p in doc.paragraphs], tables
+
+    def test_every_row_of_the_word_report(self):
+        case = self.make(**self.FULL)
+        text, tables = self.report(case)
+        r = case.result
+        items = [
+            [["Item", "Amount"], *([x["label"], inr(x["value"])] for x in r[part])]
+            for part in ("duty", "summary")
+        ]
+        rent = [
+            [
+                f"Year {x['year']}" + (" (partial)" if x["partial"] else ""),
+                f"{x['escalation']}%",
+                inr(x["monthly"]),
+                str(x["months"]),
+                str(x["days"]),
+                inr(x["amount"]),
+            ]
+            for x in r["rent"]
+        ]
+        self.assertEqual(tables[:2], items)
+        self.assertEqual(
+            tables[2],
+            [
+                ["Year", "Increase", "Monthly rent", "Months", "Days", "Amount"],
+                *rent,
+                ["Total rent", "", "", "", "", inr(r["total_rent"])],
+            ],
+        )
+        # Worked out by hand: 10,000.05 × 1.05 × 1.05 = 11,025.06 for 10 months 27 days.
+        self.assertEqual(
+            rent[-1], ["Year 6 (partial)", "0%", "₹ 11,025", "10", "27", "₹ 1,20,173"]
+        )
+        self.assertEqual(
+            tables[3],
+            [
+                ["Item", "Extent / count", "Rate", "Months", "Amount"],
+                ["Car Parking (count × rate × months)", "2", "₹ 99.5", "70", "₹ 13,930"],
+                ["Two-Wheeler Parking (count × rate × months)", "0", "₹ 0", "70", "₹ 0"],
+                [
+                    "Maintenance (extent × rate × months)",
+                    *("1,200.5", "₹ 2.75", "70", "₹ 2,31,096"),
+                ],
+            ],
+        )
+        self.assertEqual(
+            tables[4],
+            [
+                ["Payment", "Amount"],
+                ["Advance (Lessee → Lessor)", "₹ 50,000"],
+                ["Royalties (Lessee → Lessor)", "₹ 2,500"],
+                ["Bank Guarantee (Lessor → Lessee)", "₹ 1,00,000"],
+                ["Total (Lessee → Lessor, included in Grand Total)", "₹ 52,500"],
+                [
+                    "Bank Guarantee (Lessor → Lessee, not included in Grand Total)",
+                    "₹ 1,00,000",
+                ],
+            ],
+        )
+        self.assertEqual(len(tables), 5)
+        for said in (*self.HOW, r["slab"], "Other charges (70 months + 27 days)"):
+            self.assertIn(said, text)
+
+    def test_the_pages_say_how_the_sums_work(self):
+        case = self.make(**self.FULL)
+        for reply in (
+            self.client.get(reverse("case_detail", args=[case.pk])),
+            self.client.get(reverse("case_edit", args=[case.pk])),
+            self.client.post(reverse("preview"), FORM | self.FULL),
+        ):
+            for said in self.HOW:
+                self.assertContains(reply, said)
+            self.assertContains(reply, "Total (Lessee → Lessor, included in Grand Total)")
+
+    def test_a_point_to_check_is_said_only_where_it_applies(self):
+        case = self.make(pay_type=[], pay_amount=[])
+        text, tables = self.report(case)
+        self.assertNotIn("Points to check before using this report", text)
+        self.assertNotIn("Service tax is on the rent and parking.", text)
+        self.assertIn("No deposits or other payments.", text)
+        self.assertEqual(len(tables), 4)
+        rounded = "The rent goes up only after whole years. “Increase every 24 month(s)”"
+        for changes, said in (
+            ({"stamp_paid": "999999"}, "The net stamp duty is below zero, and this lowers"),
+            ({"monthly_rent": "0"}, "The monthly rent is 0."),
+        ):
+            text = "\n".join(self.report(self.make(**changes))[0])
+            self.assertIn("Points to check before using this report\n" + said, text)
+        text = "\n".join(
+            self.report(self.make(esc_interval="24", esc_unit="month"))[0]
+        )
+        self.assertNotIn(rounded, text)
 
 
 class HeaderTests(Base):

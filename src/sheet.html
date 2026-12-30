@@ -5126,7 +5126,7 @@
     b+=para('1. Lease details','Heading1');
     b+=table([
       ['Start date',dmy(v('inStartDate'))],['End date',dmy(v('inEndDate'))],
-      ['Lease term',leaseDateProblem()?'Not known (see Points to check)':txt($('termYears'))+' years, '+txt($('termMonths'))+' months, '+txt($('termDays'))+' days'],
+      ['Lease term',leaseDateProblem()?'Not known (see Points to check)':txt($('termYears'))+' years, '+txt($('termMonths'))+' months, '+txt($('termDays'))+' days (both dates counted)'],
       ['Months used in calculation',txt($('periodMonthsOut'))],
       ['Lease extent',given('inLeaseExtent',num(parseFloat(v('inLeaseExtent'))||0)+' sq. ft')],['Monthly rent',rs('inMonthlyRent')],
       ['Escalation',given('inEscalation',(v('inEscalation')||'0')+'%')+' every '+given('inEscInterval',v('inEscInterval')||'1')+' '+unit],
@@ -5247,10 +5247,16 @@
     add(kids.filter(function(p){return ended.indexOf(p)<0&&takers(p)===0;}),
       'heirs are entered and counted, but none of them takes a share under the selected law, so this branch is not in the share table.',
       'heirs are entered and counted, but none of them takes a share under the selected law, so these branches are not in the share table.');
+    /* The heirs of p who take no share. A widow who takes one is counted in t. */
+    function leftOut(p,t){
+      var h=p.chain[0].heirs,name={wife:p.sex==='F'?'Husband':'Wife',father:'Father',mother:'Mother',brother:'Brother',sister:'Sister'};
+      if(t>h.sons+h.daughters)delete name.wife;
+      return Object.keys(name).filter(function(k){return h[k];}).map(function(k){return name[k];}).join(', ');
+    }
     kids.forEach(function(p){
       var n=effectiveHeirCount(p.chain),t=takers(p),later=p.chain.length>1&&p.chain[1].died;
       if(t&&t!==n)add([p],n+(n===1?' heir is':' heirs are')+' counted in the list of legal heirs, but '+
-        (later?'the share table counts the children of this son: '+t+'.':'only '+t+' of them '+(t===1?'takes':'take')+' a share under the selected law.'));
+        (later?'the share table counts the children of this son: '+t+'.':'only '+t+' of them '+(t===1?'takes':'take')+' a share under the selected law (not: '+leftOut(p,t)+').'));
     });
     add(dead.filter(function(p){return !p.sex;}),
       'marked \u201cSurviving\u201d and also marked deceased. The share table treats this person as surviving.',

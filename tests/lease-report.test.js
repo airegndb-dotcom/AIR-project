@@ -64,7 +64,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
     const term = details[2][1]; details[2] = details[2].slice(0, 1);
     ok(`${name}: lease details`, same(details, [['Start date', dmy(f.inStartDate)], ['End date', dmy(f.inEndDate)], ['Lease term'], ['Months used in calculation', s.months], ['Lease extent', Number(f.inLeaseExtent).toLocaleString('en-IN') + ' sq. ft'], ['Monthly rent', money('inMonthlyRent')],
       ['Escalation', `${f.inEscalation}% every ${f.inEscInterval} ${f.inEscUnit}(s)`], ['Maintenance', fixed ? money('inMaintFixed') + ' per month (fixed)' : money('inMaintRate') + ' per sq. ft per month'], ['Service tax', f.inServiceTax + '% of the rent and parking']]), details);
-    ok(`${name}: lease term`, usable ? term === `${s.term[0]} years, ${s.term[1]} months, ${s.term[2]} days` : term === 'Not known (see Points to check)', term);
+    ok(`${name}: lease term`, usable ? term === `${s.term[0]} years, ${s.term[1]} months, ${s.term[2]} days (both dates counted)` : term === 'Not known (see Points to check)', term);
     ok(`${name}: rent of every year`, same(rent, s.rent) && rent.length > 2, [rent, s.rent]);
     ok(`${name}: other charges`, same(charges, s.charges) && charges.length === 4, charges);
     ok(`${name}: payments`, s.payments ? rest.length === 3 && same(rest[0], s.payments) : rest.length === 2 && r.text.includes('No deposits or other payments.'), rest);
@@ -89,7 +89,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   ok('fixed maintenance is shown as such', same(r.tables[4][3], ['Maintenance (fixed rate × months)', '—', '₹ 7,500', '36', '₹ 2,70,000']), r.tables[4][3]);
   r = await lease('no payments'); ok('no payments: no points', !r.points.length, r.points);
   r = await lease('one month', { inStartDate: '2026-04-01', inEndDate: '2026-04-30' });
-  ok('one month: one row of rent', r.tables[3].length === 3 && r.tables[3][1][5] === '₹ 10,000' && r.term === '0 years, 1 months, 0 days', r.tables[3]);
+  ok('one month: one row of rent', r.tables[3].length === 3 && r.tables[3][1][5] === '₹ 10,000' && r.term === '0 years, 1 months, 0 days (both dates counted)', r.tables[3]);
   r = await lease('part of a year', { inEndDate: '2032-02-27', inEscInterval: '2', inStampNJ: '0' }); ok('part of a year: days are shown', r.tables[3].length === 8 && /5 years, 10 months, 27 days/.test(r.term), r.term);
 
   // ---- Dates that give no term: the figures stay, and it is said on screen and at the top of the report ----
@@ -110,7 +110,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   }
   r = await lease('no dates', { inStartDate: '', inEndDate: '' }); ok('no dates: said in both places', r.note === 'The start and end dates are not entered. The figures are for 36 months.' && same(r.points, [r.note]), [r.note, r.points]);
   r = await lease('dates put right'); ok('correct dates: the message goes', r.note === '' && !r.points.length, r.note);
-  r = await lease('one day', { inEndDate: '2026-04-01' }); ok('the same day twice is a term of one day', r.note === '' && r.term === '0 years, 0 months, 1 days', [r.note, r.term]);
+  r = await lease('one day', { inEndDate: '2026-04-01' }); ok('the same day twice is a term of one day', r.note === '' && r.term === '0 years, 0 months, 1 days (both dates counted)', [r.note, r.term]);
 
   // The year of a date box can have six digits. No term can be worked out from these, on screen or on paper.
   const follow = ' The figures do not follow these dates: they are for 36 months.';
@@ -119,8 +119,8 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
     await lease('before ' + name); r = await lease(name, x);
     ok(`${name}: said in both places, and no figure follows it`, r.note === why + follow && same(r.points, [r.note]) && r.s.months === '36 months' && same(r.tables.slice(3), kept.tables.slice(3)), [r.note, r.points, r.s.months]);
   }
-  r = await lease('year 1900', { inStartDate: '1900-01-01', inEndDate: '1902-12-31' }); ok('the year 1900 can be used', r.note === '' && r.term === '3 years, 0 months, 0 days', [r.note, r.term]);
-  r = await lease('999 years', { inEndDate: '3025-03-31', inEscalation: '0' }); ok('999 years can be used', r.note === '' && r.term === '999 years, 0 months, 0 days', [r.note, r.term]);
+  r = await lease('year 1900', { inStartDate: '1900-01-01', inEndDate: '1902-12-31' }); ok('the year 1900 can be used', r.note === '' && r.term === '3 years, 0 months, 0 days (both dates counted)', [r.note, r.term]);
+  r = await lease('999 years', { inEndDate: '3025-03-31', inEscalation: '0' }); ok('999 years can be used', r.note === '' && r.term === '999 years, 0 months, 0 days (both dates counted)', [r.note, r.term]);
 
   // ---- Unusual amounts ----
   const NEGATIVE = Object.fromEntries(['inLeaseExtent', 'inMonthlyRent', 'inEscalation', 'inCarCount', 'inCarRate', 'inBikeCount', 'inBikeRate', 'inMaintRate', 'inMaintFixed', 'inServiceTax', 'inStampNJ'].map((k, i) => [k, String(-i - 2)]));

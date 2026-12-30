@@ -1230,7 +1230,8 @@ document.addEventListener("keydown",e=>{
       const v=grid(chk[0]);b+=W.table(v,{w:[4038,2800,2800],num:[1,2],head:1,total:[v.length-1]})+W.para("");
       const f=grid(chk[1]);b+=f.length>1?W.table(f,{w:[6038,3600],num:[1],total:f.map((r,i)=>/^(Compounding fee|Total payable)/.test(r[0])?i:-1)}):W.para(f[0][0]);
     }
-    b+=W.para("")+W.para(inner(R.querySelector(".formula:not(.valnote)")," "))+W.para("")+W.lead("");
+    /* The signature never stands alone on a page. */
+    b+=W.para("")+W.lead(inner(R.querySelector(".formula:not(.valnote)")," "))+W.lead("")+W.lead("");
     const s=inner(R.querySelector(".signed"),"\u0001").split("\u0001");s.forEach((x,i)=>b+=(i<s.length-1?W.lead:W.para)(x));
     return{b,pts};
   }

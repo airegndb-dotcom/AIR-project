@@ -43,7 +43,7 @@ from .forms import (
     changes,
     to_json,
 )
-from .lease import PAYMENT_TYPES, calculate, inr, term
+from .lease import PAYMENT_TYPES, calculate, explain, inr, term
 from .models import HistoryEntry, LeaseCase, Office, RateSchedule, User, record
 
 # ---- Who may open what ----
@@ -330,6 +330,7 @@ def case_edit(request, pk=None):
             "opened_by": opened_by,
             "payment_types": PAYMENT_TYPES,
             "r": case.result if pk else None,
+            "how": explain(case.inputs, case.result) if pk else None,
         },
         status=400 if request.method == "POST" else 200,
     )
@@ -343,8 +344,11 @@ def total(case):
 @require_POST
 def preview(request):
     form = LeaseInputsForm(request.POST)
-    result = calculate(form.cleaned_data) if form.is_valid() else None
-    return render(request, "_result.html", {"r": result, "form": form})
+    context = {"form": form}
+    if form.is_valid():
+        context["r"] = calculate(form.cleaned_data)
+        context["how"] = explain(form.cleaned_data, context["r"])
+    return render(request, "_result.html", context)
 
 
 @member
@@ -358,7 +362,13 @@ def case_detail(request, pk):
     return render(
         request,
         "case_detail.html",
-        {"case": case, "r": case.result, "start": start, "end": end},
+        {
+            "case": case,
+            "r": case.result,
+            "how": explain(case.inputs, case.result),
+            "start": start,
+            "end": end,
+        },
     )
 
 
@@ -653,7 +663,11 @@ NOT_FOLLOWED = "The figures do not follow the dates."
 
 def unread_note(data):
     """Figures that the sheet could not read. It keeps them as "?" and the typed text."""
-    d, found = json.loads(data["text"])["d"], []
+    try:
+        d = json.loads(data["text"])["d"]
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return ""  # nothing in it can be opened, so no single figure is at fault
+    found = []
 
     def look(value, number=False):
         if isinstance(value, dict):

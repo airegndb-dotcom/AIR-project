@@ -10,7 +10,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-from .lease import inr, inr_rate, quantity
+from .lease import explain, inr, inr_rate, quantity
 
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
@@ -49,6 +49,7 @@ def printable(value):
 
 def build(case):
     r = case.result
+    how = explain(case.inputs, r)
     doc = Document()
     # The library's blank document leaves out a value that Word's format requires.
     doc.settings.element.find(qn("w:zoom")).set(qn("w:percent"), "100")
@@ -75,6 +76,7 @@ def build(case):
         ("Property", printable(case.property_details) or "—"),
         ("Lease period", f"{start} to {end} (both dates counted)"),
         ("Term", f"{t['years']} years {t['months']} months {t['days']} days"),
+        *how["facts"],
         ("Prepared by", f"{printable(case.created_by.display_name)}, {when(case.created_at)}"),
     ]
     if case.status == case.APPROVED:
@@ -87,6 +89,11 @@ def build(case):
         p.add_run(f"{label}: ").bold = True
         p.add_run(value)
 
+    if how["points"]:
+        doc.add_heading("Points to check before using this report", 1)
+        for point in how["points"]:
+            doc.add_paragraph(point, style="List Bullet")
+
     doc.add_heading("Stamp duty and registration fee", 1)
     doc.add_paragraph(r["slab"])
     add_table(
@@ -97,6 +104,8 @@ def build(case):
         [i for i, x in enumerate(r["duty"]) if x["total"]],
     )
     doc.add_heading("Grand total", 1)
+    if how["tax"]:
+        doc.add_paragraph(how["tax"]).paragraph_format.keep_with_next = True
     add_table(
         doc,
         ["Item", "Amount"],
@@ -123,7 +132,8 @@ def build(case):
         [3.5, 2, 3.8, 2, 1.7, 4],
         [len(r["rent"])],
     )
-    doc.add_heading("Other charges", 1)
+    doc.add_paragraph(how["rent"])
+    doc.add_heading(f"Other charges ({r['period']})", 1)
     add_table(
         doc,
         ["Item", "Extent / count", "Rate", "Months", "Amount"],
@@ -139,14 +149,18 @@ def build(case):
         ],
         [6.5, 2.7, 2.5, 1.8, 3.5],
     )
+    doc.add_heading("Deposits and other payments", 1)
     if r["payments"]:
-        doc.add_heading("Deposits and other payments", 1)
         add_table(
             doc,
             ["Payment", "Amount"],
-            [(x["label"], inr(x["amount"])) for x in r["payments"]],
+            [(x["label"], inr(x["amount"])) for x in r["payments"]]
+            + [(label, inr(amount)) for label, amount in how["totals"]],
             [12.5, 4.5],
+            [len(r["payments"])],
         )
+    else:
+        doc.add_paragraph("No deposits or other payments.")
     out = BytesIO()
     doc.save(out)
     return out.getvalue()

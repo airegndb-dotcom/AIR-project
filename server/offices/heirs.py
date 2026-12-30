@@ -169,6 +169,14 @@ class _Person:
         widow = self.sex == "M" and (law == "hindu" and man or law == "parsi")
         return heirs["sons"] + heirs["daughters"] + (heirs["wife"] if widow else 0)
 
+    def left_out(self, share):
+        """The heirs who take none of it. A widow who takes a part is counted in share."""
+        heirs = self.chain[0]["heirs"]
+        labels = HEIR_LABELS | ({"wife": "Husband"} if self.sex == "F" else {})
+        children = ["sons", "daughters"]
+        widow = ["wife"] if share > sum(heirs[k] for k in children) else []
+        return [labels[k] for k, n in heirs.items() if n and k not in children + widow]
+
     def status(self):
         """chainOutcome(): Alive, or who died and how many heirs they left."""
         steps = []
@@ -790,13 +798,18 @@ def _branch_points(c):
         n, share = p.count, takers[p]
         if not share or share == n:
             continue
+        are = "heir is" if n == 1 else "heirs are"
         if len(p.gone()) > 1:
-            but = f"the share table counts the children of this son: {share}."
+            text = (
+                f"{n} {are} counted in the list of legal heirs, but the share table "
+                f"counts the children of this son: {share}."
+            )
         else:
-            but = f"only {share} of them take{'s' if share == 1 else ''} a share under "
-            but += "the selected law."
-        heirs = "heir is" if n == 1 else "heirs are"
-        text = f"{n} {heirs} counted in the list of legal heirs, but {but}"
+            text = (
+                f"{n} {are} counted in the list of legal heirs, but only {share} of "
+                f"them {'takes' if share == 1 else 'take'} a share under the selected "
+                f"law (not: {', '.join(p.left_out(share))})."
+            )
         out += _said([p], text, text)
     return out
 
