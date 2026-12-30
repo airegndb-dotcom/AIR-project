@@ -291,6 +291,21 @@ class WorkListTests(Base):
         # Said by doc-reader.js if the page does have a work list.
         self.assertIn(b'data-problem="This version of the sheet is not known."', page)
 
+    def test_a_list_that_is_worked_out_is_left_alone(self):
+        code = START + json.dumps([{"tp": "TP/1"}]) + ".concat(more);</script></body>"
+        self.path.write_text(code, encoding="utf-8")
+        self.sign_in("staff")
+        page = self.client.get(reverse("sheet_file")).content.decode()
+        self.assertTrue(page.startswith(code[:-7]))
+        self.assertIn('data-save=""', page)
+        self.assertFalse(WorkItem.objects.exists())
+
+    def test_two_people_opening_at_once_do_not_import_twice(self):
+        rows = len(self.rows("staff"))
+        # The second one saw no rows yet, and then waited for the first.
+        worklist._import(User.objects.get(username="officer"), [{"tp": "TP/1"}])
+        self.assertEqual(WorkItem.objects.count(), rows)
+
     def test_page_code_cannot_hide_in_the_status(self):
         first = self.rows("staff")[0]
         code = "<img src=x onerror=alert(1)>"

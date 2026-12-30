@@ -49,6 +49,13 @@ def inr(n):
     return "-" + text if n < 0 else text
 
 
+def inr_rate(n):
+    """A rate as it was typed, like inrRate() in the sheet: ₹ 2.75, ₹ 1,000."""
+    paise = round_half_up(abs(n) * 100)
+    part = f"{paise % 100:02}".rstrip("0")
+    return ("-" if n < 0 and paise else "") + inr(paise // 100) + (part and "." + part)
+
+
 def quantity(n):
     whole, _, part = fixed(n, 3).partition(".")
     part = part.rstrip("0")

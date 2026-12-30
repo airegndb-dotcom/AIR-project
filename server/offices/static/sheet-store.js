@@ -49,6 +49,10 @@
   function putBack(old) {
     const now = every().find(x => x.key === old.key);
     if (!now) {
+      // A restored entry can have arrived while this page was opening. It then has the key of the
+      // deleted one that it brought back, and would be here twice.
+      const here = x => x.local !== null && nameOf(old.area, x.local) === nameOf(old.area, old.local);
+      if (old.restored && lists[old.area]?.some(here)) return;
       if (old.local !== null && lists[old.area]) lists[old.area].push({ ...old, version: 0, text: null, sent: undefined, stuck: null });
       return;
     }
@@ -196,7 +200,7 @@
   }
 
   // ---- Sending ----
-  let timer, leaving = false, sending = false, failed = '', retry = false, state = null;
+  let kept = '', timer, leaving = false, sending = false, failed = '', retry = false, state = null;
   let replaced = false; // the server's data came from a backup since this page was opened
   // Deletions go first, so that a number is free before it is used again.
   const isRefused = x => x.refused?.local === x.local; // until it is changed
@@ -212,6 +216,7 @@
     'X-Sheet-Mark': start.mark,
   });
   function later() {
+    kept = '';
     clearTimeout(timer);
     if (leaving) return leave();
     if (waiting().length) timer = setTimeout(flush, 500);
@@ -319,7 +324,7 @@
     else if (list === 'off') say('The Work List cannot be saved. Tell your administrator.', true, button('Open the Work List', openWorkList));
     else if (list && list !== 'saving') say('Work List: NOT SAVED.', true, button('Open the Work List', openWorkList));
     else if (list || waiting().length) say('Saving…');
-    else say('✓ Saved on the server');
+    else say(kept ? `“${kept}” saved. It is in Records.` : '✓ Saved on the server');
   }
   // doc-reader.js saves the work list. It puts its state in __workListState and then calls this.
   window.__showSaving = show;
@@ -405,7 +410,7 @@
       const local = JSON.stringify({ tab: name, title: given, text });
       if (same) same.local = local; else lists[RECORD].push(create(RECORD, local));
       keep.dataset[name] = given;
-      later();
+      later(); kept = given; show();
     });
     keep.id = 'srvKeep';
     const current = () => ({ lease: 'lease', stampSlab: 'lease', heir: 'heir', target: 'target' })[document.querySelector('.tabpanel.active')?.id];

@@ -14,7 +14,7 @@
 {% for x in r.rent %}<tr><td class="lead"><span class="phone-only">Year </span>{{ x.year }}{% if x.partial %} <small>(partial)</small>{% endif %}</td><td class="num" data-label="Increase">{{ x.escalation }}%</td><td class="num" data-label="Monthly rent">{{ x.monthly|inr }}</td><td class="num" data-label="Months">{{ x.months }}</td><td class="num" data-label="Days">{{ x.days }}</td><td class="num" data-label="Amount">{{ x.amount|inr }}</td></tr>{% endfor %}
 <tr class="total"><td colspan="5">Total rent</td><td class="num" data-label="Amount">{{ r.total_rent|inr }}</td></tr></table></div>
 <h2>Other charges ({{ r.period }})</h2>
-<div class="scroll"><table class="list ledger">{% for x in r.charges %}<tr><td class="lead">{{ x.label }}</td><td class="num" data-label="Quantity × rate">{% if x.extent is None %}—{% else %}{{ x.extent|quantity }}{% endif %} × {{ x.rate|inr }}</td><td class="num" data-label="Amount">{{ x.amount|inr }}</td></tr>{% endfor %}</table></div>
+<div class="scroll"><table class="list ledger">{% for x in r.charges %}<tr><td class="lead">{{ x.label }}</td><td class="num" data-label="Quantity × rate">{% if x.extent is None %}—{% else %}{{ x.extent|quantity }}{% endif %} × {{ x.rate|inr_rate }}</td><td class="num" data-label="Amount">{{ x.amount|inr }}</td></tr>{% endfor %}</table></div>
 {% if r.payments %}<h2>Deposits and other payments</h2>
 <table class="ledger">{% for x in r.payments %}<tr><td>{{ x.label }}</td><td class="num">{{ x.amount|inr }}</td></tr>{% endfor %}</table>{% endif %}
 {% else %}<div class="empty">{% icon "file-text" %}<p>Enter the start date, end date and rent to see the figures.</p></div>
