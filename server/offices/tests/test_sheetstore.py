@@ -239,9 +239,9 @@ class SheetStoreTests(Base):
         self.assertIn("restored from a backup", answer.json()["error"])
         item.refresh_from_db()
         self.assertFalse(item.deleted)
-        # An open page asks for the mark without a login, and stays signed out by that.
-        answer = Client().get(reverse("sheet_mark"))
-        self.assertEqual(answer.json(), {"mark": DataMark.current()})
+        # An open page asks this address for it, which needs no login.
+        answer = Client().get("/health/")
+        self.assertEqual(answer["X-Sheet-Mark"], DataMark.current())
         self.assertFalse(answer.cookies)
 
     def test_two_people_cannot_add_the_same_number(self):

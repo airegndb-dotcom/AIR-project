@@ -20,7 +20,6 @@ urlpatterns = [
     path("sheet/file/", views.sheet_file, name="sheet_file"),
     path("sheet/read/", views.sheet_read, name="sheet_read"),
     path("sheet/store/", views.sheet_store, name="sheet_store"),
-    path("sheet/mark/", views.sheet_mark, name="sheet_mark"),
     path("records/", views.records, name="records"),
     path("records/<int:pk>/heirs/", views.record_heirs, name="record_heirs"),
     path("records/<int:pk>/status/", views.record_status, name="record_status"),

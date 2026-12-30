@@ -274,8 +274,8 @@
   if (start.edit) setInterval(async () => {
     if (failed && retry) flush();
     try {
-      const answer = await (await fetch(script.dataset.check, { credentials: 'omit', cache: 'no-store' })).json();
-      if (answer.mark !== start.mark) { replaced = true; show(); }
+      const reply = await fetch(script.dataset.check, { credentials: 'omit', cache: 'no-store' });
+      if (reply.ok && reply.headers.get('X-Sheet-Mark') !== start.mark) { replaced = true; show(); }
     } catch { /* no connection: a save says so */ }
   }, 30000);
 

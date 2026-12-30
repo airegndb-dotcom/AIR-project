@@ -10,7 +10,6 @@ from axes.utils import reset
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
-from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import LoginView, PasswordChangeView
 from django.contrib.sessions.models import Session
 from django.core.exceptions import (
@@ -87,6 +86,8 @@ def same_person(view):
 
     @wraps(view)
     def checked(request, *args, **kwargs):
+        if request.method != "POST":
+            return view(request, *args, **kwargs)
         if request.headers.get("X-Sheet-User") != str(request.user.pk):
             return JsonResponse({"error": SIGNED_IN_AS_OTHER}, status=403)
         if request.headers.get("X-Sheet-Mark") != DataMark.current():
@@ -548,7 +549,7 @@ def sheet_file(request):
         static("sheet-look.js"),
         static("sheet-store.js"),
         reverse("sheet_store"),
-        reverse("sheet_mark"),
+        "/health/",
         get_token(request),
     )
     page = sheetstore.fill(page, request.user, store, wanted_item(request))
@@ -569,16 +570,6 @@ def sheet_file(request):
     response = HttpResponse(page)
     response["Content-Security-Policy"] = SHEET_CSP
     return response
-
-
-@login_not_required
-@require_GET
-def sheet_mark(request):
-    """Lets an open sheet notice that a backup was restored. The mark says nothing else.
-
-    It is asked without the login, or an open page would keep the person signed in.
-    """
-    return JsonResponse({"mark": DataMark.current()})
 
 
 def body_of(request):
