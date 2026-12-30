@@ -4,9 +4,9 @@ The first schedule is built in (inspection.BUILT_IN). Later ones are in the data
 Only published ones are used. The date of inspection decides which: inspection.choose().
 """
 
-import re
 from datetime import date, timedelta
 
+from . import amounts
 from .inspection import BUILT_IN, TYPES, choose
 from .models import RateSchedule
 
@@ -55,7 +55,7 @@ NAMES = {
     ),
 }
 COUNT = sum(len(classes) for _, classes in NAMES.values()) * len(PLACES)
-RATE = re.compile("[1-9][0-9]{0,5}")
+MAX_RATE = 999999
 
 
 MAX_YEARS = 2
@@ -236,9 +236,10 @@ def read(post):
         for place, row in enumerate(typed[kind]):
             for cls in range(len(depreciation)):
                 name = _name(kind, place, cls)
-                text = post.get(name, "").strip()
-                good = RATE.fullmatch(text)
-                row.append(int(text) if good else text[:20])
+                text = post.get(name, "")
+                rate = amounts.read(text)
+                good = rate is not None and not rate % 1 and 1 <= rate <= MAX_RATE
+                row.append(int(rate) if good else text)
                 if not good:
                     wrong.add(name)
     return typed, wrong

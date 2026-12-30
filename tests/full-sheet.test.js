@@ -89,7 +89,7 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
   await p.tab('calc'); for (const x of ['30', '40']) { await p.fill('#ccExpr', x); await p.press('#ccExpr', 'Enter'); }
   const sum = () => p.evaluate(() => window.__ccGet().tape.length);
   await p.both('Calculator, Escape', () => p.press('#ccExpr', 'Escape'), sum, /Clear this sum/);
-  await p.fill('#ccExpr', '30'); await p.press('#ccExpr', 'Enter'); await p.both('Calculator, Clear', () => p.click('#ccClr'), sum, /Clear the history/);
+  for (const x of ['30', '40']) { await p.fill('#ccExpr', x); await p.press('#ccExpr', 'Enter'); } await p.both('Calculator, Clear', () => p.click('#ccClr'), sum, /Clear the history/);
   const roles = await p.evaluate(() => ['pvStatus', 'tkMsg', 'gvResultCount', 'startNewMonthNote', 'pushToTargetNote', 'ccSd', 'pvWarn'].map(i => document.getElementById(i).getAttribute('role')).join());
   ok('screen readers are told about results and warnings', roles === 'status,status,status,status,status,status,alert', roles);
 
@@ -154,6 +154,35 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
     await q.context().close();
   }
 
+  // ---- Paper, and tables that are longer or wider than the screen ----
+  {
+    const q = await open({ villivakkamSavedEntries: [entry(1)] });
+    await q.evaluate(() => { document.getElementById('dcPrintArea').innerHTML = '<h1>x</h1><h2>x</h2><div class="pv-h3">x</div><table><tr><td>1</td></tr></table>'; });
+    await q.emulateMedia({ media: 'print' });
+    const paper = await q.evaluate(() => [...document.querySelectorAll('#dcPrintArea tr,#dcPrintArea h1,#dcPrintArea h2,#dcPrintArea .pv-h3')].map(e => { const c = getComputedStyle(e); return [e.tagName, e.tagName === 'TR' ? c.breakInside : c.breakAfter]; }));
+    ok('on paper no row is cut and no heading stands alone at the foot', paper.length === 4 && paper.every(x => x[1] === 'avoid'), paper); await q.emulateMedia({ media: null });
+    await q.part('dcWorkPanel'); const hint = await q.evaluate(() => [...document.querySelectorAll('#dcWorkPanel .dc-hint')].map(e => e.textContent).find(t => /Click a row/.test(t)));
+    ok('the Work List says where its changes are kept', /Changes are saved in this browser\. Use Download CSV for a copy\.$/.test(hint), hint);
+    await q.tab('buildInsp'); await q.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; }); await q.waitForTimeout(400);
+    const g = q.frames()[1]; await g.evaluate(() => { window.print = () => {}; });
+    ok('an empty list of entries names the right button', /Save & Print/.test(await g.textContent('#noEntries')), await g.textContent('#noEntries'));
+    await g.evaluate(() => { const s = document.getElementById('f_street'); document.getElementById('f_village').value = 'Nolambur'; s.dataset.cls = 'Residential'; s.value = 'SAMPLE NAGAR MAIN ROAD NORTH EXTENSION PHASE II (SAMPLE HOUSING SCHEME) | Residential'; });
+    await g.fill('#f_doc', '7'); await g.fill('#items [data-f=area]', '48000'); await g.fill('#items [data-f=age]', '10'); await g.fill('#f_extent', '24000'); await g.fill('#f_dland', '1500000000'); await g.click('#saveBtn'); await g.click('.tab[data-tab=entries]');
+    for (const width of [1366, 768, 360]) {
+      await q.setViewportSize({ width, height: 768 }); await q.waitForTimeout(100);
+      const r = await g.evaluate(() => { const b = document.getElementById('entries').parentElement.getBoundingClientRect(); return [...document.querySelectorAll('#entries tbody button')].map(x => { const o = x.getBoundingClientRect(), at = document.elementFromPoint(o.left + o.width / 2, o.top + o.height / 2); return [x.textContent, o.left >= b.left && o.right <= b.right + 1, at === x]; }); });
+      ok(`Open, Print and Delete of an inspection are in sight at ${width} px`, r.length === 3 && r.every(x => x[1] && x[2]), r);
+    }
+    await q.setViewportSize({ width: 1366, height: 768 }); await g.click('[data-open="0"]'); await g.evaluate(() => buildReport()); await q.emulateMedia({ media: 'print' });
+    const foot = await g.evaluate(() => getComputedStyle(document.querySelector('.report tfoot')).display); ok('the total of a report stands once, at its end', foot === 'table-row-group', foot); await q.emulateMedia({ media: null });
+    const age = await g.evaluate(() => ['items', 'ckItems'].map(id => { document.getElementById(id).closest('.tabpane').hidden = false; const c = document.querySelector(`#${id} [data-o=dep] .sub`); c.style.width = '20px'; const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (/\(n/.test(n.data)) { const r = document.createRange(); r.setStart(n, n.data.indexOf('(')); r.setEnd(n, n.data.indexOf(')') + 1); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; } }));
+    ok('"(n = 10)" stays in one line', age.join() === '1,1', age);
+    await q.tab('target'); await q.click('#target .subtab-btn >> nth=1'); await q.click('#dailyViewMonthBtn');
+    const month = await q.evaluate(() => [...document.querySelectorAll('#dailyMonthView .tablewrap')].map(b => { b.scrollTop = 9999; b.scrollLeft = 200; const o = b.getBoundingClientRect(), h = b.querySelector('thead tr'), t = [...h.children].map(x => Math.abs(x.getBoundingClientRect().top - o.top) < 3), f = h.children[0].getBoundingClientRect(); return { moved: b.scrollTop, heads: t.every(Boolean), corner: h.children[0].contains(document.elementFromPoint(f.left + 5, f.top + 5)) || o.top > innerHeight, high: o.height }; }));
+    ok('Month View keeps its headings in sight', month.length === 3 && month.every(x => x.moved > 0 && x.heads && x.corner && x.high <= 645), month);
+    await q.context().close();
+  }
+
   // ---- Phones ----
   for (const width of [360, 320]) {
     const q = await open({ villivakkamSavedEntries: [entry(1), entry(2)], todayTokens: [token(1), token(2)] }, width), at = name => `${name} at ${width} px`;
@@ -162,6 +191,11 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
     await q.evaluate(n => { window.__ptSet([['1', n, '50', 'Female', 'Company/Firm/Trust', '0000000000']]); window.__ddSet([['1', 'R/Sample/BOOK 1/1000/2025', '05-06-2025', 'Sale Deed', n, n, '1,00,000', '25,000', 'Yes']]); }, NAME);
     const split = await q.evaluate(() => [...document.querySelectorAll('#dcPattaPanel table.pv-t td')].filter(td => td.checkVisibility() && /^(1,00,000|25,000|0000000000|Female|05-06-2025)$/.test(td.textContent.trim())).map(td => { const r = document.createRange(); r.selectNodeContents(td); return [td.textContent, new Set([...r.getClientRects()].map(x => Math.round(x.top))).size]; }));
     ok(at('amounts and words of an entry are not broken'), split.length >= 4 && split.every(x => x[0] === '05-06-2025' || x[1] === 1) && await page() <= 0, [split, await page()]);
+    await q.fill('#pvTp', 'TP/100000009/2026');
+    const tp = await q.evaluate(() => { const e = document.getElementById('pvTp'), c = getComputedStyle(e), t = document.createElement('canvas').getContext('2d'); t.font = c.font; return [t.measureText(e.value).width, e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)]; });
+    ok(at('the TP No. can be read in full'), tp[0] < tp[1], tp);
+    const fade = await q.evaluate(async () => { const n = document.querySelector('#docCheck .subtabs'), see = () => ['::before', '::after'].map(x => getComputedStyle(n, x).opacity).join(), o = [n.scrollWidth > n.clientWidth + 4, see()]; n.scrollLeft = 9999; await new Promise(r => setTimeout(r, 100)); o.push(see()); n.scrollLeft = 0; return o; });
+    ok(at('the row of parts fades where there is more'), !fade[0] || fade[1] === '0,1' && fade[2] === '1,0', fade); if (width === 320) ok('at 320 px it is longer than the page', fade[0], fade);
     await q.part('dcTokenPanel'); await q.click('#tkGen'); ok(at('the token report stays inside the page'), await page() <= 0, await page());
     // The name of a row is still in sight after the table is moved fully to the right.
     const stays = (box, cell) => q.evaluate(([box, cell]) => { const b = [...document.querySelectorAll(box)].find(x => x.checkVisibility()); b.scrollLeft = 9999; const c = [...b.querySelectorAll(cell)].find(x => x.checkVisibility()), r = c.getBoundingClientRect(), o = b.getBoundingClientRect(); return { moved: b.scrollLeft, from: Math.round(r.left - o.left), to: Math.round(o.right - r.right) }; }, [box, cell]);

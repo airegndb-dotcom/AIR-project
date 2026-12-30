@@ -30,7 +30,7 @@ table{border-collapse:collapse;width:100%}
 #items th,#ckItems th{font-size:12.5px;text-align:left;color:var(--ink2);font-weight:600;background:var(--steel);padding:8px;border-bottom:1px solid var(--line);vertical-align:bottom}
 #items td,#ckItems td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
 #items td.num,#ckItems td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-#items .num .sub,#ckItems .num .sub{white-space:normal}
+#items .num .sub,#ckItems .num .sub{white-space:normal}.one{white-space:nowrap}
 #items input,#items select,#ckItems input,#ckItems select{padding:6px 7px;font-size:13.5px}
 .w-desc{min-width:110px}.w-type{min-width:150px}.w-cls{min-width:150px}.w-area{min-width:90px}.w-age{width:64px;min-width:64px}
 .sub{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
@@ -94,7 +94,10 @@ input.ro{background:#f3f5f8;color:#1a2b49;font-weight:700}
 #entries td.num{text-align:right;font-variant-numeric:tabular-nums}
 /* The number stays in sight when the table is moved sideways */
 #entries td:first-child,#entries th:first-child{position:sticky;left:0;z-index:1}
-#entries td:first-child{background:var(--card)}
+#entries td:first-child,#entries td:last-child{background:var(--card)}
+#entries td:last-child,#entries th:last-child{position:sticky;right:0;z-index:1}
+#entries td:nth-child(4){white-space:normal;min-width:150px}
+@media (max-width:640px){#entries .lnk{display:block}}
 #entries .lnk,#rateNew{font:inherit;font-size:13px;background:none;border:none;color:var(--ink2);text-decoration:underline;cursor:pointer;padding:2px 6px}
 #entries .lnk.del{color:var(--red)}
 .empty{color:var(--muted);margin:10px 0 0}
@@ -120,6 +123,7 @@ input.ro{background:#f3f5f8;color:#1a2b49;font-weight:700}
   .report th,.report td{border:1px solid #777;padding:4px 5px;vertical-align:top;word-wrap:break-word}
   .report th{background:#eee;font-weight:600;text-align:left}
   .report .n{text-align:right;font-variant-numeric:tabular-nums}
+  .report tfoot{display:table-row-group} /* the total stands once, at the end */
   .report tfoot td{font-weight:700;background:#f5f5f5}
   .report .words{background:none;border:1px solid #777;border-left:4px solid #000;margin-top:8px;font-size:11px}
   .report .formula{font-size:9.5px;color:#333;margin-top:6px}
@@ -284,7 +288,7 @@ body.bi-locked #biLogin{display:flex}
     <tbody></tbody>
   </table>
   </div>
-  <p class="empty" id="noEntries">No entries yet. Fill in an inspection and select Save entry.</p>
+  <p class="empty" id="noEntries">No entries yet. Fill in an inspection and press Save &amp; Print.</p>
 </section>
 </div>
 
@@ -524,7 +528,7 @@ function update(){
     const k=calc(r);tA+=k.area;tV+=Math.round(k.val);
     tr.querySelector('[data-o="r"]').textContent=className(k);
     tr.querySelector('[data-o="rate"]').textContent=`₹ ${inr(k.base)}`;
-    tr.querySelector('[data-o="dep"]').innerHTML=`₹ ${inr(k.dep)}<div class="sub">× ${k.factor.toFixed(4)} (n = ${k.n})</div>`;
+    tr.querySelector('[data-o="dep"]').innerHTML=`₹ ${inr(k.dep)}<div class="sub">× ${k.factor.toFixed(4)} <span class="one">(n = ${k.n})</span></div>`;
     tr.querySelector('[data-o="val"]').textContent=`₹ ${inr(Math.round(k.val),0)}`;
     let note="";
     if(k.t.flat&&r.basis==="carpet"&&k.area)note=`SBA = ${ar(k.area)} (${Math.round((k.t.mult-1)*100)}% added)`;
@@ -734,7 +738,7 @@ let toastT;
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2600);}
 function doReset(){
   newRates();entryOf="";docRight();
-  document.querySelectorAll("section input,section textarea").forEach(i=>i.value="");
+  document.querySelectorAll("#tab-inspection section input,#tab-inspection section textarea").forEach(i=>i.value="");
   $("#f_loc").value="0";$("#f_nature").value="sale";$("#f_share").checked=false;$("#shareBox").hidden=true;$("#f_date").valueAsDate=new Date();
   setDoc("");$("#f_village").value="";$("#f_btype").value="house";fillStreets();$("#streetNote").textContent="";$("#f_street").dataset.cls="";
   rows=[newRow()];render();$("#saveMsg").textContent="";update();
@@ -974,7 +978,7 @@ rows=[newRow()];render();showDoc();renderEntries();
   const ccat=()=>CATS[$("#ck_btype").value]||CATS.house;
   const newCk=()=>({id:++cid,desc:"",type:ccat().types[0],cls:defCls(ccat().types[0]),area:"",basis:"sba",age:""});
   function ckCalc(r){
-    const t=TYPES[r.type],c=t.classes[r.cls]||t.classes[0],loc=+$("#f_loc").value;
+    const t=TYPES[r.type],c=t.classes[r.cls]||t.classes[0],loc=+$("#ck_loc").value;
     const base=c.rates[loc],n=Math.max(0,parseFloat(r.age)||0),a=Math.max(0,parseFloat(r.area)||0);
     const factor=Math.pow(1-c.r/100,n),dep=base*factor,area=t.flat&&r.basis==="carpet"?a*t.mult:a;
     return{t,c,base,n,factor,dep,area,val:area*dep};
@@ -994,14 +998,13 @@ rows=[newRow()];render();showDoc();renderEntries();
       <td class="noprint"><button class="rm" title="Remove component" aria-label="Remove component">×</button></td></tr>`;
   }
   function upd(){
-    $("#ck_loc").value=$("#f_loc").value;
     let tA=0,tV=0;
     ck.forEach(r=>{
       const tr=$(`#ckItems tr[data-id="${r.id}"]`);if(!tr)return;
       const k=ckCalc(r);tA+=k.area;tV+=Math.round(k.val);
       tr.querySelector('[data-o="r"]').textContent=className(k);
       tr.querySelector('[data-o="rate"]').textContent=`₹ ${inr(k.base)}`;
-      tr.querySelector('[data-o="dep"]').innerHTML=`₹ ${inr(k.dep)}<div class="sub">× ${k.factor.toFixed(4)} (n = ${k.n})</div>`;
+      tr.querySelector('[data-o="dep"]').innerHTML=`₹ ${inr(k.dep)}<div class="sub">× ${k.factor.toFixed(4)} <span class="one">(n = ${k.n})</span></div>`;
       tr.querySelector('[data-o="val"]').textContent=`₹ ${inr(Math.round(k.val),0)}`;
       let note="";
       if(k.t.flat&&r.basis==="carpet"&&k.area)note=`SBA = ${ar(k.area)} (${Math.round((k.t.mult-1)*100)}% added)`;
@@ -1043,11 +1046,12 @@ rows=[newRow()];render();showDoc();renderEntries();
     const id=e.target.closest("tr").dataset.id;if(!mayRemove(ck,id))return;ck=ck.filter(x=>x.id!=id);render();
   });
   $("#ckAdd").onclick=()=>{ck.push(newCk());render();};
-  $("#ckReset").onclick=()=>{if(!confirm("Clear the Check worksheet?"))return;ck=[newCk()];["ck_doc","ck_dland","ck_gv","ck_ext"].forEach(i=>$("#"+i).value="");render();};
-  $("#ck_loc").addEventListener("change",()=>{$("#f_loc").value=$("#ck_loc").value;$("#f_loc").dispatchEvent(new Event("change"));});
-  $("#f_loc").addEventListener("change",()=>{$("#ck_loc").value=$("#f_loc").value;upd();});["ck_doc","ck_dland","ck_gv","ck_ext"].forEach(i=>$("#"+i).addEventListener("input",upd));
+  $("#ckReset").onclick=()=>{if(!confirm("Clear the Check worksheet?"))return;place();ck=[newCk()];["ck_doc","ck_dland","ck_gv","ck_ext"].forEach(i=>$("#"+i).value="");render();};
+  $("#ck_loc").addEventListener("change",upd);["ck_doc","ck_dland","ck_gv","ck_ext"].forEach(i=>$("#"+i).addEventListener("input",upd));
   $("#ck_btype").addEventListener("change",()=>{ck=ck.map(r=>({...r,type:ccat().types[0],cls:defCls(ccat().types[0]),basis:"sba"}));render();});
-  document.querySelector('.tab[data-tab="check"]').addEventListener("click",upd);window.addEventListener("rateschange",upd);
+  /* It starts with the place of the inspection, and is a worksheet of its own after that */
+  let placed=false;const place=()=>{$("#ck_loc").value=$("#f_loc").value;};
+  document.querySelector('.tab[data-tab="check"]').addEventListener("click",()=>{if(!placed){placed=true;place();}upd();});window.addEventListener("rateschange",upd);
   ck=[newCk()];render();
 })();
 

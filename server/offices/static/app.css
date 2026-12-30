@@ -85,8 +85,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--blue);flex:none}
 .check{display:inline-flex;align-items:center;gap:10px;min-height:var(--control);margin:-8px 0 10px;cursor:pointer}
 .field .hint,.field small{display:block;margin-top:6px}.field .hint ul{margin:0;padding-left:18px}
-.err{color:var(--bad);font-size:14px;font-weight:600}.field .err{margin-top:6px}.err span{display:flex;gap:6px}.err .icon{margin-top:1px}
-.bad input,.bad select,.bad textarea{border:2px solid var(--bad);padding:6px 10px}
+.err{color:var(--bad);font-size:14px;font-weight:600}.field .err{margin-top:6px}.err a{color:inherit}.err span{display:flex;gap:6px}.err .icon{margin-top:1px}
+.field.bad input,.field.bad select,.field.bad textarea,.rates .bad input,[aria-invalid=true]{border:2px solid var(--bad);padding:6px 10px}
 .caps{display:flex;gap:8px;margin:-8px 0 14px;color:var(--wait);font-size:14px}
 fieldset{border:0;margin:0;padding:0;min-width:0}fieldset+fieldset{border-top:1px solid var(--line);margin-top:4px;padding-top:16px}legend{padding:0;font-size:16px;font-weight:600;margin-bottom:12px}fieldset+fieldset legend{float:left;width:100%}fieldset+fieldset legend+*{clear:both}
 form.inline,.inline{display:flex;gap:12px;align-items:flex-end}.inline .field{margin:0;flex:1}
@@ -103,7 +103,7 @@ th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding
 thead th{padding-top:0;color:var(--soft);font-size:13px;font-weight:600;vertical-align:bottom;border-bottom-color:var(--edge)}
 .card>table tbody tr:last-child :is(th,td){border-bottom:0}.list tbody tr:hover{background:#f6f8fb;box-shadow:-20px 0 #f6f8fb,20px 0 #f6f8fb}
 .list td{vertical-align:middle}.list:not(.ledger) td:not(.num,.nowrap,.count){min-width:7em}.count{width:36px}.list .lead{font-weight:600;max-width:26em}.ledger .lead{font-weight:400}.phone-only{display:none}.actions{text-align:right}.actions form{display:inline-flex;gap:8px;justify-content:flex-end}
-@media screen{.list td:not(.num,.nowrap){overflow-wrap:anywhere}.list:not(.ledger) td[data-label=Document]{min-width:10.5em}} /* a long word stays in its column */
+@media screen{.list td:not(.num,.nowrap){overflow-wrap:anywhere}.list:not(.ledger) td[data-label=Document]{min-width:12em}} /* a long word stays in its column */
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.nowrap{white-space:nowrap}.detail{font-size:13px;overflow-wrap:anywhere}
 .under{display:block}td input{min-width:11em}td small.ok,td small.bad{display:flex;gap:4px;align-items:center;font-weight:400}td small .icon{width:15px;height:15px}
 .ok{color:var(--ok)}small.bad,b.bad{color:var(--bad);font-weight:600}
@@ -175,7 +175,7 @@ body.full{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow
   .counts{grid-template-columns:1fr 1fr}.counts a{padding:14px 16px}.counts li:nth-child(3){border-left:0}.counts li:nth-child(n+3){border-top:1px solid var(--line)}
   .card.inline{flex-direction:column;align-items:stretch}.card.inline .btn{margin:0}
   .stats .main b{white-space:normal;overflow-wrap:anywhere}
-  .grid.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:end}.grid.two:has(.bad){align-items:start}.grid.two .field:has(textarea),.grid.two .field:has([type=text],[name=maint_mode]){grid-column:1/-1}
+  .grid.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:end}.grid.two:has(.bad){align-items:start}.grid.two .field:has(textarea),.grid.two .field:has([type=text]:not([inputmode]),[name=maint_mode]){grid-column:1/-1}
   #live-total{order:-1;width:100%;margin:0;display:flex;justify-content:space-between;align-items:center}.savebar .btn{flex:1}
   th,td{padding:9px 8px}.ledger{font-size:13px}.ledger th{font-size:12px}.ledger th:not(:first-child),.ledger td:not(:first-child){padding-left:5px}.ledger th:not(:last-child),.ledger td:not(:last-child){padding-right:5px}
   dl:not(.secret){grid-template-columns:minmax(0,1fr)}dl:not(.secret) dt{padding-bottom:0;border:0;font-size:13px}dl:not(.secret) dd{padding-top:0}

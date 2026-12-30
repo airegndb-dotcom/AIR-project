@@ -19,7 +19,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import rates
-from .models import Office, SheetItem, record
+from .models import DataMark, Office, SheetItem, record
 
 ENTRY, TOKEN = "villivakkamSavedEntries", "todayTokens"
 INSPECTION, RECORD = "building-inspection-entries", "record"
@@ -290,7 +290,9 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
     else:
         if not recent:
             action = "Changed in the sheet"
-            if title != item.title:
+            if item.deleted:
+                action = "Brought back in the sheet"
+            elif title != item.title:
                 action = f"Changed in the sheet, before: {item.title}"[:60]
             item.title, item.logged_at = title, now
             _log(user, item, action)
@@ -365,6 +367,8 @@ def snapshot(user, wanted=None):
         }
     return {
         "user": user.pk,
+        "name": user.username,
+        "mark": DataMark.current(),
         "edit": user.can_edit,
         "lists": lists,
         "singles": singles,

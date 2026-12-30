@@ -5,11 +5,13 @@ import secrets
 import subprocess
 import sys
 import tempfile
+from datetime import timedelta
 from importlib import import_module
 from io import BytesIO, StringIO
 from pathlib import Path
 from urllib.parse import urlencode
 
+from axes.models import AccessAttempt
 from django.apps import apps
 from django.conf import settings
 from django.contrib.sessions.backends.db import SessionStore
@@ -18,7 +20,7 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from docx import Document
 
-from offices.models import HistoryEntry, LeaseCase, Office, User
+from offices.models import HistoryEntry, LeaseCase, Office, User, record
 from offices.urls import urlpatterns
 
 PASSWORD = "Aa-" + secrets.token_urlsafe(12)
@@ -94,8 +96,31 @@ class AccessTests(Base):
                 continue
             with self.subTest(page=page.name):
                 url = reverse(page.name, args=[case.pk] if "<" in str(page.pattern) else [])
-                for response in (self.client.get(url), self.client.post(url)):
-                    self.assertRedirects(response, f"{reverse('login')}?next={url}")
+                self.assertRedirects(
+                    self.client.get(url), f"{reverse('login')}?next={url}"
+                )
+                self.assertRedirects(self.client.post(url), reverse("login"))
+
+    def test_a_button_pressed_after_the_time_is_up(self):
+        """Signing in must not lead to a page that only a button can open."""
+        said = "You were signed out. Nothing was changed."
+        login = {"username": "officer", "password": PASSWORD}
+        for page in urlpatterns:
+            if page.name == "login":
+                continue
+            with self.subTest(page=page.name):
+                self.client = Client()
+                url = reverse(page.name, args=[1] if "<" in str(page.pattern) else [])
+                form = self.client.post(url, follow=True)
+                self.assertContains(form, said, count=1)
+                there = {"next": form.context["next"]}
+                answer = self.client.post(reverse("login"), login | there, follow=True)
+                self.assertEqual(answer.status_code, 200)
+                self.assertNotContains(answer, said)
+
+    def test_the_sheet_saving_by_itself_leaves_no_message(self):
+        self.client.post(reverse("sheet_store"), headers={"X-Sheet-User": "1"})
+        self.assertNotContains(self.client.get(reverse("login")), "signed out")
 
     def test_another_office_cannot_reach_a_case(self):
         case = self.make()
@@ -221,6 +246,19 @@ class AccessTests(Base):
         )
 
 
+    def test_trying_again_does_not_make_the_lock_longer(self):
+        def minutes_later(minutes):
+            for attempt in AccessAttempt.objects.all():
+                attempt.attempt_time -= timedelta(minutes=minutes)
+                attempt.save()
+
+        for _ in range(5):
+            self.sign_in("staff", "wrong")
+        minutes_later(10)
+        self.assertEqual(self.sign_in("staff", "wrong").status_code, 429)
+        minutes_later(6)
+        self.assertEqual(self.sign_in("staff").status_code, 302)
+
     def test_a_username_can_be_typed_in_any_way(self):
         for name in ("STAFF", " Staff ", "ｓtaff"):  # the last has a wide letter
             self.assertEqual(self.sign_in(name).status_code, 302, name)
@@ -290,6 +328,42 @@ class AdminPortalTests(Base):
         new = data | {"new_password1": PASSWORD, "new_password2": PASSWORD}
         self.client.post(change, new)
         self.assertEqual(self.client.get(reverse("case_list")).status_code, 200)
+
+    def test_the_history_shows_what_the_administrator_did(self):
+        def newest():
+            entry = HistoryEntry.objects.order_by("-pk")[0]
+            return entry.who, entry.action, entry.detail, entry.office
+
+        self.sign_in("boss")
+        boss = "boss (boss)"
+        self.client.post(reverse("admin_home"), {"name": "Office C"})
+        office = Office.objects.get(name="Office C")
+        self.assertEqual(newest(), (boss, "Office created", "", office))
+        new = {"first_name": "New Person", "username": "newuser", "role": "staff"}
+        reply = self.client.post(reverse("admin_office", args=[office.pk]), new)
+        self.assertEqual(newest(), (boss, "Login created", "newuser, staff", office))
+        person = reverse("admin_user", args=[User.objects.get(username="newuser").pk])
+        for action, said in [
+            ("disable", "Login disabled"),
+            ("enable", "Login enabled"),
+            ("password", "Password reset"),
+        ]:
+            reply = self.client.post(person, {"action": action})
+            self.assertEqual(newest(), (boss, said, "newuser", office))
+        for active, said in [("0", "Office closed"), ("1", "Office opened")]:
+            url = reverse("admin_office_status", args=[office.pk])
+            self.client.post(url, {"active": active})
+            self.assertEqual(newest(), (boss, said, "", office))
+        self.assertEqual(HistoryEntry.objects.count(), 7)
+
+        password = reply.context["password"]
+        self.sign_in("newuser", password)
+        new = {"new_password1": PASSWORD, "new_password2": PASSWORD}
+        self.client.post(reverse("password_change"), {"old_password": password} | new)
+        who = "New Person (newuser)"
+        self.assertEqual(newest(), (who, "Changed own password", "", office))
+        # No password is written down.
+        self.assertNotIn(password, str(HistoryEntry.objects.values_list()))
 
     def test_admin_role_cannot_be_given_to_an_office_login(self):
         self.sign_in("boss")
@@ -389,15 +463,35 @@ class CaseTests(Base):
         case = self.make()
         url = reverse("case_edit", args=[case.pk])
         self.client.post(url, FORM | {"lessor": "First", "version": 1})
-        reply = self.client.post(url, FORM | {"lessor": "Second", "version": 1})
-        self.assertContains(reply, "Someone else changed", status_code=400)
-        # Pressing Save again must not get past the warning.
-        self.assertContains(reply, 'name="version" value="1"', status_code=400)
+        first = User.objects.get(username="officer")
+        record(first, "Edited", case, "By someone else")
+        second = FORM | {"lessor": "Second", "pay_amount": ["60000"], "version": 1}
+        reply = self.client.post(url, second)
+        self.assertContains(reply, "officer (officer) changed", status_code=400)
+        for text in ('value="Second"', "Lessor: First → Second", "50,000 → Advance"):
+            self.assertContains(reply, text, status_code=400)
+        self.assertNotContains(reply, "Total payable</span>", status_code=400)
         # The page asks before leaving: this is not saved. A fresh form has nothing to lose.
         self.assertContains(reply, " data-unsaved>", status_code=400)
         self.assertNotContains(self.client.get(url), "data-unsaved")
         case.refresh_from_db()
         self.assertEqual(case.lessor, "First")
+        # A second save is a decision, and only about the version that was shown.
+        self.assertContains(reply, 'name="version" value="2"', status_code=400)
+        self.assertContains(reply, 'name="replaces" value="2"', status_code=400)
+        again = second | {"version": 2, "replaces": 2}
+        self.client.post(url, FORM | {"lessor": "Third", "version": 2})
+        self.assertEqual(self.client.post(url, again).status_code, 400)
+        record(first, "Edited", case, "By someone else")
+        self.assertRedirects(
+            self.client.post(url, again | {"version": 3, "replaces": 3}),
+            reverse("case_detail", args=[case.pk]),
+        )
+        case.refresh_from_db()
+        self.assertEqual((case.lessor, case.version), ("Second", 4))
+        detail = HistoryEntry.objects.filter(action="Edited").first().detail
+        self.assertIn("Replaced what was saved meanwhile (officer (officer))", detail)
+        self.assertIn("Lessor: Third → Second", detail)
 
     def test_saving_twice_makes_one_calculation(self):
         self.sign_in("staff")
@@ -413,6 +507,20 @@ class CaseTests(Base):
         for odd in ["", "x"]:  # still saves
             self.client.post(reverse("case_new"), FORM | {"form_key": odd})
         self.assertEqual(LeaseCase.objects.count(), 3)
+
+    def test_going_back_and_saving_other_figures_does_not_lose_them(self):
+        self.sign_in("staff")
+        url, key = reverse("case_new"), "0b0f7e0c-6b1c-4a52-9d0e-3f2f0d1f7a10"
+        self.client.post(url, FORM | {"form_key": key})
+        other = FORM | {"monthly_rent": "77000", "form_key": key}
+        page = self.client.post(url, other)
+        first = LeaseCase.objects.get()
+        self.assertContains(page, f"saved already as {first.number}", status_code=400)
+        self.assertContains(page, "→ ₹ 77,000", status_code=400)
+        self.assertContains(page, 'value="77000"', status_code=400)
+        self.client.post(url, other | {"form_key": page.context["form_key"]})
+        rents = [c.inputs["monthly_rent"] for c in LeaseCase.objects.order_by("pk")]
+        self.assertEqual(rents, [float(FORM["monthly_rent"]), 77000])
 
     def test_the_same_change_sent_twice_is_no_clash(self):
         case = self.make()

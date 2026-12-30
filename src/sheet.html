@@ -440,6 +440,8 @@
     body.dc-printing > *{display:none!important;}
     body.dc-printing > #dcPrintArea{display:block!important;}
     body.dc-printing #dcPrintArea, body.dc-printing #dcPrintArea *{visibility:visible!important;}
+    #dcPrintArea tr{break-inside:avoid;}
+    #dcPrintArea :is(h1,h2,h3,.pv-h3){break-after:avoid;}
     #dcPrintArea h1{font-size:15px;margin:0 0 2px;}
     #dcPrintArea p{font-size:11px;margin:0 0 8px;}
     #dcPrintArea table{border-collapse:collapse;width:100%;font-size:9px;}
@@ -447,6 +449,8 @@
     #dcPrintArea th{background:#eee;}
   }
 
+  .tp-row{display:flex;align-items:flex-end;gap:10px;margin-bottom:10px;}
+  .tp-row .field{flex:1 1 0;min-width:0;margin:0;}
   .dc-sub{display:none;} .dc-sub.active{display:block;}
   .pv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;}
   .pv-tabs button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;}
@@ -549,6 +553,7 @@
   /* What a row is about stays in sight when a wide table is moved sideways */
   :where(.dc-tw table) td:nth-child(2),:where(.gv-scroll) td:nth-child(2),:where(#target .daily-grid-table) td:first-child{position:sticky;left:0;z-index:1;background-color:var(--panel);}
   .gv-scroll thead th{position:sticky;top:0;z-index:2;}
+  #dailyMonthView thead th{position:sticky;top:-1px;z-index:2;box-shadow:inset 0 -1px #b7b7b7;}
   .dc-tw th:nth-child(2),.gv-scroll thead th:nth-child(2),#target .daily-grid-table th:first-child{position:sticky;left:0;z-index:3;}
   }
   .field .hint,.heir-die-hint,.dc-hint{font-size:12px !important;}
@@ -574,6 +579,7 @@
   .heir-card .idx,.heir-card .died-row,.heir-card .nested-count label,.heir-card .name-field label,
   .heirs-ed label,.heirs-ed .ttl,.mini-lbl,.chain-level .chain-box,.chain-level .nested-count label,
   .hb-title,.hb-row label,.hb-total{font-size:11px;}
+  #dailyMonthView .tablewrap{max-height:640px;overflow:auto;}
   .daily-grid-table input.tbl-input{width:auto;min-width:58px;field-sizing:content;}
   .heir-card input,.heirs-ed input{min-height:28px;}
   .flow-child{min-width:178px;}
@@ -589,10 +595,13 @@
   @media (max-width:900px){
     nav.tabs{overflow-x:auto;}
     nav.tabs button{flex:none;}
-    nav.tabs::before,nav.tabs::after{content:"";position:sticky;z-index:1;flex:none;width:36px;pointer-events:none;opacity:0;}
-    nav.tabs::before{left:0;margin-right:-42px;background:linear-gradient(to left,transparent,var(--bg) 70%);}
-    nav.tabs::after{right:0;margin-left:-42px;background:linear-gradient(to right,transparent,var(--bg) 70%);}
-    nav.tabs.moreLeft::before,nav.tabs.moreRight::after{opacity:1;}
+    nav.subtabs,nav.act-sub{overflow-x:auto;scrollbar-width:none;}
+    nav.subtabs button,nav.act-sub button{flex:none;}
+    .card nav.subtabs{--bg:var(--panel);}
+    nav:is(.tabs,.subtabs,.act-sub)::before,nav:is(.tabs,.subtabs,.act-sub)::after{content:"";position:sticky;z-index:1;flex:none;width:36px;pointer-events:none;opacity:0;}
+    nav:is(.tabs,.subtabs,.act-sub)::before{left:0;margin-right:-42px;background:linear-gradient(to left,transparent,var(--bg) 70%);}
+    nav:is(.tabs,.subtabs,.act-sub)::after{right:0;margin-left:-42px;background:linear-gradient(to right,transparent,var(--bg) 70%);}
+    nav.moreLeft::before,nav.moreRight::after{opacity:1;}
   }
   @media (max-width:640px){
     .wrap{padding:16px 12px 48px;}
@@ -601,6 +610,8 @@
     .field input,.field select,.field textarea,.heir-card input,.heirs-ed input,.tbl-input,.act-bar input,
     #docCheck textarea,#docCheck .dc-filters input,#docCheck .dc-filters select{font-size:16px !important;}
     .field input,.field select,.btn-reset{min-height:42px;}
+    .tp-row{flex-wrap:wrap;}
+    .tp-row .field{flex-basis:100%;}
     #heirLawBox .form-grid>.field{grid-column:auto !important;}
     .law-box{padding:12px 10px;}
     #docCheck .dc-filters input[type=search],.act-bar input[type=search]{min-width:0;flex:1 1 100%;}
@@ -618,7 +629,6 @@
     #target td.num{min-width:104px;}
     #target .daily-grid-table td:first-child,#target .daily-grid-table th:first-child{min-width:0;}
     #target .daily-grid-table input.tbl-input{min-width:84px;}
-    .subtabs,.act-sub{overflow-x:auto;}
     .subtabs button{white-space:nowrap;padding-left:9px !important;padding-right:9px !important;min-height:40px;}
   }
 }
@@ -656,6 +666,7 @@
   <button type="button" class="btn-reset" id="svDown">Download backup</button>
   <button type="button" class="btn-reset" id="svUp">Restore backup</button>
   <input type="file" id="svFile" accept=".json,application/json" hidden aria-label="Backup file">
+  <span id="svDone" role="status"></span>
 </div>
   <nav class="tabs" id="mainContent" tabindex="-1">
     <button class="tab-btn active" data-tab="docCheck" aria-current="page">Present less Document</button>
@@ -1441,7 +1452,7 @@
         <button type="button" class="btn-reset" id="dcPrint">Print work list (A4)</button>
       </div>
       <div class="dc-tw"><table><thead><tr><th>#</th><th>TP No.</th><th>Nature</th><th>Village</th><th>Street</th><th>T.S.No / S.No</th><th>Extent</th><th>Reg. No</th><th>Status</th><th>Remark</th></tr></thead><tbody id="dcBody"></tbody></table></div>
-      <p class="dc-hint">Click a row to view and edit it below. Entries live only in this page &mdash; use Download CSV to keep a copy.</p>
+      <p class="dc-hint">Click a row to view and edit it below. Changes are saved in this browser. Use Download CSV for a copy.</p>
     </div>
     <div class="card" id="dcEditor" hidden>
       <h2 id="dcEdTitle">Document</h2>
@@ -1494,9 +1505,9 @@
     </div>
     <div class="dc-sub active" id="dcPattaPanel">
       <div class="card">
-        <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:nowrap;margin-bottom:10px">
-        <div class="field" style="flex:1 1 0;min-width:0;margin:0"><label>TP No. (start the entry here)</label><input id="pvTp" list="pvTpList" placeholder="TP/100000000/2026" autocomplete="off"><datalist id="pvTpList"></datalist></div>
-        <div class="field" style="flex:1 1 0;min-width:0;margin:0"><label>Nature of document</label><select id="pvNature"><option value="">&mdash; select nature of document &mdash;</option></select></div>
+        <div class="tp-row">
+        <div class="field"><label>TP No. (start the entry here)</label><input id="pvTp" list="pvTpList" placeholder="TP/100000000/2026" autocomplete="off"><datalist id="pvTpList"></datalist></div>
+        <div class="field"><label>Nature of document</label><select id="pvNature"><option value="">&mdash; select nature of document &mdash;</option></select></div>
         </div>
         <div class="field" style="display:none"><label>Name &amp; party table pasted next goes to</label><select id="pvStage"><option value="ex">1. Executant details</option><option value="cl">2. Claimant details</option><option value="rp">3. Representative details</option><option value="wt">4. Witness details</option></select><div class="dc-hint" style="margin-top:3px">Serial no. 1 in a new paste moves to the next section automatically.</div><button type="button" class="btn-reset" id="pvNoRep" style="margin-top:6px">No representative &mdash; go to Witness details</button></div>
         <div id="pvTpInfo" class="dc-hint" style="display:none"></div>
@@ -1745,7 +1756,7 @@
   $('pvNature').addEventListener('change',function(){manual.val=manual.val;sync();});
   setInterval(function(){sync();},700);
   window.__feGet=function(){return {rel:$('feRel').value,val:$('feVal').value,sp:$('feSp').value,rp:$('feRp').value,share:$('feShare').checked,sn:$('feSn').value,sd:$('feSd').value,m:manual};};
-  window.__feSet=function(o){o=o||{};manual=o.m||{sp:false,rp:false,val:false};lastNat='';lastPr='';$('feRel').value=o.rel||'f';$('feShare').checked=!!o.share;$('feSn').value=o.sn||'';$('feSd').value=o.sd||'';sync();if(o.val!==undefined&&o.val!==''){$('feVal').value=o.val;}if(o.sp){$('feSp').value=o.sp;}if(o.rp){$('feRp').value=o.rp;}calc();};
+  window.__feSet=function(o){o=o||{};var by=o.m||{};manual={sp:false,rp:false,val:!!by.val};$('feSp').value=$('feRp').value='';fok=false;fsig='';lastNat='';lastPr='';$('feRel').value=o.rel||'f';$('feShare').checked=!!o.share;$('feSn').value=o.sn||'';$('feSd').value=o.sd||'';sync();if(o.val!==undefined&&o.val!==''){$('feVal').value=o.val;}if(o.sp){$('feSp').value=o.sp;}if(o.rp){$('feRp').value=o.rp;}manual.sp=!!by.sp;manual.rp=!!by.rp;calc();};
   sync();
 })();
 </script>
@@ -1777,11 +1788,6 @@
   window.__nsSet=function(a){ns=(a||[]).slice();show();};
   window.__nsHtml=function(){return ns.length?'<div class="pv-h3">Survey Number Details</div>'+tbl():'';};
   window.__nsText=function(){return ns.map(function(r){return NH.map(function(h,i){return h+': '+v(r,i);}).join(', ');}).join('\n');};
-  var oC=window.__svClear,oH=window.__svHtml,oT=window.__svText,oS=window.__svSet;
-  window.__svClear=function(){oC();ns=[];show();};
-  window.__svHtml=function(){return oH()+window.__nsHtml();};
-  window.__svText=function(){var a=oT(),b=window.__nsText();return a&&b?a+'\n'+b:a||b;};
-  window.__svSet=function(a){oS(a);if(!a||!a.length){ns=[];show();}};
 })();
 </script>
 
@@ -1886,7 +1892,7 @@
     } else h+='<p class="dc-hint">Type an amount (e.g. 30l) and press + or Enter &mdash; it is added here.</p>';
     if(past.length)h+='<div class="cc-past"><b>Earlier sums</b>'+past.map(function(x){return '<div class="cc-row"><small>'+x.n+' amounts'+(x.t?' \u00b7 TDS '+(x.t.tag==='not'?'not paid':x.t.tag==='paid'?'paid':'n/a'):'')+'</small>'+inr(x.total)+'</div>';}).join('')+'</div>';
     $('ccHist').innerHTML=h;
-    var nb=$('ccNew');if(nb)nb.onclick=function(){past.unshift({total:sum(tape.map(function(x){return x.v;})),n:tape.length,t:tdsInfo(tape.map(function(x){return x.v;}))});past=past.slice(0,15);tape=[];ex.value='';refresh();ex.focus();};
+    var nb=$('ccNew');if(nb)nb.onclick=function(){past.unshift({total:sum(tape.map(function(x){return x.v;})),n:tape.length,t:tdsInfo(tape.map(function(x){return x.v;}))});past=past.slice(0,15);tape=[];ex.value='';$('ccSd').hidden=true;refresh();ex.focus();};
   }
   $('ccKeys').addEventListener('click',function(e){
     var k=e.target.getAttribute&&e.target.getAttribute('data-k');if(!k)return;
@@ -1916,9 +1922,9 @@
     n.hidden=false;n.className='cc-note info';
     n.innerHTML='<b>Sale Deed</b> on \u20b9 '+inr(v)+'<br>Stamp Duty 7% = \u20b9 '+inr(st)+'<br>Registration Fee 2% = \u20b9 '+inr(rg)+'<br><b>Total = \u20b9 '+inr(st+rg)+'</b>';
   };
-  /* the whole sum is only removed after a question */
-  function mayWipe(all){return !(tape.length||(all&&past.length))||confirm(all?'Clear the history?\n\nThe amounts and the earlier sums are removed.':'Clear this sum?\n\nEvery amount in it is removed.');}
-  $('ccClr').onclick=function(){if(!mayWipe(true))return;tape=[];past=[];ex.value='';refresh();};
+  /* two amounts or more are only removed after a question */
+  function mayWipe(all){return tape.length+(all?sum(past.map(function(x){return x.n;})):0)<2||confirm(all?'Clear the history?\n\nThe amounts and the earlier sums are removed.':'Clear this sum?\n\nEvery amount in it is removed.');}
+  $('ccClr').onclick=function(){if(!mayWipe(true))return;tape=[];past=[];ex.value='';$('ccSd').hidden=true;refresh();};
   document.querySelector('.tab-btn[data-tab="calc"]').addEventListener('click',function(){setTimeout(function(){ex.focus();},50);});
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('calc').classList.contains('active')&&document.activeElement!==ex&&mayWipe()){tape=[];ex.value='';$('ccSd').hidden=true;refresh();ex.focus();}});
   refresh();
@@ -2379,7 +2385,7 @@
     el.addEventListener('change', calculate);
   });
   document.getElementById('btnReset').addEventListener('click', function(){
-    if (window.__changed('lease') && !confirm('Reset to the original values?\n\nEverything entered in Lease Calculation, with its payments, is replaced by the example figures.')) return;
+    if (window.__changed('lease') && !confirm('Reset to the original values?\n\nEverything entered in Lease Calculation, with its payments and names, is replaced by the example figures.')) return;
     document.getElementById('inStartDate').value = ORIGINAL.startDate;
     document.getElementById('inEndDate').value = ORIGINAL.endDate;
     document.getElementById('inLeaseExtent').value = ORIGINAL.leaseExtent;
@@ -2398,6 +2404,9 @@
     document.getElementById('inMaintFixed').value = ORIGINAL.maintFixed;
     document.getElementById('inServiceTax').value = ORIGINAL.serviceTax;
     document.getElementById('inStampNJ').value = ORIGINAL.stampNJ;
+    // The names belong to the lease that was there, and so does the name it was saved under for the office.
+    ['lrRef','lrLessor','lrLessee','lrProp'].forEach(function(id){ document.getElementById(id).value = ''; });
+    var keep = document.getElementById('srvKeep'); if (keep) delete keep.dataset.lease;
     calculate();
   });
 
@@ -4181,14 +4190,14 @@
       var t=(e.clipboardData||window.clipboardData).getData('text');
       e.preventDefault();add(t);
     });
-    $('pvClear').onclick=function(){if(window.__entryBusy()&&!confirm('Clear this entry?\n\nEverything typed or pasted in New Entry is removed. Saved Entries stay as they are.'))return;if(window.__feSet)window.__feSet({});if(window.__bnSet)window.__bnSet({});seen={};$('pvPaste').value='';$('pvNature').value='';$('pvTp').value='';$('pvTp').dispatchEvent(new Event('input'));recs=[];$('pvStatus').textContent='';if(window.__ddClear)window.__ddClear();if(window.__ptClear)window.__ptClear();if(window.__raSet)window.__raSet({});$('pvStage').value='ex';if(window.__rpClear)window.__rpClear();if(window.__wtClear)window.__wtClear();if(window.__prClear)window.__prClear();if(window.__svClear)window.__svClear();if(window.__bdClear)window.__bdClear();if(window.__plClear)window.__plClear();if(window.__bfClear)window.__bfClear();if(window.__lmClear)window.__lmClear();if(window.__lnSet)window.__lnSet({});if(window.__pnClear)window.__pnClear();if(window.__sdClear)window.__sdClear();if(window.__pdClear)window.__pdClear();if(window.__odClear)window.__odClear();if(window.__dvClear)window.__dvClear();['ec','po','pa','fm'].forEach(function(k){if(window['__'+k+'Clear'])window['__'+k+'Clear']();});if(window.__rmSet)window.__rmSet('');if(window.__sgClear)window.__sgClear();if(window.__evClear)window.__evClear();show();};
+    $('pvClear').onclick=function(){if(window.__entryBusy()&&!confirm('Clear this entry?\n\nEverything typed or pasted in New Entry is removed. Saved Entries stay as they are.'))return;if(window.__feSet)window.__feSet({});if(window.__bnSet)window.__bnSet({});seen={};$('pvPaste').value='';$('pvNature').value='';$('pvTp').value='';$('pvTp').dispatchEvent(new Event('input'));recs=[];$('pvStatus').textContent='';if(window.__ddClear)window.__ddClear();if(window.__ptClear)window.__ptClear();if(window.__raSet)window.__raSet({});$('pvStage').value='ex';if(window.__rpClear)window.__rpClear();if(window.__wtClear)window.__wtClear();if(window.__prClear)window.__prClear();if(window.__svClear)window.__svClear();window.__nsClear();if(window.__bdClear)window.__bdClear();if(window.__plClear)window.__plClear();if(window.__bfClear)window.__bfClear();if(window.__lmClear)window.__lmClear();if(window.__lnSet)window.__lnSet({});if(window.__pnClear)window.__pnClear();if(window.__sdClear)window.__sdClear();if(window.__pdClear)window.__pdClear();if(window.__odClear)window.__odClear();if(window.__dvClear)window.__dvClear();['ec','po','pa','fm'].forEach(function(k){if(window['__'+k+'Clear'])window['__'+k+'Clear']();});if(window.__rmSet)window.__rmSet('');if(window.__sgClear)window.__sgClear();if(window.__evClear)window.__evClear();show();};
     $('pvCopy').onclick=function(){
-      var t=($('pvTp').value.trim()?'TP No.: '+$('pvTp').value.trim()+'\nNature of document: '+$('pvNature').value.trim()+'\n\n':'')+(recs[cur]?text(recs[cur]):'')+(window.__ddText?'\n\n'+window.__ddText():'')+(window.__ptText?'\n\n'+window.__ptText():'')+(window.__raText&&window.__raText()?'\n\n'+window.__raText():'')+(window.__raText&&window.__raText()?'\n\n'+window.__raText():'')+(window.__rpText?'\n\n'+window.__rpText():'')+(window.__wtText?'\n\n'+window.__wtText():'')+(window.__plText&&window.__plText()?'\n\n'+window.__plText():'')+(window.__prText?'\n\n'+window.__prText():'')+(window.__svText?'\n\n'+window.__svText():'')+(window.__bdText?'\n\n'+window.__bdText():'')+(window.__bfText&&window.__bfText()?'\n\n'+window.__bfText():'')+(window.__lmText&&window.__lmText()?'\n\n'+window.__lmText():'')+(window.__lnText&&window.__lnText()?'\n\n'+window.__lnText():'')+(window.__pnText&&window.__pnText()?'\n\n'+window.__pnText():'')+(window.__sdText&&window.__sdText()?'\n\n'+window.__sdText():'')+(window.__pdText&&window.__pdText()?'\n\n'+window.__pdText():'')+(window.__odText&&window.__odText()?'\n\n'+window.__odText():'')+(window.__dvText&&window.__dvText()?'\n\n'+window.__dvText():'')+['ec','po','pa','fm'].map(function(k){var t=window['__'+k+'Text']&&window['__'+k+'Text']();return t?'\n\n'+t:'';}).join('')+(window.__rmGet&&window.__rmGet()?'\n\nProperty Remark: '+window.__rmGet():'')+(window.__sgText?'\n\n'+window.__sgText():'')+(window.__evText?'\n\n'+window.__evText():'');
+      var t=($('pvTp').value.trim()?'TP No.: '+$('pvTp').value.trim()+'\nNature of document: '+$('pvNature').value.trim()+'\n\n':'')+(recs[cur]?text(recs[cur]):'')+(window.__ddText?'\n\n'+window.__ddText():'')+(window.__ptText?'\n\n'+window.__ptText():'')+(window.__raText&&window.__raText()?'\n\n'+window.__raText():'')+(window.__rpText?'\n\n'+window.__rpText():'')+(window.__wtText?'\n\n'+window.__wtText():'')+(window.__plText&&window.__plText()?'\n\n'+window.__plText():'')+(window.__prText?'\n\n'+window.__prText():'')+(window.__svText?'\n\n'+window.__svText():'')+(window.__nsGet().length?'\n\n'+window.__nsText():'')+(window.__bdText?'\n\n'+window.__bdText():'')+(window.__bfText&&window.__bfText()?'\n\n'+window.__bfText():'')+(window.__lmText&&window.__lmText()?'\n\n'+window.__lmText():'')+(window.__lnText&&window.__lnText()?'\n\n'+window.__lnText():'')+(window.__pnText&&window.__pnText()?'\n\n'+window.__pnText():'')+(window.__sdText&&window.__sdText()?'\n\n'+window.__sdText():'')+(window.__pdText&&window.__pdText()?'\n\n'+window.__pdText():'')+(window.__odText&&window.__odText()?'\n\n'+window.__odText():'')+(window.__dvText&&window.__dvText()?'\n\n'+window.__dvText():'')+['ec','po','pa','fm'].map(function(k){var t=window['__'+k+'Text']&&window['__'+k+'Text']();return t?'\n\n'+t:'';}).join('')+(window.__rmGet&&window.__rmGet()?'\n\nProperty Remark: '+window.__rmGet():'')+(window.__sgText?'\n\n'+window.__sgText():'')+(window.__evText?'\n\n'+window.__evText():'');
       if(t.trim()&&navigator.clipboard)navigator.clipboard.writeText(t.trim()).catch(function(){});
     };
     $('pvPrint').onclick=function(){
       var d=window.__ddHtml?window.__ddHtml():'';
-      var pt=(window.__ptHtml?window.__ptHtml():'')+(window.__raHtml?window.__raHtml():''),rp=(window.__rpHtml?window.__rpHtml():'')+(window.__wtHtml?window.__wtHtml():'')+(window.__plHtml?window.__plHtml():'')+(window.__prHtml?window.__prHtml():'')+(window.__svHtml?window.__svHtml():'')+(window.__bdHtml?window.__bdHtml():'')+(window.__bfHtml?window.__bfHtml():'')+(window.__lmHtml?window.__lmHtml():'')+(window.__lnHtml?window.__lnHtml():'')+(window.__pnHtml?window.__pnHtml():'')+(window.__sdHtml?window.__sdHtml():'')+(window.__pdHtml?window.__pdHtml():'')+(window.__odHtml?window.__odHtml():'')+(window.__dvHtml?window.__dvHtml():'')+['ec','po','pa','fm'].map(function(k){return window['__'+k+'Html']?window['__'+k+'Html']():'';}).join('')+(window.__sgHtml?window.__sgHtml():'')+(window.__evHtml?window.__evHtml():'')+(window.__rmGet&&window.__rmGet()?'<div class="pv-h3">Property Remark</div><p style="font-size:13px">'+esc(window.__rmGet())+'</p>':'');
+      var pt=(window.__ptHtml?window.__ptHtml():'')+(window.__raHtml?window.__raHtml():''),rp=(window.__rpHtml?window.__rpHtml():'')+(window.__wtHtml?window.__wtHtml():'')+(window.__plHtml?window.__plHtml():'')+(window.__prHtml?window.__prHtml():'')+(window.__svHtml?window.__svHtml():'')+window.__nsHtml()+(window.__bdHtml?window.__bdHtml():'')+(window.__bfHtml?window.__bfHtml():'')+(window.__lmHtml?window.__lmHtml():'')+(window.__lnHtml?window.__lnHtml():'')+(window.__pnHtml?window.__pnHtml():'')+(window.__sdHtml?window.__sdHtml():'')+(window.__pdHtml?window.__pdHtml():'')+(window.__odHtml?window.__odHtml():'')+(window.__dvHtml?window.__dvHtml():'')+['ec','po','pa','fm'].map(function(k){return window['__'+k+'Html']?window['__'+k+'Html']():'';}).join('')+(window.__sgHtml?window.__sgHtml():'')+(window.__evHtml?window.__evHtml():'')+(window.__rmGet&&window.__rmGet()?'<div class="pv-h3">Property Remark</div><p style="font-size:13px">'+esc(window.__rmGet())+'</p>':'');
       if(!recs[cur]&&!d&&!pt&&!rp)return;
       $('dcPrintArea').innerHTML='<h2 style="font-size:15px;margin:0 0 8px">Entry '+esc($('pvTp').value.trim())+' &mdash; '+esc($('pvNature').value.trim())+' &mdash; Villivakkam SRO</h2>'+(recs[cur]?html(recs[cur]):'')+(d?'<div class="pv-h3">Document Details</div>'+d:'')+(pt?'<div class="pv-h3">Party Details</div>'+pt:'')+rp;
       document.body.classList.add('dc-printing');window.print();document.body.classList.remove('dc-printing');
@@ -4270,20 +4279,21 @@
         list.map(function(e,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(e.tp||'-')+'</td><td>'+esc(e.nature||'-')+'</td><td>'+esc(e.time)+'</td><td>'+esc(g(e.docs[0],1)||'-')+'</td><td>'+esc(g(e.patta[0],21)||'-')+'</td><td>'+esc(g(e.patta[0],2)||'-')+'</td><td>'+esc(e.parties.concat(e.partiesCl||[],e.partiesRp||[],e.partiesWt||[]).map(function(r){return g(r,1);}).join(', ')||'-')+'</td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-v="'+i+'">View</button> <button type="button" class="btn-reset" data-d="'+i+'">Delete</button></td></tr>';}).join('')+'</tbody></table></div>';
     }
     $('pvSave').onclick=function(){
+      if($('pvPaste').value.trim()){$('pvStatus').textContent='Not saved yet: the box still holds text that is not in the entry. Press Show output to add it, or empty the box.';$('pvPaste').focus();return;}
       var pt=window.__pvGet(),dd=window.__ddGet(),pr=window.__ptGet(),pc=window.__ptGetCl(),pcr=window.__ptGetRp(),pcw=window.__ptGetWt(),ra=window.__raGet(),rg=window.__rpGet();
-      if(!pt.length&&!dd.length&&!pr.length&&!pc.length&&!pcr.length&&!pcw.length&&!ra.opt&&!rg.reps.length&&!rg.gpa.length&&!window.__wtGet().length&&!window.__prGet().length&&!window.__svGet().length&&!window.__bdGet().length&&!window.__plGet().length&&!window.__bfGet().length&&!window.__lmGet().length&&!(window.__lnGet().paste||window.__lnGet().amt)&&!window.__pnGet().length&&!window.__sdGet().length&&!window.__pdGet().length&&!window.__odGet().length&&!window.__dvAny()&&!window.__ecGet().length&&!window.__poGet().length&&!window.__paGet().length&&!window.__fmGet().length&&!window.__rmGet()&&!window.__sgGet().length&&!window.__evGet().length){$('pvStatus').textContent='Nothing to save \u2014 paste the details first.';return;}
+      if(!pt.length&&!dd.length&&!pr.length&&!pc.length&&!pcr.length&&!pcw.length&&!ra.opt&&!rg.reps.length&&!rg.gpa.length&&!window.__wtGet().length&&!window.__prGet().length&&!window.__svGet().length&&!window.__bdGet().length&&!window.__plGet().length&&!window.__bfGet().length&&!window.__lmGet().length&&!(window.__lnGet().paste||window.__lnGet().amt)&&!window.__pnGet().length&&!window.__sdGet().length&&!window.__pdGet().length&&!window.__odGet().length&&!window.__dvAny()&&!window.__ecGet().length&&!window.__poGet().length&&!window.__paGet().length&&!window.__fmGet().length&&!window.__rmGet()&&!window.__sgGet().length&&!window.__evGet().length&&!window.__nsGet().length&&!Object.values(window.__bnGet()).join('').trim()){$('pvStatus').textContent='Nothing to save \u2014 paste the details first.';return;}
       var tpv=$('pvTp').value.trim();
       if(!tpv){$('pvStatus').textContent='Enter the TP No. first \u2014 every entry starts with it.';$('pvTp').focus();return;}
       if(!$('pvNature').value.trim()){$('pvStatus').textContent='Select the Nature of document first.';$('pvNature').focus();return;}
       var d=new Date();
       list.push({tp:tpv,nature:$('pvNature').value.trim(),time:two(d.getDate())+'-'+two(d.getMonth()+1)+'-'+d.getFullYear()+' '+two(d.getHours())+':'+two(d.getMinutes()),patta:pt,docs:dd,parties:pr,partiesCl:pc,partiesRp:pcr,partiesWt:pcw,auth:ra,reps:rg.reps,gpa:rg.gpa,wit:window.__wtGet(),prop:window.__prGet(),surv:window.__svGet(),bld:window.__bdGet(),loc:window.__plGet(),bform:window.__bfGet(),lmeas:window.__lmGet(),loan:window.__lnGet(),pan:window.__pnGet(),sdet:window.__sdGet(),prevdoc:window.__pdGet(),other:window.__odGet(),valu:window.__dvGet(),ecl:window.__ecGet(),prev2:window.__poGet(),pat:window.__paGet(),fmb:window.__fmGet(),remark:window.__rmGet(),sig:window.__sgGet(),ver:window.__evGet(),fee:window.__feGet(),ns:window.__nsGet(),bn:window.__bnGet()});
       persist();render();
-      window.__seenReset();$('pvTp').value='';$('pvNature').value='';$('pvTp').dispatchEvent(new Event('input'));window.__pvSet([]);window.__ddSet([]);window.__ptSet([]);window.__ptSetCl([]);window.__ptSetRp([]);window.__ptSetWt([]);window.__raSet({});$('pvStage').value='ex';window.__rpSet({reps:[],gpa:[]});window.__wtSet([]);window.__prSet([]);window.__svSet([]);window.__bdSet([]);window.__plSet([]);window.__bfSet([]);window.__lmSet([]);window.__lnSet({});window.__pnSet([]);window.__sdSet([]);window.__pdSet([]);window.__odSet([]);window.__dvSet(null);window.__ecSet([]);window.__poSet([]);window.__paSet([]);window.__fmSet([]);window.__rmSet('');window.__sgSet([]);window.__evSet([]);window.__sgSet([]);window.__feSet({});window.__bnSet({});
+      window.__seenReset();$('pvTp').value='';$('pvNature').value='';$('pvTp').dispatchEvent(new Event('input'));window.__pvSet([]);window.__ddSet([]);window.__ptSet([]);window.__ptSetCl([]);window.__ptSetRp([]);window.__ptSetWt([]);window.__raSet({});$('pvStage').value='ex';window.__rpSet({reps:[],gpa:[]});window.__wtSet([]);window.__prSet([]);window.__svSet([]);window.__nsSet([]);window.__bdSet([]);window.__plSet([]);window.__bfSet([]);window.__lmSet([]);window.__lnSet({});window.__pnSet([]);window.__sdSet([]);window.__pdSet([]);window.__odSet([]);window.__dvSet(null);window.__ecSet([]);window.__poSet([]);window.__paSet([]);window.__fmSet([]);window.__rmSet('');window.__sgSet([]);window.__evSet([]);window.__sgSet([]);window.__feSet({});window.__bnSet({});
       $('pvStatus').textContent='Entry saved (#'+list.length+'). Ready for the next one.';
     };
     $('seBody').addEventListener('click',function(ev){
       var t=ev.target,v=t.getAttribute('data-v'),x=t.getAttribute('data-d');
-      if(v!==null){var e=list[+v];if(window.__entryBusy()&&!confirm('Open the saved entry '+(e.tp||'')+'?\n\nIt replaces what is in New Entry now, which is not saved. To keep that, press Cancel and use Save entry first.'))return;window.__seenReset();$('pvTp').value=e.tp||'';$('pvNature').value=e.nature||'';$('pvTp').dispatchEvent(new Event('input'));window.__pvSet(e.patta);window.__ddSet(e.docs);window.__ptSet(e.parties);window.__ptSetCl(e.partiesCl||[]);window.__ptSetRp(e.partiesRp||[]);window.__ptSetWt(e.partiesWt||[]);window.__raSet(e.auth||{});window.__rpSet({reps:e.reps||[],gpa:e.gpa||[]});window.__wtSet(e.wit||[]);window.__prSet(e.prop||[]);window.__svSet(e.surv||[]);window.__bdSet(e.bld||[]);window.__plSet(e.loc||[]);window.__bfSet(e.bform||[]);window.__lmSet(e.lmeas||[]);window.__lnSet(e.loan||{});window.__pnSet(e.pan||[]);window.__sdSet(e.sdet||[]);window.__pdSet(e.prevdoc||[]);window.__odSet(e.other||[]);window.__dvSet(e.valu);window.__ecSet(e.ecl||[]);window.__poSet(e.prev2||[]);window.__paSet(e.pat||[]);window.__fmSet(e.fmb||[]);window.__rmSet(e.remark||'');window.__sgSet(e.sig||[]);window.__evSet(e.ver||[]);window.__feSet(e.fee||{});window.__nsSet(e.ns||[]);window.__bnSet(e.bn||{});$('pvStatus').textContent='Showing saved entry #'+(+v+1)+'.';document.querySelector('.dc-sub-btn[data-dcsub=dcPattaPanel]').click();window.scrollTo(0,0);window.__entryViewed();}
+      if(v!==null){var e=list[+v];if(window.__entryBusy()&&!confirm('Open the saved entry '+(e.tp||'')+'?\n\nIt replaces what is in New Entry now, which is not saved. To keep that, press Cancel and use Save entry first.'))return;window.__seenReset();$('pvPaste').value='';$('pvStage').value='ex';$('pvTp').value=e.tp||'';$('pvNature').value=e.nature||'';$('pvTp').dispatchEvent(new Event('input'));window.__pvSet(e.patta);window.__ddSet(e.docs);window.__ptSet(e.parties);window.__ptSetCl(e.partiesCl||[]);window.__ptSetRp(e.partiesRp||[]);window.__ptSetWt(e.partiesWt||[]);window.__raSet(e.auth||{});window.__rpSet({reps:e.reps||[],gpa:e.gpa||[]});window.__wtSet(e.wit||[]);window.__prSet(e.prop||[]);window.__svSet(e.surv||[]);window.__bdSet(e.bld||[]);window.__plSet(e.loc||[]);window.__bfSet(e.bform||[]);window.__lmSet(e.lmeas||[]);window.__lnSet(e.loan||{});window.__pnSet(e.pan||[]);window.__sdSet(e.sdet||[]);window.__pdSet(e.prevdoc||[]);window.__odSet(e.other||[]);window.__dvSet(e.valu);window.__ecSet(e.ecl||[]);window.__poSet(e.prev2||[]);window.__paSet(e.pat||[]);window.__fmSet(e.fmb||[]);window.__rmSet(e.remark||'');window.__sgSet(e.sig||[]);window.__evSet(e.ver||[]);window.__feSet(e.fee||{});window.__nsSet(e.ns||[]);window.__bnSet(e.bn||{});$('pvStatus').textContent='Showing saved entry #'+(+v+1)+'.';document.querySelector('.dc-sub-btn[data-dcsub=dcPattaPanel]').click();window.scrollTo(0,0);window.__entryViewed();}
       else if(x!==null){var y=list[+x];if(y&&confirm('Delete the saved entry '+(y.tp||'without a TP No.')+(y.nature?' ('+y.nature+')':'')+'?'+window.__forAll('It is removed'))){list.splice(+x,1);persist();render();}}
     });
     $('seAll').onclick=function(){if(list.length&&confirm('Delete all '+list.length+' saved entries?'+window.__forAll('They are removed'))){list=[];persist();render();}};
@@ -5505,7 +5515,7 @@
     return '  '+c(TOK)+' tokens\n  '+c(ENT)+' saved entries\n  '+c(BI)+' building inspections\n  Changed tabs: '+(tabs.join(', ')||'none');
   }
   /* replaces everything, or changes nothing */
-  function replaceAll(o,undoLabel){
+  function replaceAll(o,undoLabel,done){
     var old={};keys().forEach(function(k){old[k]=localStorage.getItem(k);});
     var oldUndo=localStorage.getItem(UNDO);
     try{
@@ -5520,6 +5530,7 @@
       stopped=false;window.__svStop=false;
       alert('Not enough browser storage. Nothing was changed.');return;
     }
+    try{sessionStorage.setItem(P+'done',JSON.stringify({tab:active(),text:done}));}catch(e){}
     location.reload();
   }
   function hold(){save();flushFrame();stopped=true;window.__svStop=true;}
@@ -5544,7 +5555,7 @@
       try{b=JSON.parse(r.result);o=check(b);}catch(e){alert('This is not a backup file from this sheet, or it is damaged. Nothing was changed.');return;}
       var d=new Date(b.savedAt);
       if(!confirm('Restore the backup'+(isNaN(d)?'':' made on '+dmy(d)+' '+hhmm(d))+'?\n\nThe backup holds:\n'+describe(o)+'\n\nIt REPLACES everything now in this browser:\n'+describe(collect())+'\n\nYou can undo this for 24 hours.'))return;
-      hold();replaceAll(o,'Undo restore');
+      hold();replaceAll(o,'Undo restore','The backup was restored.');
     };
     r.readAsText(f);
   });
@@ -5562,15 +5573,25 @@
     if(!confirm('Clear "'+name+'"?\n\n'+(KEEP[t]||'This tab goes back to its original values.')+' Other tabs are not touched.\n\nYou can undo this for 24 hours.'))return;
     hold();
     var o={};keys().forEach(function(k){var v=localStorage.getItem(k);if(v!==null&&parts(t).indexOf(k)<0)try{o[k]=JSON.parse(v);}catch(e){o[k]=v;}});
-    replaceAll(o,'Undo clear');
+    replaceAll(o,'Undo clear',name+' was cleared.');
   };
   try{
     var u=JSON.parse(localStorage.getItem(UNDO)||'null');
     if(u&&Date.now()-u.at>864e5){localStorage.removeItem(UNDO);u=null;}
     if(u){$('svUndo').hidden=false;$('svUndo').textContent=u.label;
       $('svUndo').onclick=function(){
-        if(!confirm(u.label+'?\n\nThis brings back:\n'+describe(u.data)+'\n\nAnything entered since then is lost.'))return;
-        hold();replaceAll(u.data,null);};}
+        var office=!!$('srvData'),what=describe(u.data); /* there an undo leaves the lists alone */
+        if(!confirm(u.label+'?\n\nThis brings back:\n'+(office?'  '+what.split('\n').pop().trim():what)+'\n\n'+(office?'Anything you typed in your own forms since then is lost. The lists of your office stay as they are.':'Anything entered since then is lost.')))return;
+        hold();replaceAll(u.data,null,u.label==='Undo clear'?'What was cleared is back.':'The restore was undone.');};}
+  }catch(e){}
+  /* the page opened again: on the same tab, and it says what happened */
+  try{
+    var back=JSON.parse(sessionStorage.getItem(P+'done')||'null');sessionStorage.removeItem(P+'done');
+    if(back){
+      var tab=[].find.call(document.querySelectorAll('.tab-btn'),function(b){return b.dataset.tab===back.tab;});if(tab)tab.click();
+      setTimeout(function(){$('svDone').textContent=back.text;},50);
+      document.addEventListener('input',function(){$('svDone').textContent='';},{once:true});
+    }
   }catch(e){}
   showClear();status();
 })();
@@ -5628,9 +5649,9 @@
     if(t.type==='number'&&t.value==='0'&&!t.readOnly)setTimeout(function(){if(document.activeElement===t&&t.value==='0')t.select();});});
 
   /* ---- more tabs to the left or right ---- */
-  var row=document.querySelector('nav.tabs');
-  function more(){row.classList.toggle('moreLeft',row.scrollLeft>4);row.classList.toggle('moreRight',row.scrollLeft+row.clientWidth<row.scrollWidth-4);}
-  row.addEventListener('scroll',more,{passive:true});
+  var tabRows=document.querySelectorAll('nav.tabs,nav.subtabs,nav.act-sub');
+  function more(){tabRows.forEach(function(row){row.classList.toggle('moreLeft',row.scrollLeft>4);row.classList.toggle('moreRight',row.scrollLeft+row.clientWidth<row.scrollWidth-4);});}
+  tabRows.forEach(function(row){row.addEventListener('scroll',more,{passive:true});});
   document.querySelectorAll('.subtabs button').forEach(function(b){b.addEventListener('click',function(){b.scrollIntoView({block:'nearest',inline:'nearest'});});});
 
   var due;function soon(){clearTimeout(due);due=setTimeout(function(){examples();names();more();},120);}

@@ -24,7 +24,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       const me = { name, context, page, answers: [], asked: [] };
       page.setDefaultTimeout(8000);
       page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
-      page.on('dialog', d => { me.asked.push(d.message()); return d.type() === 'prompt' ? d.accept(me.answers.shift() ?? '') : d.accept(); });
+      page.on('dialog', d => { me.asked.push(d.type() === 'beforeunload' ? 'beforeunload' : d.message()); if (d.type() === 'beforeunload' && me.stay) return d.dismiss(); return d.type() === 'prompt' ? d.accept(me.answers.shift() ?? '') : d.accept(); });
       // The browser only asks Google for fonts and translation, which these checks do not need.
       await context.route(u => u.hostname !== 'localhost', r => r.abort());
       // Every answer renews the login, so one that comes late would sign in again. Forms ask 0.3 s after typing.
@@ -48,11 +48,20 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       };
       me.tab = t => me.frame.click(`.tab-btn[data-tab="${t}"]`);
       me.state = () => me.frame.textContent('#srvState');
-      me.saved = async () => { await me.page.waitForTimeout(600); await me.frame.waitForFunction(() => /Saved on the server|saved\. It is in Records/.test(document.getElementById('srvState').textContent)); };
+      me.saved = async () => { await me.frame.evaluate(() => new Promise(done => setTimeout(done, 600))); await me.frame.waitForFunction(() => /Saved on the server|saved\. It is in Records/.test(document.getElementById('srvState').textContent)); };
       me.type = (id, value) => me.frame.evaluate(([id, value]) => { const e = document.getElementById(id); e.value = value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, value]);
+      // Does something that opens the sheet again by itself, and waits until that page has saved all.
+      me.reopens = async act => { await me.frame.evaluate(() => { window.old = true; }); await act(); await me.frame.waitForFunction(() => !window.old && document.readyState === 'complete' && document.getElementById('srvState')); await me.saved(); };
+      me.arrived = text => me.page.waitForResponse(r => /sheet\/(store|work-list)/.test(r.url()) && (r.request().postData() || '').includes(text));
+      me.says = (id, text) => me.frame.waitForFunction(([id, text]) => document.getElementById(id).textContent.includes(text), [id, text]);
+      // Tries to close the page and stays. Returns whether the browser asked.
+      me.asksToClose = async () => { me.asked = []; me.stay = true; await me.page.close({ runBeforeUnload: true }); await new Promise(r => setTimeout(r, 700)); me.stay = false; return me.asked.includes('beforeunload'); };
       me.value = id => me.frame.evaluate(id => document.getElementById(id).value, id);
       return me;
     };
+    // Signing in opens the sheet, and the first time its rows move to the database. One of them is too long.
+    const own = fs.readdirSync(env.APP_SHEETS).map(f => path.join(env.APP_SHEETS, f)).find(f => /office-/.test(f)), whole = fs.readFileSync(own, 'utf8');
+    fs.writeFileSync(own, whole.replace('var dcRows = [', `var dcRows = [{"tp":"TP/9/2026","remark":"${'x'.repeat(5001)}"},`));
     const [staff, officer, viewer, admin] = await Promise.all(['staff', 'officer', 'viewer', 'admin'].map(login));
 
     // ---- The administrator sees no office data ----
@@ -61,6 +70,15 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       const r = await admin.page.goto(site + url);
       ok(`the administrator cannot open ${url}`, r.status() === 403, r.status());
     }
+
+    // ---- An own sheet with a row that cannot be saved ----
+    await staff.sheet();
+    ok('the sheet says that the work list cannot be saved', /^The Work List cannot be saved\. Tell your administrator/.test(await staff.state()), await staff.state());
+    await staff.frame.click('#srvState button');
+    ok('and which row is wrong', /Row 1 \(TP\/9\/2026\): “Schedule \/ remark” is longer/.test(await staff.frame.textContent('#upState')), await staff.frame.textContent('#upState'));
+    await staff.frame.click('#dcAdd'); await staff.frame.fill('#dcEditor [data-f="tp"]', 'TP/10/2026'); await staff.page.waitForTimeout(1000);
+    ok('and asks before what was typed there is lost', /^The Work List cannot/.test(await staff.state()) && await staff.asksToClose(), [await staff.state(), staff.asked]);
+    fs.writeFileSync(own, whole);
 
     // ---- Unfinished forms ----
     await staff.sheet();
@@ -94,6 +112,9 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('NOT SAVED stays in sight on a long page and moves no button', problem.every(Boolean) && before === after, [problem, before, after]);
     await staff.page.unroute('**/sheet/store/'); await staff.frame.click('#srvState button'); await staff.saved(); await staff.page.setViewportSize({ width: 1280, height: 720 });
     await staff.type('lrLessor', 'Sample Lessor Two'); staff.answers = ['Lease two']; await staff.frame.click('#srvKeep'); await staff.saved();
+    const keepAgain = async () => { staff.asked = []; staff.answers = ['Lease two']; await staff.frame.click('#srvKeep'); await staff.saved(); return staff.asked; };
+    const once = await keepAgain(); ok('saving again under the same name asks one question, which says that it replaces', once.length === 1 && /Save this tab again as “Lease two”\? It replaces/.test(once[0]), once);
+    await staff.sheet(); await staff.tab('lease'); const surprise = await keepAgain(); ok('a name that is taken is still asked about', surprise.length === 2 && /already saved/.test(surprise[1]), surprise);
     await officer.page.goto(site + '/records/?kind=lease');
     const names = await officer.page.locator('tbody a, table a').allTextContents();
     ok('the office sees both saved leases', names.includes('Lease one') && names.includes('Lease two'), names);
@@ -122,8 +143,8 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await staff.type('targetRefNo', 'REF-staff');
     await staff.frame.waitForFunction(() => /also changed/.test(document.getElementById('srvState').textContent));
     ok('a clash names the other person', /Demo Officer also changed the target figures/.test(await staff.state()), await staff.state());
-    await Promise.all([staff.page.waitForEvent('framenavigated'), staff.frame.click('#srvState button:has-text("Use theirs")')]);
-    await staff.page.waitForTimeout(800);
+    ok('closing with an unanswered clash asks first', await staff.asksToClose(), staff.asked);
+    await staff.reopens(() => staff.frame.click('#srvState button:has-text("Use theirs")'));
     staff.frame = await (await staff.page.waitForSelector('iframe.sheet')).contentFrame(); await staff.frame.waitForSelector('#srvState');
     ok('"Use theirs" shows their figures', await staff.value('targetRefNo') === 'REF-officer', await staff.value('targetRefNo'));
 
@@ -142,6 +163,39 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await Promise.all([staff.saved(), officer.saved()]); await staff.sheet();
     ok('tokens added by two people at once are both kept', /\(4\)/.test(await staff.frame.textContent('#dcTokenBtn')), await staff.frame.textContent('#dcTokenBtn'));
 
+    // ---- A colleague approves a token while it is being changed ----
+    const approve = async (...tps) => { for (const tp of tps) { await officer.page.goto(site + '/records/?kind=todayTokens&q=' + tp); await officer.page.click('button:text-is("Approve and lock")'); await officer.page.click('#confirm-yes'); await officer.page.waitForLoadState(); } };
+    const token = tp => staff.frame.evaluate(tp => JSON.parse(localStorage.getItem('todayTokens')).findIndex(x => x.tp === tp), tp);
+    const renumber = async (at, tp) => { await staff.frame.click(`[data-tkedit="${at}"]`); await staff.frame.fill('[data-ed="tp"]', tp); await staff.frame.click(`[data-tksave="${at}"]`); };
+    await staff.tab('docCheck'); await staff.frame.click('#dcTokenBtn'); await staff.frame.click('#tkAll');
+    const [five, six] = [await token('TP/5/2026'), await token('TP/6/2026')];
+    await approve('TP/5/2026', 'TP/6/2026');
+    await renumber(five, 'TP/55/2026'); await staff.saved();
+    await staff.frame.fill(`[data-tkrem="${six}"]`, 'Typed too late'); await staff.says('srvState', 'approved and locked');
+    await renumber(six, 'TP/66/2026'); await staff.saved();
+    await officer.sheet();
+    const tokens = async me => me.frame.evaluate(() => JSON.parse(localStorage.getItem('todayTokens')).map(x => x.tp + ' ' + (x.remark || '')).sort().join());
+    ok('under another number it becomes a new token, and the approved one stays', await tokens(officer) === 'TP/5/2026 ,TP/55/2026 ,TP/6/2026 ,TP/66/2026 Typed too late,TP/7/2026 ,TP/8/2026 ', await tokens(officer));
+    ok('the page that did this has them all, so its backup has too', await tokens(staff) === await tokens(officer), await tokens(staff));
+    for (const at of [Math.max(five, six), Math.min(five, six)]) { await staff.frame.click(`[data-tkedit="${at}"]`); await staff.frame.click(`[data-tkdel="${at}"]`); }
+    await staff.saved(); await officer.sheet();
+    ok('and deleting the new ones leaves the approved ones alone', await tokens(officer) === 'TP/5/2026 ,TP/6/2026 ,TP/7/2026 ,TP/8/2026 ', await tokens(officer));
+
+    // ---- A token that the server refuses, beside a good one ----
+    await staff.sheet(); await staff.frame.click('.tab-btn[data-tab="lease"]');
+    const tokenList = change => staff.frame.evaluate(change => { const l = JSON.parse(localStorage.getItem('todayTokens')); localStorage.setItem('todayTokens', JSON.stringify(change ? [...l, { tp: 'TP/70/2026', remark: 'x'.repeat(1000001) }, { tp: 'TP/71/2026' }] : l.filter(x => !/7[01]/.test(x.tp)))); }, change);
+    await Promise.all([staff.arrived('TP/71'), tokenList(true)]); await staff.says('srvState', 'NOT SAVED: TP/70/2026. This is too large'); await officer.sheet();
+    ok('a refused token is named and does not hold back the next one', /TP\/71/.test(await tokens(officer)) && !/TP\/70/.test(await tokens(officer)), await tokens(officer));
+    ok('closing then asks first', await staff.asksToClose(), staff.asked);
+    await tokenList(false);
+    await staff.saved();
+    const badEntry = change => staff.frame.evaluate(change => { const k = 'villivakkamSavedEntries', l = JSON.parse(localStorage.getItem(k) || '[]'); localStorage.setItem(k, JSON.stringify(change ? [...l, { tp: 'TP/78/2026' }] : l.filter(x => x.tp !== 'TP/78/2026'))); }, change);
+    await badEntry(true); await staff.says('srvState', 'NOT SAVED: TP/78/2026. This entry could not be understood');
+    ok('also when the refused entry is small', await staff.asksToClose(), staff.asked);
+    await badEntry(false); await staff.saved(); await tokenList(true); await staff.says('srvState', 'NOT SAVED: TP/70/2026'); await tokenList(false);
+    ok('closing right after a change of a shared list asks first', await staff.asksToClose(), staff.asked);
+    await staff.saved();
+
     // ---- The Work List, with two people ----
     const work = async me => { await me.tab('docCheck'); await me.frame.click('[data-dcsub="dcWorkPanel"]'); };
     const openRow = (me, tp) => me.frame.click(`#dcBody tr:has-text("${tp}") .dc-open`);
@@ -149,7 +203,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const rowsOf = me => me.frame.evaluate(() => window.__dcRows().map(r => r.tp).filter(tp => !/^TP\/10000000[1-3]\//.test(tp)));
     const field = (me, name) => me.frame.inputValue(`#dcEditor [data-f="${name}"]`);
     const put = (me, name, value) => me.frame.fill(`#dcEditor [data-f="${name}"]`, value);
-    const says = (me, id, text) => me.frame.waitForFunction(([id, text]) => document.getElementById(id).textContent.includes(text), [id, text]);
+    const says = (me, id, text) => me.says(id, text);
     const listState = me => me.frame.textContent('#upState');
     const addRow = async (me, tp) => { await me.frame.click('#dcAdd'); await put(me, 'tp', tp); await put(me, 'nature', 'Sale'); await me.saved(); };
     await staff.sheet(); await work(staff); await addRow(staff, 'TP/100000021/2026'); await addRow(staff, 'TP/100000022/2026');
@@ -159,7 +213,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await openRow(staff, 'TP/100000021'); await put(staff, 'village', 'Staff village'); await says(staff, 'upState', 'also changed');
     ok('a clash in the list names the person and the row', /Demo Officer also changed TP\/100000021\/2026/.test(await listState(staff)), await listState(staff));
     ok('and the top line does not say "Saved"', /^Work List: NOT SAVED/.test(await staff.state()), await staff.state());
-    await staff.tab('lease'); await staff.type('lrLessor', 'During a clash'); await staff.page.waitForTimeout(1200);
+    await staff.tab('lease'); await Promise.all([staff.arrived('During a clash'), staff.type('lrLessor', 'During a clash')]); await staff.page.waitForTimeout(200);
     ok('also not on another tab, after that one was saved', /^Work List: NOT SAVED/.test(await staff.state()), await staff.state());
     await staff.frame.click('#srvState button:has-text("Open the Work List")');
     ok('its button opens the list', await staff.frame.isVisible('#upState'));
@@ -174,7 +228,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await put(staff, 'remark', 'அ'.repeat(30000)); await says(staff, 'srvState', 'NOT SAVED');
     const refusal = await listState(staff);
     ok('a refused row is named, with its field', /TP\/100000021\/2026.*Schedule \/ remark.*longer than 5000/.test(refusal), refusal);
-    await openRow(staff, 'TP/100000022'); await put(staff, 'remark', 'Still arrives'); await staff.page.waitForTimeout(1500);
+    await openRow(staff, 'TP/100000022'); await Promise.all([staff.arrived('Still arrives'), put(staff, 'remark', 'Still arrives')]); await staff.page.waitForTimeout(200);
     ok('and the message stays', /^Work List: NOT SAVED/.test(await staff.state()) && await listState(staff) === refusal, [await staff.state(), await listState(staff)]);
     await officer.sheet(); await work(officer); await openRow(officer, 'TP/100000022');
     ok('a later row is still saved', await field(officer, 'remark') === 'Still arrives', await field(officer, 'remark'));
@@ -203,6 +257,16 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('a file without details adds no row', /no row was added/.test(seen) && (await rowsOf(staff)).length === 1, [seen, await rowsOf(staff)]);
     seen = await upload(toNew, 'new.txt', deed('TP/100000023/2026')); await staff.saved();
     ok('a file fills in a new row', await field(staff, 'tp') === 'TP/100000023/2026' && await field(staff, 'village') === 'Samplevakkam' && (await rowsOf(staff)).length === 2, [seen, await rowsOf(staff)]);
+    let refusals = 2;
+    await staff.page.route('**/sheet/read/', route => refusals-- > 0 ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Busy"}' }) : route.continue());
+    const waits = staff.frame.waitForFunction(() => /Waiting for another file to finish/.test(document.getElementById('upPanel').textContent) && !!document.getElementById('upCancel'));
+    seen = await upload(toNew, 'waits.txt', 'Nothing of use here.'); await waits;
+    ok('a file waits for another one and is then read by itself', refusals === -1 && /no row was added/.test(seen) && !await staff.frame.isVisible('#upCancel'), [seen, refusals]);
+    refusals = 99;
+    const cancelled = staff.frame.click('#upCancel');
+    seen = await upload(toNew, 'cancelled.txt', deed('TP/100000098/2026')); await cancelled;
+    ok('a waiting file can be cancelled', /Cancelled\. This file was not read/.test(seen) && (await rowsOf(staff)).length === 2, [seen, await rowsOf(staff)]);
+    await staff.page.unroute('**/sheet/read/');
     seen = await upload(toRow('TP/100000021'), 'same.txt', deed('TP/100000021/2026'));
     ok('a file fills in only the empty fields of a row', await field(staff, 'sno') === '45/2A' && await field(staff, 'village') === 'Staff village' && /row has “Staff village”, file has “Samplevakkam”/.test(seen), [seen, await field(staff, 'sno'), await field(staff, 'village')]);
     await staff.saved(); await staff.frame.click('#upPanel button:text-is("Undo")'); await staff.saved();
@@ -233,7 +297,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await bi.click('.tab[data-tab="entries"]'); await bi.click('#entries [data-del="0"]');
     await staff.frame.waitForFunction(() => /locked/.test(document.getElementById('srvState').textContent));
     ok('an approved inspection cannot be deleted', (await staff.state()).includes(number + ' is approved and locked'), await staff.state());
-    await staff.frame.click('#srvState button:has-text("Discard my change")'); await staff.page.waitForTimeout(1200);
+    await staff.reopens(() => staff.frame.click('#srvState button:has-text("Discard my change")'));
     await staff.sheet(); await staff.tab('buildInsp'); bi = await inspect(staff);
     ok('it is put back', await bi.textContent('#entryCount') === '1', await bi.textContent('#entryCount'));
     await officer.page.goto(site + '/records/');
@@ -257,9 +321,18 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('a viewer sends nothing', sent === 0, sent);
     ok('a viewer has no Clear and no Restore', !await viewer.frame.isVisible('#svClear') && !await viewer.frame.isVisible('#svUp') && await viewer.frame.isVisible('#svDown'));
 
+    const many = await viewer.frame.evaluate(() => {
+      const entries = nature => JSON.stringify(Array.from({ length: 1500 }, (_, i) => ({ tp: 'TP/' + i, nature, patta: [], docs: [], parties: [] }))), from = performance.now();
+      for (const nature of ['Sale', 'Gift']) localStorage.setItem('villivakkamSavedEntries', entries(nature));
+      return [performance.now() - from, JSON.parse(localStorage.getItem('villivakkamSavedEntries')).length];
+    });
+    ok('a list of 1500 entries is taken over at once', many[0] < 2000 && many[1] === 1500, many);
+
     // ---- Clearing a tab ----
     await staff.tab('lease'); await staff.type('lrLessor', 'To clear'); await staff.saved();
-    await Promise.all([staff.page.waitForEvent('framenavigated'), staff.frame.click('#svClear')]); await staff.page.waitForTimeout(1500); await staff.sheet();
+    await staff.reopens(() => staff.frame.click('#svClear'));
+    const opened = await staff.frame.evaluate(() => [document.querySelector('.tab-btn.active').dataset.tab, document.getElementById('svDone').textContent]); await staff.sheet();
+    ok('after Clear this tab the same tab is open and says so', opened.join() === 'lease,Lease Calculation was cleared.', opened);
     ok('Clear this tab empties only the unfinished form', await staff.value('lrLessor') === '' && /\(4\)/.test(await staff.frame.textContent('#dcTokenBtn')), [await staff.value('lrLessor'), await staff.frame.textContent('#dcTokenBtn')]);
     ok('and can be undone', await staff.frame.isVisible('#svUndo'));
 
@@ -272,13 +345,23 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const older = JSON.parse(fs.readFileSync(file, 'utf8')), twin = nature => ({ tp: 'TP/77/2026', nature, time: '01-10-2026 10:15', patta: [], docs: [], parties: [] });
     older.data = { villivakkamSavedEntries: [twin('First'), twin('Second')] }; fs.writeFileSync(file, JSON.stringify(older));
     const twins = () => staff.frame.evaluate(() => JSON.parse(localStorage.getItem('villivakkamSavedEntries')).filter(x => x.tp === 'TP/77/2026').map(x => x.nature).sort().join());
-    const bringBack = async () => { await staff.frame.evaluate(() => { window.old = true; }); await staff.frame.setInputFiles('#svFile', file); await staff.page.waitForTimeout(1500); await staff.sheet(); };
-    await bringBack();
+    const bringBack = async () => { await staff.reopens(() => staff.frame.setInputFiles('#svFile', file)); await staff.sheet(); };
+    staff.asked = []; await bringBack();
+    ok('the question says that the Work List is not restored', staff.asked.some(x => /The Work List is not restored/.test(x)), staff.asked);
     const both = await twins();
     await staff.frame.evaluate(() => { const k = 'villivakkamSavedEntries'; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).filter(x => x.nature !== 'Second'))); });
     older.data = { villivakkamSavedEntries: [twin('Second')] }; fs.writeFileSync(file, JSON.stringify(older)); // an older backup, with only that one
     await staff.saved(); await bringBack();
     ok('a backup brings back one of two entries with the same number and minute', both === 'First,Second' && await twins() === both, [both, await twins()]);
+    // The new page can get such an entry from the server while the old page's copy still waits in the browser.
+    await staff.frame.evaluate(() => {
+      const { user, name, mark } = JSON.parse(document.getElementById('srvData').textContent), area = 'villivakkamSavedEntries';
+      const local = JSON.stringify(JSON.parse(localStorage.getItem(area)).find(x => x.nature === 'Second'));
+      const items = [{ area, key: crypto.randomUUID(), version: 0, local, unsure: [local], restored: true }];
+      addEventListener('pagehide', () => sessionStorage.setItem('srvPending', JSON.stringify({ user, name, mark, items })));
+    });
+    await staff.sheet();
+    ok('and shows it once, also if it arrived while the page was opening', await twins() === both, await twins());
     await bringBack();
     ok('and restoring again adds nothing twice', await twins() === both, await twins());
     await staff.tab('lease');
@@ -296,7 +379,8 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // Clear and Undo at once, faster than the answers come.
     const restart = async button => { await staff.frame.evaluate(() => { window.old = true; }); await staff.frame.click(button); await staff.frame.waitForFunction(() => !window.old && document.readyState === 'complete' && document.getElementById('srvState'), null, { polling: 50 }); };
     await staff.context.route('**/sheet/store/', async r => { await new Promise(done => setTimeout(done, 400)); await r.continue().catch(() => {}); });
-    await restart('#svClear'); await restart('#svUndo'); await staff.saved(); await staff.context.unroute('**/sheet/store/'); await staff.sheet();
+    await restart('#svClear'); staff.asked = []; await restart('#svUndo');
+    ok('Undo says that the lists of the office stay', staff.asked.length === 1 && /The lists of your office stay as they are/.test(staff.asked[0]) && !/\b0 (tokens|saved|inspection)/.test(staff.asked[0]), staff.asked); await staff.saved(); await staff.context.unroute('**/sheet/store/'); await staff.sheet();
     ok('Clear and a quick Undo lose nothing', await staff.value('lrLessor') === 'Stays', await staff.value('lrLessor'));
 
     // ---- Leaving right after typing ----
@@ -354,6 +438,98 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await page.click('text="Save calculation"'); await page.waitForURL(/lease\/\d+\/$/);
     ok('after signing in again it is saved', /Typed before signing out/.test(await page.textContent('main')) && questions === 2, questions);
 
+    // ---- Nothing typed is left out, changed or guessed ----
+    const made = page.url(), figures = () => page.textContent('#result');
+    const until = words => page.waitForFunction(w => document.getElementById('result').textContent.includes(w), words).then(() => true, () => false);
+    await page.goto(made + 'edit/'); await until('Rent by year');
+    await page.click('#add-pay'); await page.fill('[name=pay_amount]', '1,00,000/-');
+    ok('a deposit written as 1,00,000/- counts', await until('₹ 1,00,000'), await figures());
+    await page.fill('[name=pay_amount]', '1,5');
+    ok('one that is not clear is named, and the old figures go', await until('Payment 1: This cannot be read') && !/Total payable/.test(await page.textContent('.side')) && await page.getAttribute('#pay-1', 'aria-invalid') === 'true', await figures());
+    await page.click('text="Save calculation"'); await page.waitForSelector('.errors');
+    ok('saving is refused and the text stays', await page.inputValue('#pay-1') === '1,5' && /Payment 1/.test(await page.textContent('.errors')));
+    await page.fill('#pay-1', 'Rs. 1,00,000'); await until('Rent by year'); await page.fill('[name=end_date]', '');
+    ok('without the end date no old figures stay beside Save', await until('Enter the start date') && !/Total payable/.test(await page.textContent('.side')), await figures());
+    await page.focus('[name=end_date]'); await page.keyboard.type('12'); await page.click('text="Save calculation"');
+    ok('half a date is not sent as an empty one', /Nothing was saved. This date is not complete: End date/.test(await page.textContent('#not-sent')) && await page.evaluate(() => document.activeElement.name) === 'end_date', await page.textContent('#not-sent'));
+    await page.fill('[name=end_date]', '2029-03-31');
+    await page.locator('[name=car_count]').click({ position: { x: 4, y: 20 } }); await page.keyboard.type('5');
+    ok('typing into a box with 0 replaces it', await page.inputValue('[name=car_count]') === '5', await page.inputValue('[name=car_count]'));
+    ok('a figure that does not count is named', await until('Car parking (count) 5 is not used'), await figures());
+    await page.fill('[name=maint_fixed]', 'x').catch(() => {}); await page.selectOption('[name=maint_mode]', 'fixed'); await page.fill('[name=maint_fixed]', 'x'); await until('cannot be read'); await page.selectOption('[name=maint_mode]', 'extent'); await page.waitForTimeout(500);
+    ok('a wrong box is not hidden', await page.isVisible('[name=maint_fixed]')); await page.fill('[name=maint_fixed]', '0');
+    // Meanwhile the officer saves the same calculation.
+    await officer.page.goto(made + 'edit/'); await officer.page.fill('[name=lessor]', 'Typed by the officer'); await officer.page.click('text="Save calculation"'); await officer.page.waitForURL(made);
+    await page.click('text="Save calculation"'); await page.waitForSelector('.errors li a[target]');
+    const both2 = await page.textContent('.errors');
+    ok('a conflict on a lease names the person and what differs', /Demo Officer \(officer\) changed/.test(both2) && /Lessor: Typed by the officer → Typed before signing out/.test(both2), both2);
+    await page.click('text="Save calculation"'); await page.waitForURL(made);
+    ok('and a second save replaces it', /Typed before signing out/.test(await page.textContent('main')) && /1,00,000/.test(await page.textContent('main')));
+
+    // ---- One person with two windows, another login, and a restored backup ----
+    {
+      const me = await login('staff'), nobody = { context: me.context };
+      await me.context.addInitScript(() => { const real = setInterval; window.setInterval = (run, wait, ...more) => real(run, wait === 30000 ? 500 : wait, ...more); });
+      const stop = what => me.context.route(what, r => r.abort()), go = what => me.context.unroute(what), store = '**/sheet/store/', list = '**/sheet/work-list/';
+      const signIn = async name => {
+        await me.context.clearCookies(); nobody.page = await me.context.newPage(); await nobody.page.goto(site + '/login/');
+        await nobody.page.fill('[name=username]', name); await nobody.page.fill('[name=password]', 'demo-' + name); await nobody.page.click('main button'); await nobody.page.waitForURL(/sheet/); await nobody.page.close();
+      };
+      await me.sheet(); await me.tab('lease'); await stop(store); await me.type('lrLessor', 'Tried again'); await me.says('srvState', 'NOT SAVED'); await go(store); await me.saved();
+      ok('what could not be saved is tried again without a click', true);
+      await work(me); await openRow(me, 'TP/100000021'); await stop(list); await put(me, 'floor', 'Tried again'); await me.says('upState', 'Not saved'); await go(list); await me.saved();
+      ok('also in the Work List', true);
+
+      // The answer to a save is lost, and then someone else signs in on this browser.
+      let arrived, blocked = true;
+      const lost = new Promise(done => { arrived = done; });
+      const loses = async r => { if (!blocked) return r.fallback(); if (arrived) { await r.fetch(); arrived(); arrived = null; } await r.abort(); };
+      await signIn('officer'); await signIn('staff'); // so that the page has worked with a renewed login before
+      await me.tab('lease'); await me.saved(); await me.context.route(store, loses); await me.type('lrLessor', 'Lost answer'); await lost; await signIn('officer'); blocked = false;
+      await me.type('lrLessor', 'Lost answer, and more'); await me.says('srvState', 'Someone else has signed in');
+      await work(me); await openRow(me, 'TP/100000021'); await put(me, 'floor', 'By the wrong login'); await me.says('upState', 'Someone else has signed in');
+      ok('nothing is saved for another login', true);
+      await officer.sheet(); await work(officer); await openRow(officer, 'TP/100000021');
+      ok('and the colleague does not get it', await field(officer, 'floor') === 'Tried again' && await officer.value('lrLessor') !== 'Lost answer, and more', [await field(officer, 'floor'), await officer.value('lrLessor')]);
+      await go(store); await signIn('staff'); await me.frame.click('#upState button:has-text("Try again")'); await me.tab('lease'); await me.type('lrLessor', 'Lost answer, and the rest');
+      await me.saved();
+      ok('after signing in again it is saved, and the own lost save is no clash', /Saved on the server/.test(await me.state()), await me.state());
+
+      // Two windows of one person. The older one is closed right after typing.
+      const newer = await login('staff'); await newer.page.close(); newer.page = await me.context.newPage();
+      await newer.sheet(); await newer.tab('lease'); await newer.type('lrLessor', 'From the newer window'); await newer.saved();
+      await me.type('lrLessor', 'From the older window');
+      ok('closing the older window right after typing asks first', await me.asksToClose(), me.asked);
+      await me.says('srvState', 'You, in another window, also changed'); await newer.page.close();
+      await me.frame.click('#srvState button:has-text("Keep mine")'); await me.saved();
+
+      // A tab whose saved text the sheet cannot read is not saved by the sheet.
+      await me.frame.evaluate(() => localStorage.setItem('sheetSave.calc', '{"v":1,"d":{"tape":null}}')); await me.saved(); await me.sheet();
+      ok('a tab that the sheet cannot read is not shown as saved', /^NOT SAVED\. Saved data for Calculator could not be read/.test(await me.state()), await me.state());
+      await me.tab('calc'); await me.reopens(() => me.frame.click('#svClear'));
+
+      // Someone signs in after the browser was left with unsaved text.
+      await me.tab('lease'); await stop(store); await me.type('lrLessor', 'Left behind'); await me.says('srvState', 'NOT SAVED');
+      await me.context.clearCookies(); await me.page.goto(site + '/login/');
+      ok('the sign-in page says whose text is not saved', /What staff typed last in the sheet may not be saved/.test(await me.page.textContent('main')), await me.page.textContent('main'));
+      await go(store); await me.page.fill('[name=username]', 'staff'); await me.page.fill('[name=password]', 'demo-staff'); await me.page.click('main button'); await me.page.waitForURL(/sheet/);
+      await me.sheet(); await me.saved();
+      ok('and the same person gets it back', await me.value('lrLessor') === 'Left behind', await me.value('lrLessor'));
+
+      // The administrator restores a backup while the sheet is open.
+      await me.tab('lease'); await me.saved(); await officer.sheet(); await officer.tab('lease'); await officer.saved(); manage('mark_restored'); await me.says('srvState', 'The data was restored from a backup');
+      ok('an open sheet notices a restored backup by itself', /^NOT SAVED/.test(await me.state()), await me.state());
+      await me.type('lrLessor', 'Typed after the backup'); await work(me); await openRow(me, 'TP/100000021'); await put(me, 'floor', 'From an old page'); await me.says('upState', 'restored from a backup');
+      await officer.type('lrLessor', 'Typed at once'); await officer.says('srvState', 'Copy what you typed since then');
+      ok('typing shows it at once', true);
+      ok('and keeps the text on the screen', await me.value('lrLessor') === 'Typed after the backup' && await field(me, 'floor') === 'From an old page');
+      me.asked = []; await Promise.all([me.page.waitForEvent('framenavigated'), me.frame.click('#srvState button:has-text("Open the sheet again")')]);
+      ok('opening it again asks, because the Work List has unsaved text', me.asked.includes('beforeunload'), me.asked);
+      me.frame = await (await me.page.waitForSelector('iframe.sheet')).contentFrame(); await me.says('srvState', 'also changed');
+      ok('the server then asks which text to keep', await me.value('lrLessor') === 'Typed after the backup', await me.value('lrLessor'));
+      await me.frame.click('#srvState button:has-text("Keep mine")'); await me.saved(); await me.context.close();
+    }
+
     // ---- Other pages ----
     await viewer.page.goto(site + '/sheet/');
     ok('a viewer is told that nothing is saved', await viewer.page.isVisible('text="View only: nothing you type is saved"'));
@@ -392,6 +568,14 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('paise are not cut off', now[0] === '2130.50' && /Whole rupees only/.test(await boxes.nth(0).locator('..').textContent()), now);
     await pasteAt(0, '2130.00\r\n'); now = await values(); ok('one amount can be pasted too', now[0] === '2130', now);
     await pasteAt(0, was.slice(0, 3).join('\t') + '\n' + was.slice(3).join('\t'));
+
+    // The page reads the same as the server: offices/tests/test_amounts.py.
+    const readAs = await boxes.nth(0).evaluate((box, all) => all.map(t => { box.value = t; box.dispatchEvent(new Event('input', { bubbles: true })); return box.nextElementSibling.textContent; }), ['2,230', '2,230/-', '₹ 2,230', 'Rs. 2230.00', '1,5', '1.00.000', '-2230', '2230.5', '2e3', '1 5', '']);
+    ok('the usual ways of writing are read, and nothing is guessed', readAs.slice(0, 4).every(t => /^\+₹ 100/.test(t)) && readAs.slice(4).every(t => t === 'Whole rupees only'), readAs);
+    await pasteAt(0, '1,5\t2,230/-'); now = await values(); ok('nor in a pasted block', now[0] === '1,5' && now[1] === '2230', now);
+    await pasteAt(0, was.slice(0, 3).join('\t') + '\n' + was.slice(3).join('\t'));
+    const last = boxes.nth(32); await last.evaluate(box => { const d = new DataTransfer(); d.setData('text', box.value + '\t7\n8'); box.focus(); box.select(); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); });
+    ok('copied cells that do not fit are counted', /2 of the copied cells did not fit/.test(await admin.page.textContent('#rate-count')), await admin.page.textContent('#rate-count'));
 
     // Every note stays on its line and inside its cell.
     const notes = () => admin.page.evaluate(() => [...document.querySelectorAll('.rates td')].slice(0, 40).flatMap(td => {
@@ -454,12 +638,21 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('looking at the changed rates only is not typing', leaving.length === 0, leaving);
     await boxes.nth(0).fill('2231'); await admin.page.reload();
     ok('a typed rate is', leaving.length === 1, leaving);
+    // Pasting while only the changed rates are shown.
+    await boxes.evaluateAll(all => all.forEach(b => { b.value = b.dataset.old; b.dispatchEvent(new Event('input', { bubbles: true })); }));
+    await admin.page.fill('[name=reference]', 'Order'); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('text=/^Draft saved/');
+    await boxes.nth(0).fill('2240'); await admin.page.check('#only-changed'); const hiddenRow = !await boxes.nth(3).isVisible();
+    await pasteAt(0, '2241\t2242\n12.5\t2244'); now = await values();
+    ok('pasting shows the rows that it fills', hiddenRow && await boxes.nth(3).isVisible() && !await admin.page.isChecked('#only-changed') && now[3] === '12.5', now);
+    await admin.page.click('text="Save draft"');
+    ok('a save that a box stops says so and shows the box', /Nothing was saved. A marked rate/.test(await admin.page.textContent('#not-sent')) && await boxes.nth(3).evaluate(b => b === document.activeElement) && await admin.page.locator('text=/^Draft saved/').count() === 0);
+    await admin.page.reload();
     // Refused by the server: what was typed is on the page, but not saved.
     await admin.page.fill('[name=start]', '2026-01-01'); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('.errors');
     await admin.page.click('#menu a:has-text("Offices")');
     ok('leaving refused rates asks', /Leave without saving/.test(await admin.page.textContent('dialog')));
     await admin.page.click('#confirm-yes'); await admin.page.waitForURL(/admin\/$/);
-    ok('and asks once', leaving.length === 1, leaving);
+    ok('and asks once', leaving.length === 2, leaving);
     // Two administrators change the same draft.
     manage('shell', '-c', "from offices.models import User; u = User(username='second', first_name='Second Administrator', role=User.ADMIN, must_change_password=False); u.set_password('demo-second'); u.save()");
     const second = await login('second'), first = second.page.locator('#rates input[data-old]').first(); await second.page.waitForURL(/admin/);
@@ -469,13 +662,13 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const clash = await admin.page.textContent('.errors');
     ok('a conflict names the other person and keeps what was typed', /Second Administrator saved this draft/.test(clash) && await boxes.nth(0).inputValue() === '2260', clash);
     const [saved] = await Promise.all([admin.context.waitForEvent('page'), admin.page.click('.errors a')]); await saved.waitForLoadState();
-    ok('the saved version opens in another tab', await saved.locator('#rates input[data-old]').first().inputValue() === '2250' && leaving.length === 1); await saved.close();
+    ok('the saved version opens in another tab', await saved.locator('#rates input[data-old]').first().inputValue() === '2250' && leaving.length === 2); await saved.close();
     await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('text=/^Draft saved/'); await second.page.reload();
-    ok('a second save is a decision and works', await first.inputValue() === '2260' && leaving.length === 1, leaving); await second.context.close();
+    ok('a second save is a decision and works', await first.inputValue() === '2260' && leaving.length === 2, leaving); await second.context.close();
     await boxes.nth(0).fill('2232'); await admin.page.click('text="Discard draft"'); await admin.page.click('.discard ~ dialog button, dialog button:not(#confirm-yes)'); await admin.page.reload();
-    ok('also after the draft was not discarded', leaving.length === 2, leaving);
+    ok('also after the draft was not discarded', leaving.length === 3, leaving);
     await boxes.nth(0).fill('2233'); await admin.page.click('text="Discard draft"'); await admin.page.click('#confirm-yes'); await admin.page.waitForURL(/rates\/$/);
-    ok('discarding asks once', leaving.length === 2, leaving);
+    ok('discarding asks once', leaving.length === 3, leaving);
     ok('a draft can be discarded, after a question', /The draft was discarded/.test(await admin.page.textContent('main')));
 
     // ---- No page is wider than the screen ----
@@ -502,6 +695,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
             if (free.offsetWidth > s.offsetWidth + 1) found.push('cut: ' + s.name); free.remove();
           }
           for (const row of [...document.querySelectorAll('.card>table tbody tr:last-child')].filter(seen)) if (new Set([...row.cells].map(c => css(c, 'borderBottomWidth'))).size > 1) found.push('line under a part of the last row');
+          for (const c of document.querySelectorAll('td[data-label=Document]')) { const r = document.createRange(); r.selectNodeContents(c); if (c.textContent.length < 18 && new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) found.push('document number in two lines'); }
           if (innerWidth <= 640) for (const row of document.querySelectorAll('.list tr')) if (new Set([...row.querySelectorAll('td[data-label]')].map(c => css(c, 'paddingLeft'))).size > 1) found.push('values not in line');
           const dates = [...document.querySelectorAll('.search input[type=date]')], find = document.querySelector('.search [name=q]');
           if (innerWidth <= 640 && dates.length && (top(dates[0]) !== top(dates[1]) || top(find) !== top(find.nextElementSibling))) found.push('filter');
