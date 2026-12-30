@@ -2,16 +2,19 @@ import json
 import tempfile
 import uuid
 from datetime import timedelta
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from django.test import override_settings
+from django.core.management import call_command
+from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from offices import worklist
-from offices.models import HistoryEntry, User, WorkItem
+from offices.models import DataMark, HistoryEntry, User, WorkItem
 
+from .page_client import PageClient
 from .test_access import Base
 
 ROWS = [{"tp": "TP/100000001/2026", "nature": "Sale"}, {"tp": "TP/100000002/2026"}]
@@ -19,6 +22,8 @@ START, END = "<body><script>var dcRows = ", ";\n var x;</script></body>"
 
 
 class WorkListTests(Base):
+    client_class = PageClient
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -48,6 +53,51 @@ class WorkListTests(Base):
         self.assertEqual([r["tp"] for r in first], [r["tp"] for r in ROWS])
         self.assertEqual(self.rows("officer"), first)
         self.assertEqual(WorkItem.objects.count(), 2)
+
+    def own_sheet(self, *rows):
+        self.path.write_text(START + json.dumps(rows) + END, encoding="utf-8")
+        self.sign_in("staff")
+        return self.client.get(reverse("sheet_file")).content.decode()
+
+    def test_numbers_in_an_own_sheet_become_text(self):
+        numbers = {"tp": 7, "extent": 1200.0, "built": 0, "sno": 4.5, "pr": None}
+        page = self.own_sheet({"tp": "TP/1"}, numbers)
+        self.assertNotIn('data-save=""', page)
+        self.assertIn('data-problem=""', page)
+        row = self.rows("staff")[1]
+        self.assertEqual(
+            [row[name] for name in numbers], ["7", "1200", "0", "4.5", ""]
+        )
+        line = HistoryEntry.objects.get(action="Imported work list")
+        self.assertEqual(line.detail, "2 rows from the sheet")
+
+    def test_a_row_that_cannot_be_moved_is_named(self):
+        for row, name in [
+            ({"tp": "TP/2", "remark": "x" * 5001}, "Row 2 (TP/2): “Schedule / remark”"),
+            ({"files": ["x"] * 101}, "Row 2 (No number): This row has too many files"),
+            ({"tp": ["x"]}, "could not be understood"),
+            ({"tp": "TP/3", "built": True}, "Row 2 (TP/3): This row could not be"),
+            ("x", "Row 2: This row could not be understood"),
+        ]:
+            page = self.own_sheet({"tp": "TP/1"}, row)
+            self.assertIn('data-save=""', page)
+            self.assertIn(name, page)
+            self.assertFalse(WorkItem.objects.exists())
+
+    def test_a_page_from_before_a_restore_cannot_save(self):
+        row = self.rows("staff")[0]
+        old = DataMark.current()
+        call_command("mark_restored", stdout=StringIO())
+        for headers in [{"X-Sheet-Mark": old}, {"X-Sheet-Mark": ""}]:
+            answer = self.client.post(
+                reverse("work_list_save"),
+                json.dumps({"key": row["_key"], "version": 1, "delete": True}),
+                content_type="application/json",
+                headers=headers,
+            )
+            self.assertEqual(answer.status_code, 412)
+            self.assertIn("restored from a backup", answer.json()["error"])
+        self.assertEqual(len(self.rows("staff")), 2)
 
     def test_a_viewer_reads_but_does_not_import_or_save(self):
         self.assertEqual(self.rows("viewer"), ROWS)
@@ -146,6 +196,15 @@ class WorkListTests(Base):
         me = str(User.objects.get(username="staff").pk)
         page = self.client.get(reverse("sheet_file")).content.decode()
         self.assertIn(f'data-user="{me}"', page)
+        body = {"key": row["_key"], "version": 1, "row": row}
+        plain = Client()  # does not say who opened the page
+        plain.force_login(
+            User.objects.get(username="staff"), "django.contrib.auth.backends.ModelBackend"
+        )
+        answer = plain.post(
+            reverse("work_list_save"), body, content_type="application/json"
+        )
+        self.assertEqual(answer.status_code, 403)
         for name, status in [("other", 403), ("officer", 403), ("staff", 200)]:
             self.sign_in(name)
             answer = self.client.post(
@@ -229,6 +288,8 @@ class WorkListTests(Base):
         page = self.client.get(reverse("sheet_file")).content
         self.assertTrue(page.startswith(b"<body>Hello"))
         self.assertIn(b'data-save=""', page)
+        # Said by doc-reader.js if the page does have a work list.
+        self.assertIn(b'data-problem="This version of the sheet is not known."', page)
 
     def test_page_code_cannot_hide_in_the_status(self):
         first = self.rows("staff")[0]

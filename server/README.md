@@ -191,6 +191,7 @@ It also explains the Waitress command, which needs every one of its options.
 |---|---|
 | `manage.py backup FOLDER --keep 30` | Saves the whole database as one dated file and removes the oldest ones |
 | `manage.py restore_check FILE` | Restores a backup into a new temporary database, checks it and removes it |
+| `manage.py mark_restored` | After a backup was put in place by hand: pages that were open before cannot save. `restore.sh` does it itself |
 | `deploy/restore.sh FILE` | Puts a backup in place of the live database, or changes nothing. `deploy/test_restore.sh` tests it |
 | `/health/` | Says `ok`, or `fails` when the database does not answer |
 

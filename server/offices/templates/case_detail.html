@@ -4,7 +4,7 @@
 <div class="bar"><h1>{{ case.number }} <span class="tag {{ case.status }}">{{ case.get_status_display }}</span></h1>
 {% if user.can_edit and case.status == "draft" %}<a class="btn plain" href="{% url 'case_edit' case.pk %}">{% icon "edit" %}Edit</a>{% endif %}
 <a class="btn plain" href="{% url 'case_report' case.pk %}">{% icon "download" %}Word report</a>
-{% if user.is_officer and case.status == "draft" %}<form method="post" action="{% url 'case_status' case.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ case.version }}"><button class="btn" data-confirm="Approve {{ case.number }}?" data-confirm-text="It is then locked. It can only be changed after an officer reopens it with a reason.">{% icon "lock" %}Approve and lock</button></form>{% endif %}</div>
+{% if user.is_officer and case.status == "draft" %}<form method="post" action="{% url 'case_status' case.pk %}">{% csrf_token %}{% data_mark %}<input type="hidden" name="version" value="{{ case.version }}"><button class="btn" data-confirm="Approve {{ case.number }}?" data-confirm-text="It is then locked. It can only be changed after an officer reopens it with a reason.">{% icon "lock" %}Approve and lock</button></form>{% endif %}</div>
 <div class="split"><section class="card"><h2>Document</h2><dl>
 <dt>Document / TP number</dt><dd>{{ case.document_ref|default:"—" }}</dd>
 <dt>Lessor</dt><dd>{{ case.lessor }}</dd><dt>Lessee</dt><dd>{{ case.lessee }}</dd>
@@ -13,6 +13,6 @@
 <dt>Prepared by</dt><dd>{{ case.created_by.display_name }}, {{ case.created_at|date:"d-m-Y H:i" }}</dd>
 {% if case.approved_by %}<dt>Approved by</dt><dd>{{ case.approved_by.display_name }}, {{ case.approved_at|date:"d-m-Y H:i" }}</dd>{% endif %}
 </dl>
-{% if user.is_officer and case.status == "approved" %}<details class="reopen"><summary>{% icon "lock-open" %}Reopen for editing</summary><form method="post" action="{% url 'case_status' case.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ case.version }}"><div class="field"><label for="reason">Reason for reopening</label><input id="reason" name="reason" maxlength="500" required aria-describedby="reason-hint"><div class="hint" id="reason-hint">Kept in the history with your name.</div></div><button class="btn">Confirm</button></form></details>{% endif %}
+{% if user.is_officer and case.status == "approved" %}<details class="reopen"><summary>{% icon "lock-open" %}Reopen for editing</summary><form method="post" action="{% url 'case_status' case.pk %}">{% csrf_token %}{% data_mark %}<input type="hidden" name="version" value="{{ case.version }}"><div class="field"><label for="reason">Reason for reopening</label><input id="reason" name="reason" maxlength="500" required aria-describedby="reason-hint"><div class="hint" id="reason-hint">Kept in the history with your name.</div></div><button class="btn">Confirm</button></form></details>{% endif %}
 </section><section class="card result">{% include "_result.html" %}</section></div>
 {% endblock %}

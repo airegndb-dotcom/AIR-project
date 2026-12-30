@@ -20,6 +20,7 @@
   const headers = () => ({
     'X-CSRFToken': document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] || script.dataset.token,
     'X-Sheet-User': script.dataset.user,
+    'X-Sheet-Mark': script.dataset.mark,
   });
 
   document.head.append(el('style', { textContent:
@@ -162,7 +163,8 @@
   const known = new Map(); // row -> what the server has
   const state = el('span', { id: 'upState' });
   state.setAttribute('role', 'status');
-  let timer, saving = false, mode = '';
+  let timer, saving = false, mode = '', retry = false;
+  const off = !script.dataset.save, atStart = JSON.stringify(rows); // off: this work list cannot be saved
 
   const content = row => JSON.stringify({ ...row, _key: undefined, _version: undefined });
   const blank = row => !Object.values(row).some(value => typeof value === 'string' && value.trim());
@@ -174,8 +176,8 @@
   ].filter(([row]) => !known.get(row)?.stuck && !isRefused(row));
   const stuck = () => [...known].find(([, item]) => item.stuck);
   const refused = () => [...known].find(([row]) => isRefused(row));
-  const unsaved = () => pending().length > 0 || !!stuck() || !!refused();
-  // kind: '' when all is saved, else saving, failed, clash or refused. The line at the top of the
+  const unsaved = () => off ? JSON.stringify(rows) !== atStart : pending().length > 0 || !!stuck() || !!refused();
+  // kind: '' when all is saved, else saving, failed, clash, refused or off. The line at the top of the
   // sheet shows it on every tab, see sheet-store.js.
   function show(text, kind = '') {
     mode = window.__workListState = kind;
@@ -186,6 +188,7 @@
 
   function changed() {
     clearTimeout(timer);
+    if (off) return;
     if (!pending().length) { if (!saving && (mode === 'saving' || mode === 'refused')) settled(); return; } // typed and taken back
     show('Saving…', 'saving');
     timer = setTimeout(save, 700);
@@ -207,7 +210,7 @@
     if (reply.ok || reply.status === 409) item.unsure = []; else if (reply.status === 400) item.unsure = unsure;
     if (reply.status === 409) { item.stuck = answer; return; }
     if (reply.status === 400) { item.refused = { text: sent, error: answer.error }; return; } // the others still go
-    if (!reply.ok) throw new Error(answer.error);
+    if (!reply.ok) throw Object.assign(new Error(answer.error), { status: reply.status });
     item.version = answer.version;
     item.text = text;
     item.refused = null;
@@ -215,13 +218,14 @@
   }
 
   async function save() {
-    if (saving) return;
+    if (saving || off) return;
     saving = true;
     clearTimeout(timer);
     try {
       for (let list = pending(); list.length; list = pending()) for (const [row, gone] of list) await send(row, gone);
       settled();
     } catch (error) {
+      retry = error.status !== 403; // another login: asking again would only keep that one signed in
       const reason = error instanceof TypeError || error instanceof SyntaxError ? 'Check the connection, or sign in again in another tab.' : error.message;
       show('Not saved. ' + reason + ' ', 'failed');
       state.append(button('Try again', save));
@@ -260,22 +264,24 @@
     );
   }
 
-  if (script.dataset.save) {
+  fresh.after(state);
+  if (off) show(`The Work List cannot be saved. Tell your administrator. ${script.dataset.problem}`, 'off');
+  else {
     for (const row of rows) {
       if (row._key) known.set(row, { key: row._key, version: row._version, text: content(row) });
     }
-    fresh.after(state);
     const hint = [...body.closest('.card').querySelectorAll('.dc-hint')].pop();
     if (hint) hint.textContent = 'Click a row to view and edit it below. Changes are saved automatically for your office.';
     new MutationObserver(changed).observe(body, { childList: true });
-    window.__workListWaits = () => { // asked by sheet-store.js before the page opens again
-      if (pending().length) save();
-      return unsaved();
-    };
     addEventListener('online', () => { if (pending().length) save(); });
     addEventListener('pagehide', () => { if (pending().length) save(); });
-    addEventListener('beforeunload', event => { if (unsaved()) { save(); event.preventDefault(); } });
+    setInterval(() => { if (mode === 'failed' && retry) save(); }, 30000);
   }
+  window.__workListWaits = () => { // asked by sheet-store.js before the page opens again
+    if (pending().length) save();
+    return unsaved();
+  };
+  addEventListener('beforeunload', event => { if (unsaved()) { save(); event.preventDefault(); } });
 
   // The result belongs to one row, so it goes away when another row is opened.
   let shown = '';

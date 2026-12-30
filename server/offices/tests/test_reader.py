@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 from offices import reader
 from offices.reader import ReadError, find_details, read_text
 
+from .page_client import PageClient
 from .test_access import Base
 
 # Everything here is invented.
@@ -236,6 +237,8 @@ class MissingTamilReaderTests(SimpleTestCase):
 
 
 class UploadTests(Base):
+    client_class = PageClient
+
     def upload(self, name="a.txt", data="\n".join(LINES).encode()):
         return self.client.post(
             reverse("sheet_read"), {"file": SimpleUploadedFile(name, data)}

@@ -148,7 +148,7 @@ if (form) {
     total();
   };
   const later = () => { show(); clearTimeout(timer); timer = setTimeout(refresh, 300); };
-  let typed = false;
+  let typed = !!document.querySelector('.errors'); // then what was typed is not saved yet
   keepTyped(form, () => { typed = false; });
   form.addEventListener('input', () => { typed = true; later(); });
   document.addEventListener('click', e => {
@@ -168,6 +168,17 @@ if (form) {
   show();
   total();
   refresh();
+}
+
+// sheet-store.js sets aside what it could not save before the page was left. Only the same login gets it back.
+const signIn = document.querySelector('main [name=password]')?.closest('form');
+if (signIn) {
+  let kept = null;
+  try { kept = JSON.parse(sessionStorage.getItem('srvPending')); } catch { /* blocked */ }
+  if (kept?.items.length) {
+    const text = `What ${kept.name} typed last in the sheet may not be saved. To keep it, sign in as ${kept.name}. It is lost if someone else signs in here.`;
+    signIn.prepend(Object.assign(document.createElement('p'), { className: 'msg warn', id: 'not-kept', textContent: text }));
+  }
 }
 
 // Building rates: shows each change while typing. The server works it out again (rates.py, note).

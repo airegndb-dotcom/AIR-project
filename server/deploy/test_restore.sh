@@ -197,9 +197,12 @@ expect "an older backup: live data" "$(sql airoffice 'SELECT name FROM offices_o
 sql airoffice "UPDATE offices_office SET name = 'After'"
 sleep 1
 
+mark() { sql airoffice 'SELECT value FROM offices_datamark'; }
 for time in first second; do
+    before=$(mark)
     $restore "$GOOD" >"$T/out" 2>&1 || expect "the $time restore" "a failure" "it works"
     expect "the $time restore: live data" "$(sql airoffice 'SELECT name FROM offices_office')" Before
+    expect "the $time restore: open pages cannot save any more" "$(mark | grep -vc "$before")" 1
     expect "the $time restore: service" "$(healthy)" ok
     old=$(sed -n 's/.*from before is \(.*\)\.$/\1/p' "$T/out")
     expect "the $time restore: the data from before is kept" "$(sql "$old" 'SELECT name FROM offices_office')" After

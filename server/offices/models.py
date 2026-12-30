@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
@@ -224,6 +226,24 @@ class RateSchedule(models.Model):
 
     def discard(self, user):
         self._end(user, "Discarded as a draft", published=False)
+
+
+class DataMark(models.Model):
+    """One random value, which is changed when a backup is restored.
+
+    The version numbers then start again at older ones, so an open page could take a
+    colleague's new version for the one it knows. Every page sends back the mark it had.
+    """
+
+    value = models.UUIDField(default=uuid.uuid4)
+
+    @classmethod
+    def current(cls):
+        return str(cls.objects.get_or_create(pk=1)[0].value)
+
+    @classmethod
+    def renew(cls):
+        cls.objects.update_or_create(pk=1, defaults={"value": uuid.uuid4()})
 
 
 class HistoryEntry(models.Model):

@@ -8,6 +8,7 @@ from threading import Barrier, BrokenBarrierError, Thread
 from unittest.mock import patch
 
 from django.conf import settings
+from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import (
@@ -729,7 +730,7 @@ class MigrationTests(TransactionTestCase):
             executor.migrate([("offices", name)])
             return executor.loader.project_state([("offices", name)]).apps
 
-        self.addCleanup(go, "0007_discarded_drafts")
+        self.addCleanup(call_command, "migrate", "offices", verbosity=0)
         old = go("0004_rate_schedule")
         user = old.get_model("offices", "User").objects.create(username="a", role="admin")
         Old = old.get_model("offices", "RateSchedule")
