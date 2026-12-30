@@ -19,6 +19,9 @@ class LoginForm(AuthenticationForm):
         "been disabled. Check both, or ask your administrator."
     }
 
+    def clean_username(self):
+        return User.normalize_username(self.cleaned_data["username"])
+
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
         if user.office and not user.office.active:
@@ -301,7 +304,7 @@ class NewUserForm(forms.ModelForm):
         self.fields["role"].initial = User.STAFF
 
     def clean_username(self):
-        name = self.cleaned_data["username"].lower()
+        name = User.normalize_username(self.cleaned_data["username"])
         if User.objects.filter(username__iexact=name).exists():
             raise ValidationError("This username is already taken.")
         return name

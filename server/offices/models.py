@@ -36,6 +36,11 @@ class User(AbstractUser):
             )
         ]
 
+    @classmethod
+    def normalize_username(cls, username):
+        """Names are stored, looked up and locked in this one form."""
+        return super().normalize_username(username).strip().lower()
+
     @property
     def is_admin(self):
         return self.role == self.ADMIN

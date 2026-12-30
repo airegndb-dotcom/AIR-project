@@ -1,10 +1,16 @@
+import json
+import subprocess
+import sys
 import time
+import tracemalloc
+import zipfile
 import zlib
 from io import BytesIO
 from pathlib import Path
 from unittest import skipUnless
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase
@@ -56,12 +62,12 @@ def saved(image, kind):
     return out.getvalue()
 
 
-def text_pdf():
+def text_pdf(pages=1):
     drawn = "".join(f"({line}) Tj 0 -20 Td " for line in LINES)
     stream = f"BT /F1 12 Tf 50 750 Td {drawn}ET"
     objects = [
         "<</Type/Catalog/Pages 2 0 R>>",
-        "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        f"<</Type/Pages/Kids[{'3 0 R ' * pages}]/Count {pages}>>",
         "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R"
         "/Resources<</Font<</F1 5 0 R>>>>>>",
         f"<</Length {len(stream)}>>stream\n{stream}\nendstream",
@@ -76,6 +82,31 @@ def word():
     for line in LINES:
         document.add_paragraph(line)
     document.save(out)
+    return out.getvalue()
+
+
+def word_with(xml, part="word/document.xml", kind=zipfile.ZIP_DEFLATED):
+    """The Word file above with something added at the end of one of its parts."""
+    out = BytesIO()
+    with (
+        zipfile.ZipFile(BytesIO(word())) as old,
+        zipfile.ZipFile(out, "w", kind) as new,
+    ):
+        for name in old.namelist():
+            data = old.read(name)
+            if name == part:
+                start, end, rest = data.rpartition(
+                    b"</w:body>" if b"</w:body>" in data else b"</"
+                )
+                data = start + xml.encode() + end + rest
+            new.writestr(name, data)
+    return out.getvalue()
+
+
+def tiff(widths):
+    first, *others = [Image.new("L", (w, 20), 255) for w in widths]
+    out = BytesIO()
+    first.save(out, "TIFF", save_all=True, append_images=others)
     return out.getvalue()
 
 
@@ -126,6 +157,134 @@ class ReaderTests(SimpleTestCase):
         self.assertEqual(find_details("S.No. 1\nVillage\nExtent\nHello")[0], {})
         # A quoted earlier document does not make this one registered.
         self.assertNotIn("regno", find_details("Document No. 12 of 2010")[0])
+
+
+    def test_figures(self):
+        for written in [
+            "1,23,456.75 sq.ft",
+            "99,99,99,999 sq.ft",
+            "850.5 Sq. Mts",
+            "5 cents",
+            "2400 square feet",
+        ]:
+            for before in ["Extent: ", "extent,", "measuring (", "Rs.5 and "]:
+                with self.subTest(written=written, before=before):
+                    fields, _ = find_details(f"{before}{written} of land")
+                    self.assertEqual(fields["extent"], written)
+        fields, _ = find_details("கட்டிடம் 1,700.5 சதுர அடி, மனை 1,23,456.75 சதுர அடி")
+        self.assertEqual(fields["built"], "1,700.5 சதுர அடி")
+        self.assertEqual(fields["extent"], "1,23,456.75 சதுர அடி")
+        # The end of a number that is too long is another figure, so it is not used.
+        for number in ["1" * 20, "1" * 20 + ",200", "1" * 20 + ".75", "1," * 20 + "200"]:
+            self.assertNotIn("extent", find_details(f"Extent {number} sq.ft")[0])
+
+    def test_wide_gaps_between_words(self):
+        gap = " " * 40
+        fields, _ = find_details(
+            f"Village{gap}Samplevakkam\nStreet Name{gap}\t{gap}Sample Road\n"
+            f"Survey No.{gap}45/2A{gap}an extent of{gap}600{gap}sq.ft\nTaluk\n{gap}\n\n"
+        )
+        self.assertEqual(fields["village"], "Samplevakkam")
+        self.assertEqual(fields["street"], "Sample Road")
+        self.assertEqual(fields["sno"], "45/2A")
+        self.assertEqual(fields["extent"], "600 sq.ft")
+
+
+class PagesTests(SimpleTestCase):
+    """Many pages in one file. The words themselves are not looked at here."""
+
+    def setUp(self):
+        change = patch.object(reader, "_recognise", lambda image: f"w{image.width}")
+        change.start()
+        self.addCleanup(change.stop)
+
+    def test_every_page_of_a_tiff(self):
+        text, notes = read_text("a.tif", tiff([30, 31, 32]))
+        self.assertEqual(text, "w30\nw31\nw32")
+        self.assertNotIn("Only the first", " ".join(notes))
+
+    def test_only_so_many_pages(self):
+        with patch.object(reader, "MAX_PAGES", 2):
+            for name, data in [("a.tif", tiff([30, 31, 32])), ("a.pdf", text_pdf(3))]:
+                text, notes = read_text(name, data)
+                self.assertIn("Only the first 2 pages were read.", notes)
+                self.assertNotIn("w32", text)
+                self.assertLessEqual(text.count("DEED"), 2)
+            for name, data in [("a.tif", tiff([30, 31])), ("a.pdf", text_pdf(2))]:
+                self.assertNotIn("Only the first", " ".join(read_text(name, data)[1]))
+
+    def test_only_so_much_time(self):
+        with patch.object(reader, "MAX_SECONDS", -1):
+            for name, data in [("a.tif", tiff([30, 31])), ("a.pdf", text_pdf(2))]:
+                _, notes = read_text(name, data)
+                self.assertIn("Only the first page was read.", notes)
+
+    def test_a_later_page_with_too_many_pixels(self):
+        with (
+            patch.object(reader, "MAX_PIXELS", 700),
+            self.assertRaisesMessage(ReadError, "too large"),
+        ):
+            read_text("a.tif", tiff([30, 40]))
+
+    def test_the_second_picture_of_a_phone_photo_is_left_out(self):
+        first, second = Image.new("RGB", (30, 20)), Image.new("RGB", (15, 10))
+        out = BytesIO()
+        first.save(out, "MPO", save_all=True, append_images=[second])
+        self.assertEqual(read_text("a.jpg", out.getvalue())[0], "w30")
+
+    def test_other_kinds_of_picture_are_refused(self):
+        # The library would start another program for some kinds, whatever the name says.
+        with self.assertRaisesMessage(ReadError, "could not be read"):
+            read_text("a.png", saved(Image.new("L", (30, 20)), "GIF"))
+
+
+class WordTests(SimpleTestCase):
+    def test_the_text_of_tables_tabs_and_breaks(self):
+        document, out = Document(), BytesIO()
+        document.add_heading("DEED OF GIFT", 1)
+        tabs = document.add_paragraph("TP No.\tTP/100000003/2026\nnext line")
+        tabs.paragraph_format.tab_stops.add_tab_stop(1000000)  # is not itself a tab
+        document.add_paragraph()
+        table = document.add_table(rows=3, cols=3)
+        table.cell(0, 0).text = "Village"
+        table.cell(0, 1).text = " Samplevakkam "
+        table.cell(1, 1).text = "two\nlines"
+        table.cell(1, 1).add_paragraph("and more")
+        table.cell(1, 2).add_paragraph("after an empty line")
+        table.cell(2, 0).merge(table.cell(2, 1)).text = "wide"
+        document.add_page_break()
+        document.add_paragraph("மாதிரி தெரு")
+        document.save(out)
+        self.assertEqual(
+            read_text("a.docx", out.getvalue())[0],
+            "DEED OF GIFT\nTP No.\tTP/100000003/2026\nnext line\n\n"
+            "Village\tSamplevakkam\t\n\ttwo\nlines\nand more\tafter an empty line\n"
+            "wide\t\n\nமாதிரி தெரு",
+        )
+
+    def added(self, xml):
+        xml = xml.replace("[", "<w:r><w:t>").replace("]", "</w:t></w:r>")
+        text, _ = read_text("a.docx", word_with(xml))
+        return text.removeprefix("\n".join(LINES)).strip()
+
+    def test_the_text_as_it_reads_after_corrections(self):
+        moved = "<w:moveFrom>[old place]</w:moveFrom>"
+        deleted = "<w:del><w:r><w:delText>999</w:delText></w:r></w:del>"
+        text = self.added(f"<w:p>[Extent ]<w:ins>[1,200]</w:ins>{deleted}{moved}</w:p>")
+        self.assertEqual(text, "Extent 1,200")
+
+    def test_form_fields_and_tables_in_tables(self):
+        inner = "<w:tbl><w:tr><w:tc><w:p>[a]</w:p></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>"
+        text = self.added(
+            "<w:sdt><w:sdtContent><w:p>[field]</w:p></w:sdtContent></w:sdt>"
+            f"<w:tbl><w:tr><w:tc>{inner}<w:p/></w:tc><w:tc><w:p>[b]</w:p></w:tc></w:tr>"
+            "</w:tbl>"
+        )
+        self.assertEqual(text, "field\na\tb")
+
+    def test_text_boxes_are_left_out(self):
+        box = "<w:r><w:pict><w:txbxContent><w:p>[box]</w:p></w:txbxContent></w:pict></w:r>"
+        self.assertEqual(self.added(f"<w:p>[before ]{box}[after]</w:p>"), "before after")
 
 
 # The same invented deed as in tamil_sample.png.
@@ -264,9 +423,100 @@ class UploadTests(Base):
             self.assertEqual(answer.status_code, 400)
             self.assertTrue(answer.json()["error"])
 
+    def test_a_file_that_is_too_large_is_not_even_opened(self):
+        self.sign_in("staff")
+        with patch.object(reader, "MAX_BYTES", 5), patch.object(reader, "read_text") as r:
+            answer = self.upload("a.txt", b"123456")
+        self.assertContains(answer, "larger than 15 MB", status_code=400)
+        r.assert_not_called()
+
+
+# Texts that made a pattern slow, or could. Each is repeated up to the longest length.
+SLOW = [
+    *["1", "1,", "1.1", "1/", "A", "a", "A'", "அ", "ட", "\n", " \t", "-", ","],
+    *["Survey No 1,", "T.S. No. 1 & ", "RFL/ a", "TP/ 1", "A Village ", "1st ", "A. "],
+    *["கட்டி 1 ஏக்கர் ", "built up 1,", "அ, ", "அ\n", "S.No. 1/a", "Doc No 1 of ", '" '],
+]
+STARTS = ["S.No.", "Registered No", "சர்வே எண்", "சொத்து விவரம்\n", "கட்ட"]
+SLOW_AFTER = [" ", "\n", "1,"]
+
 
 class HostileFileTests(SimpleTestCase):
     """One bad file must not stop the server for everyone."""
+
+    def test_no_text_is_slow_to_search(self):
+        n = reader.MAX_TEXT
+        texts = [(t * n)[:n] for t in SLOW]
+        texts += [(s + t * n)[: n - 9] + " 1 sq.ft" for s in STARTS for t in SLOW_AFTER]
+        texts += [((s + " " * 300) * n)[:n] for s in STARTS]
+        code = (
+            "import json, sys, time\n"
+            "from offices.reader import find_details\n"
+            "for text in json.load(sys.stdin):\n"
+            "    print(ascii(text[:20]), end=' ', flush=True)\n"
+            "    start = time.monotonic()\n"
+            "    find_details(text)\n"
+            "    print(round(time.monotonic() - start, 1), flush=True)\n"
+        )
+        # In a process of its own, because a slow pattern cannot be interrupted here.
+        try:
+            done = subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=settings.BASE_DIR,
+                input=json.dumps(texts).encode(),
+                capture_output=True,
+                timeout=90,
+            )
+        except subprocess.TimeoutExpired as error:
+            self.fail(f"Too slow: {error.stdout.decode().splitlines()[-1]}")
+        times = done.stdout.decode().splitlines()
+        self.assertEqual(len(times), len(texts), done.stderr)
+        for line in times:
+            self.assertLess(float(line.split()[-1]), 8, line)
+
+    def test_a_long_text_is_cut_and_says_so(self):
+        with patch.object(reader, "MAX_TEXT", 5):
+            text, notes = read_text("a.txt", b"123456")
+            self.assertEqual(text, "12345")
+            self.assertIn("Only the first part was read.", notes[0])
+            self.assertEqual(read_text("a.txt", b"12345")[1], [])
+
+    def test_a_file_that_is_too_large(self):
+        with patch.object(reader, "MAX_BYTES", 5):
+            self.assertEqual(read_text("a.txt", b"12345")[0], "12345")
+            with self.assertRaisesMessage(ReadError, "larger than 15 MB"):
+                read_text("a.txt", b"123456")
+
+    def test_a_word_file_that_unpacks_to_very_much(self):
+        # About as much as is allowed, and it was the slowest kind.
+        data = word_with("<w:p/>" * 1_700_000)
+        start = time.monotonic()
+        self.assertEqual(read_text("a.docx", data)[0], "\n".join(LINES))
+        self.assertLess(time.monotonic() - start, 15)
+        with self.assertRaisesMessage(ReadError, "too large"):
+            read_text("a.docx", word_with("<w:p/>" * 1_800_000))
+
+    def test_the_other_parts_of_a_word_file_are_not_unpacked(self):
+        data = word_with(" " * 80_000_000, "word/styles.xml")
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        self.assertEqual(read_text("a.docx", data)[0], "\n".join(LINES))
+        self.assertLess(tracemalloc.get_traced_memory()[1], 10_000_000)
+
+    def test_a_word_file_that_hides_its_size(self):
+        entity = word_with("<w:p><w:r><w:t>&a;</w:t></w:r></w:p>")
+        out = BytesIO()
+        with (
+            zipfile.ZipFile(BytesIO(entity)) as old,
+            zipfile.ZipFile(out, "w") as new,
+        ):
+            xml = old.read("word/document.xml").replace(
+                b"<w:document", b'<!DOCTYPE w [<!ENTITY a "aaaa">]><w:document', 1
+            )
+            new.writestr("word/document.xml", xml)
+        for data in [out.getvalue(), word_with("", kind=zipfile.ZIP_BZIP2)]:
+            with self.assertRaisesMessage(ReadError, "This Word file could not"):
+                read_text("a.docx", data)
 
     def test_many_empty_lines(self):
         start = time.monotonic()
