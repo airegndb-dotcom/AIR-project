@@ -234,6 +234,19 @@ class SharesTests(SimpleTestCase):
             ],
         )
 
+    def test_heirs_who_are_counted_but_take_no_share_are_explained(self):
+        words = " in the list of legal heirs, but only 2 of them take a share under"
+        for law in ("hindu", "isa", "parsi"):
+            with self.subTest(law=law):
+                family = [person("A")], [person("B", wife=1, sons=2)]
+                self.assertEqual(
+                    self.points(*family, heirLaw=law),
+                    [f"Daughter 1 (B): 3 heirs are counted{words} the selected law."],
+                )
+        son = person("A", wife=1, sons=2)
+        self.assertIn(words, self.points([son], heirLaw="muslim")[0])
+        self.assertEqual(self.points([son, person("B")], heirLaw="muslim"), [])
+
     def test_the_list_of_heirs_and_the_shares_are_compared(self):
         muslim = {"heirLaw": "muslim", "heirWife": "Yes", "heirWives": "3"}
         for f, words in [
@@ -438,6 +451,24 @@ class PageTests(Base):
         )
         self.assertNotContains(page, "No heirs are entered.")
         self.assertContains(self.page(self.add(chart())), "No heirs are entered.")
+
+    def test_gaps_who_died_and_the_shares_are_in_their_own_cells(self):
+        dead = person("Sample One", wife=1, sons=2)
+        d = chart([dead, person("Sample Two")], heirPurchaserName="", heirPurchaserDod="")
+        self.sign_in("viewer")
+        page = self.page(self.add(d))
+        cells = [
+            "<dt>Deceased owner (purchaser)</dt><dd>Name not entered (Father)</dd>",
+            "<dt>Date of death</dt><dd>Not entered</dd>",
+            '<td data-label="Status">Deceased (04/03/2015) → 3 legal heirs '
+            "[Wife:1, Sons:2]</td>",
+            '<td class="num" data-label="Effective heirs">3</td>',
+            '<td class="num" data-label="Share"><span><b>1/2</b>'
+            '<small class="under">each 1/6</small></span></td>',
+        ]
+        for cell in cells:
+            with self.subTest(cell=cell):
+                self.assertContains(page, cell, count=1)
 
     def test_nobody_else_can_open_it(self):
         saved = self.add()

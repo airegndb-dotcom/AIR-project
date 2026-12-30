@@ -47,7 +47,10 @@ for (const heirLaw of LAWS) {
   const f = { heirLaw, heirWife: 'Yes', heirPurchaserName: 'Test Owner', heirPurchaserDod: '2024-05-10' };
   cases.push(base(f, [alive('Sample Son')], [alive('Sample Daughter')], { wife: alive('Sample Spouse') }), base({ ...f, heirQ1: 'Wife', heirQ2: 'Rough' }, [died('A', '2021-01-01')], [], { wife: alive('Sample Spouse') }),
     ...['2099-05-10', '20240-05-10', '1700-01-01', '1800-01-01'].map(d => base({ ...f, heirPurchaserDod: d }, [died('A', d)], [died('B', '2015-03-04', d), alive('C')])),
-    base(f, [died('A', '2015-03-04', ''), alive('B')]), base(f, [died('A', '2015-03-04', '')], [died('B', '2015-03-04', '')]), base({ ...f, heirWives: '3', heirBros: '1', heirSis: '1', heirMother: 'Yes' }), base({ ...f, heirWife: 'No', heirSis: '1' }));
+    base(f, [died('A', '2015-03-04', ''), alive('B')]), base(f, [died('A', '2015-03-04', '')], [died('B', '2015-03-04', '')]), base({ ...f, heirWives: '3', heirBros: '1', heirSis: '1', heirMother: 'Yes' }), base({ ...f, heirWife: 'No', heirSis: '1' }),
+    // Heirs who are counted, but do not all take a share; and later generations under Muslim law.
+    base(f, [alive('A')], [died('B', '2015-03-04')]), base({ ...f, heirQ1: 'Mother' }, [died('A', '2015-03-04')], [died('B', '2015-03-04')]), base(f, [died('A', '2015-03-04', '2016-03-04'), died('B', '2015-03-04')]),
+    base(f, [{ name: 'A', gens: [{ dod: '2015-03-04', heirs: { sons: 2 } }, { dod: '2016-03-04', heirs: {} }] }]));
 }
 cases.push(base({ heirLaw: 'muslim', heirQ1: 'Mother', heirWife: 'Yes', heirSis: '2', heirMother: 'Yes' }), base({ heirLaw: 'muslim', heirWife: 'Yes', heirWives: '500', heirMother: 'Yes', heirFather: 'Yes' }, [], many(3)));
 

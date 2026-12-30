@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Building Inspection</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
 <style>
 :root{
   --ink:#1B3350; --ink2:#35506F; --paper:#F7F9FB; --card:#FFFFFF;
@@ -92,6 +91,9 @@ input.ro{background:#f3f5f8;color:#1a2b49;font-weight:700}
 #entries th{font-size:12.5px;text-align:left;color:var(--ink2);font-weight:600;background:var(--steel);padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 #entries td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 #entries td.num{text-align:right;font-variant-numeric:tabular-nums}
+/* The number stays in sight when the table is moved sideways */
+#entries td:first-child,#entries th:first-child{position:sticky;left:0;z-index:1}
+#entries td:first-child{background:var(--card)}
 #entries .lnk,#rateNew{font:inherit;font-size:13px;background:none;border:none;color:var(--ink2);text-decoration:underline;cursor:pointer;padding:2px 6px}
 #entries .lnk.del{color:var(--red)}
 .empty{color:var(--muted);margin:10px 0 0}
@@ -140,6 +142,7 @@ input.gv-locked{background:#eef1f5;color:#1a2b49;font-weight:700;cursor:not-allo
 #tab-inspection>section{grid-column:1}
 #tab-inspection>section:nth-of-type(4){grid-column:2;grid-row:1 / span 3;position:sticky;top:10px}
 #tab-inspection>details{grid-column:1}
+#items th,#items td{padding-left:4px;padding-right:4px}#items .w-desc{min-width:72px}#items .w-type,#items .w-cls{min-width:122px}#items .w-area{min-width:84px}
 }
 @media (min-width:1800px){
 #tab-inspection:not([hidden]){grid-template-columns:minmax(0,1fr) 480px;column-gap:28px}
@@ -287,7 +290,7 @@ body.bi-locked #biLogin{display:flex}
       </select></div></div>
   <div class="grid">
     <div><label for="f_doc">Document no.</label>
-      <input id="f_doc" inputmode="numeric" placeholder="e.g. 422" autocomplete="off"></div>
+      <input id="f_doc" inputmode="numeric" placeholder="e.g. 422" autocomplete="off"><div class="sub warn" id="docNote" role="alert"></div></div>
     <div><label for="f_date">Date of inspection</label><input id="f_date" type="date"></div>
     <div><label for="f_nature">Nature of document</label>
       <select id="f_nature">
@@ -354,7 +357,7 @@ body.bi-locked #biLogin{display:flex}
   <div class="actions">
     <button class="btn" id="addRow">Add component</button>
     <button class="btn" id="resetBtn">Clear all</button>
-    <button class="btn primary" id="saveBtn">Save &amp; Print</button><button class="btn" id="wordBtn">Word report (.docx)</button><span id="saveMsg" class="sub"></span>
+    <button class="btn primary" id="saveBtn">Save &amp; Print</button><button class="btn" id="wordBtn">Word report (.docx)</button><span id="saveMsg" class="sub" role="status"></span>
   </div>
   <p class="formula">Depreciated rate = Rate × (1 − r/100)<sup>n</sup>, where n is the age of the building in years and r is the rate of depreciation in %.</p>
   <div class="outs">
@@ -397,7 +400,7 @@ body.bi-locked #biLogin{display:flex}
 </div>
 </div>
 <div id="report" class="report"></div>
-<div id="toast" class="toast" role="status"></div>
+<div id="toast" class="toast" aria-hidden="true"></div>
 
 <script>
 const LOCS=["Chennai & other Corporations","Within all Municipal Limits","Other locations"];
@@ -475,7 +478,7 @@ function rowHTML(r){
   const basis=t.flat?`<select data-f="basis" aria-label="Kind of area" style="margin-top:6px"><option value="sba"${r.basis==="sba"?" selected":""}>Super built-up</option><option value="carpet"${r.basis==="carpet"?" selected":""}>Carpet area</option></select>`:"";
   return `<tr data-id="${r.id}">
     <td class="w-desc"><input data-f="desc" aria-label="Description" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
-    <td class="w-type"><select data-f="type" aria-label="Building type">${typeOpts}</select><div class="sub">Annexure ${t.ann}</div></td>
+    <td class="w-type"><select data-f="type" aria-label="Building type">${typeOpts}</select><div class="sub">${t.name}. Annexure ${t.ann}</div></td>
     <td class="w-cls"><select data-f="cls" aria-label="Class"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
     <td class="w-area"><input data-f="area" aria-label="Area (sq.ft)" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
     <td class="w-age"><input data-f="age" aria-label="Age (years)" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
@@ -486,6 +489,8 @@ function rowHTML(r){
   </tr>`;
 }
 
+/* The boxes are narrow, so the whole name is written below them */
+const className=k=>`${k.c.code==="—"?"":k.c.code+" · "}${k.c.desc}. Depreciation r = ${k.c.r}%`;
 function calc(r){
   const t=TYPES[r.type],c=t.classes[r.cls]||t.classes[0],loc=+$("#f_loc").value;
   const base=c.rates[loc],n=Math.max(0,parseFloat(r.age)||0),a=Math.max(0,parseFloat(r.area)||0);
@@ -510,7 +515,7 @@ function update(){
   rows.forEach(r=>{
     const tr=document.querySelector(`#items tr[data-id="${r.id}"]`);if(!tr)return;
     const k=calc(r);tA+=k.area;tV+=Math.round(k.val);
-    tr.querySelector('[data-o="r"]').textContent=`Depreciation r = ${k.c.r}%`;
+    tr.querySelector('[data-o="r"]').textContent=className(k);
     tr.querySelector('[data-o="rate"]').textContent=`₹ ${inr(k.base)}`;
     tr.querySelector('[data-o="dep"]').innerHTML=`₹ ${inr(k.dep)}<div class="sub">× ${k.factor.toFixed(4)} (n = ${k.n})</div>`;
     tr.querySelector('[data-o="val"]').textContent=`₹ ${inr(Math.round(k.val),0)}`;
@@ -649,9 +654,14 @@ $("#items tbody").addEventListener("focusout",e=>{
   const v=expandDesc(e.target.value);
   if(v!==e.target.value){e.target.value=v;rows.find(x=>x.id==e.target.closest("tr").dataset.id).desc=v;}
 });
+function mayRemove(list,id){
+  const i=list.findIndex(x=>x.id==id),r=list[i];
+  return !r||!(r.desc||r.area)||confirm(`Remove component ${i+1}${r.desc?" ("+r.desc+")":""}?`);
+}
 $("#items tbody").addEventListener("click",e=>{
   if(!e.target.classList.contains("rm"))return;
   const id=e.target.closest("tr").dataset.id;
+  if(!mayRemove(rows,id))return;
   rows=rows.filter(x=>x.id!=id);render();
 });
 $("#addRow").onclick=()=>{rows.push(newRow());render();};
@@ -691,6 +701,7 @@ function buildReport(){
     <tr><th>Extent (sq.ft)</th><th>Guideline value (₹/sq.ft)</th><th>Land value (₹)</th><th>Built-up area (sq.ft)</th><th>Building value (₹)</th><th>Total value (₹)</th></tr>
     <tr><td class="n">${ar(S.ext)}</td><td class="n">${inr(S.gv)}</td><td class="n">${inr(S.land,0)}</td><td class="n">${ar(S.area)}</td><td class="n">${inr(S.bldg,0)}</td><td class="n"><b>${inr(S.total,0)}</b></td></tr>
   </table>
+  ${shareInfo().f!==1?`<div class="formula valnote">The land, building and total values here are for the share of ${shareInfo().txt.replace(" share","")}. The full values are ₹ ${inr(S.landFull,0)} and ₹ ${inr(S.bldgFull,0)}.</div>`:""}
   <h3 class="rh">Building components</h3>
   <table>
     <colgroup><col style="width:4%"><col style="width:12%"><col style="width:16%"><col style="width:17%"><col style="width:9%"><col style="width:5%"><col style="width:9%"><col style="width:5%"><col style="width:10%"><col style="width:13%"></colgroup>
@@ -708,14 +719,14 @@ function buildReport(){
   <tr><td><b>Total</b></td><td class="n"><b>${inr(S.total,0)}</b></td><td class="n${lowFlags(S).tot?" low":""}"><b>${inr(S.doc,0)}</b></td></tr></table>
   ${S.short?`<table class="chk">${feeRows(S).map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join("")}
   <tr><td colspan="2">Rupees ${words(S.pay)} Only</td></tr></table>`:`<table class="chk"><tr><td><b>Calculation is correct. Return the document to the party.</b></td></tr></table>`}`:""}
-  <div class="formula">Depreciated rate = Rate × (1 − r/100)<sup>n</sup>, where n is the age of the building in years and r is the rate of depreciation in %.</div>
+  <div class="formula">Depreciated rate = Rate × (1 − r/100)<sup>n</sup>, where n is the age of the building in years and r is the rate of depreciation in %. Each value is worked out in full and rounded only when it is printed.</div>
   <div class="signed"><div><div class="line"></div>Signed by<br><b>${SIGNED.name}</b><br>${SIGNED.title}<br>${SIGNED.office}</div></div>`;
 }
 
 let toastT;
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2600);}
 function doReset(){
-  newRates();
+  newRates();entryOf="";docRight();
   document.querySelectorAll("section input,section textarea").forEach(i=>i.value="");
   $("#f_loc").value="0";$("#f_nature").value="sale";$("#f_share").checked=false;$("#shareBox").hidden=true;$("#f_date").valueAsDate=new Date();
   setDoc("");$("#f_village").value="";$("#f_btype").value="house";fillStreets();$("#streetNote").textContent="";$("#f_street").dataset.cls="";
@@ -763,7 +774,7 @@ function docFull(){return docRaw?`${docRaw}/${docYear()}`:"";}
 function showDoc(){const i=$("#f_doc");if(document.activeElement===i)return;i.value=docFull();i.classList.toggle("done",!!docRaw);}
 function setDoc(v){docRaw=String(v||"").replace(/\D/g,"");showDoc();}
 $("#f_doc").addEventListener("focus",e=>{e.target.value=docRaw;e.target.classList.remove("done");});
-$("#f_doc").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"");docRaw=e.target.value;});
+$("#f_doc").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"");docRaw=e.target.value;docRight();});
 $("#f_doc").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();}});
 $("#f_doc").addEventListener("blur",showDoc);
 $("#f_date").addEventListener("change",showDoc);$("#f_date").addEventListener("input",()=>{newRates();update();});
@@ -825,7 +836,8 @@ fillVillages();
 
 /* Entries */
 const KEY="building-inspection-entries";
-let entries=[];
+let entries=[],entryOf=""; /* entryOf: the saved entry that the form shows, so saving it again needs no question */
+function forAll(){let on=false;try{on=!!window.parent.document.getElementById("srvData");}catch(_){}return on?"\n\nIt is removed for your whole office.":"";}
 try{entries=JSON.parse(localStorage.getItem(KEY))||[];}catch(e){entries=[];}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(entries));return true;}catch(e){return false;}}
 
@@ -848,10 +860,16 @@ function renderEntries(){
   </tr>`).join("");
 }
 
+/* The message stands at the field, because the button is far below it */
+function docWrong(text){
+  const f=$("#f_doc");$("#docNote").textContent=text;f.setAttribute("aria-invalid","true");f.setAttribute("aria-describedby","docNote");
+  $("#saveMsg").textContent="";f.scrollIntoView({block:"center"});f.focus();
+}
+function docRight(){const f=$("#f_doc");$("#docNote").textContent="";f.removeAttribute("aria-invalid");f.removeAttribute("aria-describedby");}
 $("#saveBtn").onclick=()=>{
   const msg=$("#saveMsg");
   try{
-    if(!docRaw){msg.innerHTML='<span class="warn">Enter a document no. before saving.</span>';$("#f_doc").focus();return;}
+    if(!docRaw)return docWrong("Nothing was saved. Enter the document no., then press Save & Print again.");
     document.activeElement&&document.activeElement.blur();
     let area=0,value=0;rows.forEach(r=>{const k=calc(r);area+=k.area;value+=Math.round(k.val);});
     const S=summary();
@@ -859,9 +877,10 @@ $("#saveBtn").onclick=()=>{
       village:$("#f_village").value,street:$("#f_street").value,cls:$("#f_street").dataset.cls||"",gv:$("#f_gv").value,extent:$("#f_extent").value,dland:$("#f_dland").value,dbldg:$("#f_dbldg").value,comp:S.comp,nature:$("#f_nature").value,share:$("#f_share").checked,sn:$("#f_sn").value,sd:$("#f_sd").value,
       rows:JSON.parse(JSON.stringify(rows)),area,value,land:S.land,total:S.total,saved:Date.now(),...(rateUsed?{rates:rateUsed.key}:{})};
     const i=entries.findIndex(x=>x.docFull===e.docFull);
+    if(i>=0&&entryOf!==e.docFull&&!confirm(`${e.docFull} is already saved. Replace it with what is on screen?`))return docWrong(`Nothing was saved. ${e.docFull} is in Entries already. Enter another number, or open it there.`);
     const verb=i>=0?"updated":"saved";
     if(i>=0)entries[i]=e;else entries.unshift(e);
-    const stored=persist();renderEntries();rateOf=e.rates||OWN_RATES;
+    const stored=persist();renderEntries();rateOf=e.rates||OWN_RATES;entryOf=e.docFull;
     const m=`Entry ${e.docFull} ${verb}.`+(stored?"":" (Browser storage is blocked here, so it will be lost on reload. Open the file directly in Chrome/Edge to keep entries.)");
     msg.textContent=m;toast(`Entry ${e.docFull} ${verb}`);
     buildReport();
@@ -882,6 +901,9 @@ $("#entries tbody").addEventListener("click",ev=>{
   const o=pr!==undefined?pr:ev.target.dataset.open;
   if(o!==undefined){
     const e=entries[o];
+    /* A click by the office page comes after its own question */
+    if(ev.isTrusted&&window.__biBusy()&&!confirm(`Open ${e.docFull}?\n\nIt replaces the inspection form, which is not saved. To keep that, press Cancel and use Save & Print first.`))return;
+    docRight();entryOf=e.docFull;
     $("#f_date").value=e.date;setDoc(e.doc);$("#f_loc").value=e.loc;$("#f_nature").value=e.nature||"sale";$("#f_share").checked=!!e.share;$("#shareBox").hidden=!e.share;$("#f_sn").value=e.sn||"";$("#f_sd").value=e.sd||"";$("#f_btype").value=Array.isArray(e.btype)?e.btype[0]:(e.btype||"house");
     $("#f_village").value=e.village||"";fillStreets();$("#f_street").value=e.street||"";$("#f_street").dataset.cls=e.cls||"";
     $("#f_gv").value=e.gv||"";$("#f_extent").value=e.extent||"";$("#f_dland").value=e.dland||"";$("#f_dbldg").value=e.dbldg||"";$("#streetNote").textContent=e.cls?`Guideline value ₹ ${inr(e.gv||0,0)}/sq.ft · ${e.cls}`:"";
@@ -889,7 +911,7 @@ $("#entries tbody").addEventListener("click",ev=>{
     switchTab("inspection");
     if(pr!==undefined){buildReport();window.print();}
   }
-  if(d!==undefined&&confirm(`Delete entry ${entries[d].docFull}?`)){entries.splice(d,1);persist();renderEntries();}
+  if(d!==undefined&&confirm(`Delete entry ${entries[d].docFull}?`+forAll())){entries.splice(d,1);persist();renderEntries();}
 });
 
 /* Tabs */
@@ -957,7 +979,7 @@ rows=[newRow()];render();showDoc();renderEntries();
     const basis=t.flat?`<select data-f="basis" aria-label="Kind of area" style="margin-top:6px"><option value="sba"${r.basis==="sba"?" selected":""}>Super built-up</option><option value="carpet"${r.basis==="carpet"?" selected":""}>Carpet area</option></select>`:"";
     return `<tr data-id="${r.id}">
       <td class="w-desc"><input data-f="desc" aria-label="Description" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
-      <td class="w-type"><select data-f="type" aria-label="Building type">${typeOpts}</select><div class="sub">Annexure ${t.ann}</div></td>
+      <td class="w-type"><select data-f="type" aria-label="Building type">${typeOpts}</select><div class="sub">${t.name}. Annexure ${t.ann}</div></td>
       <td class="w-cls"><select data-f="cls" aria-label="Class"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
       <td class="w-area"><input data-f="area" aria-label="Area (sq.ft)" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
       <td class="w-age"><input data-f="age" aria-label="Age (years)" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
@@ -970,7 +992,7 @@ rows=[newRow()];render();showDoc();renderEntries();
     ck.forEach(r=>{
       const tr=$(`#ckItems tr[data-id="${r.id}"]`);if(!tr)return;
       const k=ckCalc(r);tA+=k.area;tV+=Math.round(k.val);
-      tr.querySelector('[data-o="r"]').textContent=`Depreciation r = ${k.c.r}%`;
+      tr.querySelector('[data-o="r"]').textContent=className(k);
       tr.querySelector('[data-o="rate"]').textContent=`₹ ${inr(k.base)}`;
       tr.querySelector('[data-o="dep"]').innerHTML=`₹ ${inr(k.dep)}<div class="sub">× ${k.factor.toFixed(4)} (n = ${k.n})</div>`;
       tr.querySelector('[data-o="val"]').textContent=`₹ ${inr(Math.round(k.val),0)}`;
@@ -1011,7 +1033,7 @@ rows=[newRow()];render();showDoc();renderEntries();
   });
   $("#ckItems tbody").addEventListener("click",e=>{
     if(!e.target.classList.contains("rm"))return;
-    const id=e.target.closest("tr").dataset.id;ck=ck.filter(x=>x.id!=id);render();
+    const id=e.target.closest("tr").dataset.id;if(!mayRemove(ck,id))return;ck=ck.filter(x=>x.id!=id);render();
   });
   $("#ckAdd").onclick=()=>{ck.push(newCk());render();};
   $("#ckReset").onclick=()=>{if(!confirm("Clear the Check worksheet?"))return;ck=[newCk()];["ck_doc","ck_dland","ck_gv","ck_ext"].forEach(i=>$("#"+i).value="");render();};
@@ -1105,9 +1127,14 @@ document.addEventListener("wheel",e=>{
 /* Keeps the unfinished inspection form when the page is reloaded. */
 (function(){
   const K="sheetSave.inspection",F=["date","loc","btype","village","street","gv","extent","dland","dbldg","nature","sn","sd"];
-  const get=()=>{const o={doc:docRaw,cls:$("#f_street").dataset.cls||"",share:$("#f_share").checked,rows:rows.map(({id,...r})=>r)};F.forEach(f=>o[f]=$("#f_"+f).value);if(rateOf)o.rates=rateOf;return o;};
+  const get=()=>{const o={doc:docRaw,cls:$("#f_street").dataset.cls||"",share:$("#f_share").checked,rows:rows.map(({id,...r})=>r)};F.forEach(f=>o[f]=$("#f_"+f).value);if(rateOf)o.rates=rateOf;if(entryOf)o.entry=entryOf;return o;};
   const sig=o=>JSON.stringify({...o,date:""});
   const base=sig(get());let last=JSON.stringify(get()),timer=null;
+  /* Something is typed that is not one of the saved entries */
+  window.__biBusy=()=>{
+    const o=get(),t=x=>String(x??"");if(sig(o)===base)return false;
+    return !entries.some(e=>["doc",...F].every(k=>k==="btype"||t(e[k])===t(o[k]))&&!!e.share===o.share&&e.rows.length===o.rows.length&&e.rows.every((r,i)=>["desc","type","cls","area","basis","age"].every(k=>t(r[k])===t(o.rows[i][k]))));
+  };
   function stop(){try{return !!window.parent.__svStop;}catch(e){return false;}}
   window.__biSave=function(){
     clearTimeout(timer);if(stop())return;
@@ -1123,7 +1150,7 @@ document.addEventListener("wheel",e=>{
       setDoc(e.doc);$("#f_share").checked=!!e.share;$("#shareBox").hidden=!e.share;$("#f_street").dataset.cls=g(e.cls);
       if(e.cls)$("#streetNote").textContent=`Guideline value ₹ ${inr(parseFloat(e.gv)||0,0)}/sq.ft · ${e.cls}`;
       const r=e.rows.filter(x=>TYPES[x.type]).map(x=>({desc:g(x.desc),type:x.type,cls:x.cls,area:g(x.area),basis:x.basis==="carpet"?"carpet":"sba",age:g(x.age),id:++uid}));
-      rows=r.length?r:[newRow()];if(e.rates)keepRates(e.rates,e.date);render();last=JSON.stringify(get());
+      rows=r.length?r:[newRow()];if(e.rates)keepRates(e.rates,e.date);entryOf=g(e.entry);render();last=JSON.stringify(get());
     }
   }catch(e){}
   ["input","change","click"].forEach(t=>document.addEventListener(t,()=>{clearTimeout(timer);timer=setTimeout(window.__biSave,400);},true));
@@ -1150,8 +1177,9 @@ document.addEventListener("wheel",e=>{
     const nm=(r,i)=>`${i+1}${r.desc?" ("+expandDesc(r.desc)+")":""}`,list=f=>rows.map((r,i)=>f(r)?nm(r,i):"").filter(Boolean).join(", ");
     if(!rows.length)p.push("No building component is entered.");
     const a=list(r=>!(parseFloat(r.area)>0)),g=list(r=>r.age===""),l=list(r=>r.type==="lig"&&calc(r).area>1500);
-    if(a)p.push(`Component ${a}: area is not entered, so the value is 0.`);
+    if(a)p.push(`Component ${a}: area is not entered or not above 0, so the value is 0.`);
     if(g)p.push(`Component ${g}: age is not entered, so no depreciation is applied.`);
+    const o=list(r=>parseFloat(r.age)<0);if(o)p.push(`Component ${o}: age is below zero and is counted as 0.`);
     if(l)p.push(`Component ${l}: LIG type above 1500 sq.ft. Consider HIG.`);
     if($("#f_share").checked&&(!shareInfo().ok||$("#f_sn").value===""||$("#f_sd").value===""))p.push("Share is ticked but the fraction is missing or not valid, so the full value is used.");
     const L=$("#f_dland").value!=="",B=$("#f_dbldg").value!=="";
@@ -1167,6 +1195,7 @@ document.addEventListener("wheel",e=>{
     b+=W.table(info,{w:[3000,6638],label:1});
     if(pts.length)b+=W.para("Points to check before using this report","Heading1")+pts.map(W.bullet).join("");
     b+=W.para("1. Valuation","Heading1")+W.table(grid(R.querySelector("table.val")),{w:[1300,1700,1700,1500,1700,1738],num:[1,2,3,4,5],head:1});
+    if(R.querySelector(".valnote"))b+=W.para("")+W.para(T(R.querySelector(".valnote")));
     const comp=[...R.querySelectorAll("table")].find(t=>t.tFoot),c=grid(comp);
     b+=W.para("2. Building components","Heading1")+W.table(c,{w:[400,1100,1380,1330,1120,560,960,520,960,1308],num:[4,5,6,7,8,9],head:1,total:[c.length-1],keepEnd:1,sz:16});
     b+=W.para("3. Total value, stamp duty and registration fee","Heading1");
@@ -1178,7 +1207,7 @@ document.addEventListener("wheel",e=>{
       const v=grid(chk[0]);b+=W.table(v,{w:[4038,2800,2800],num:[1,2],head:1,total:[v.length-1]})+W.para("");
       const f=grid(chk[1]);b+=f.length>1?W.table(f,{w:[6038,3600],num:[1],total:f.map((r,i)=>/^(Compounding fee|Total payable)/.test(r[0])?i:-1)}):W.para(f[0][0]);
     }
-    b+=W.para("")+W.para(inner(R.querySelector(".formula")," "))+W.para("")+W.lead("");
+    b+=W.para("")+W.para(inner(R.querySelector(".formula:not(.valnote)")," "))+W.para("")+W.lead("");
     const s=inner(R.querySelector(".signed"),"\u0001").split("\u0001");s.forEach((x,i)=>b+=(i<s.length-1?W.lead:W.para)(x));
     return{b,pts};
   }

@@ -1,10 +1,12 @@
 import json
+import re
 import tempfile
 import uuid
 from datetime import timedelta
 from pathlib import Path
 from threading import Barrier, Thread
 
+from django.conf import settings
 from django.db import connection
 from django.test import Client, TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.urls import reverse
@@ -402,7 +404,8 @@ class SheetStoreTests(Base):
         kept = "The figures do not follow the dates."
         year = "The year of the {} date cannot be right. " + kept
         long = "The dates give a term of more than 999 years. " + kept
-        notes = [order, long]
+        none = "The start and end dates are not entered. " + kept
+        notes = [order, long, none, "The dates cannot be used. " + kept]
         notes += [x.format(n) for x in (missing, year) for n in ("start", "end")]
         first = "2026-04-01"
         for number, (start, end, note) in enumerate(
@@ -413,7 +416,7 @@ class SheetStoreTests(Base):
                 (first, "", missing.format("end")),
                 (first, None, missing.format("end")),
                 ("", first, missing.format("start")),
-                ("", "", ""),
+                ("", "", none),
                 (first, "20290-03-31", year.format("end")),
                 ("20260-04-01", "20290-03-31", year.format("start")),
                 ("1899-12-31", "2027-03-31", year.format("start")),
@@ -421,6 +424,8 @@ class SheetStoreTests(Base):
                 (first, "3026-03-30", ""),
                 (first, "3026-03-31", long),
                 ("9998-01-01", "9999-12-31", ""),
+                (first, "9999-12-31", long),
+                (first, "2027-02-30", "The dates cannot be used. " + kept),
                 (first, "x", year.format("end")),
             ]
         ):
@@ -435,6 +440,37 @@ class SheetStoreTests(Base):
                     self.assertContains(page, text, count=int(text == note))
         SheetItem.objects.update(data=data | {"text": '{"v":1,"d":{"f":[]}}'})
         self.assertEqual(self.client.get(reverse("records")).status_code, 200)
+
+    def test_a_lease_with_example_figures_is_marked(self):
+        dates = {"inStartDate": "2026-04-01", "inEndDate": "2027-03-31"}
+        # The values that the sheet starts with, taken from the sheet itself.
+        sheet = (settings.BASE_DIR.parent / "src/sheet.html").read_text("utf-8")
+        original = sheet.split("var ORIGINAL = {")[1].split("};")[0]
+        extent, rent, rate = (
+            re.search(rf"\b{name}:([0-9.]+)", original)[1]
+            for name in ("leaseExtent", "monthlyRent", "maintRate")
+        )
+        start = {"inLeaseExtent": extent, "inMonthlyRent": rent, "inMaintRate": rate}
+        start |= {"inMaintMode": "extent"}
+        every = "Lease Extent, Monthly Rent, Maintenance Rate"
+        for number, (changes, left) in enumerate(
+            [
+                ({}, every),
+                ({"inMonthlyRent": "25000"}, "Lease Extent, Maintenance Rate"),
+                ({"inMaintMode": "fixed"}, "Monthly Rent"),
+                (dict.fromkeys(start, "1"), ""),
+                (dict.fromkeys(start, ["x"]), ""),
+                ({"inEndDate": ""}, every),
+            ]
+        ):
+            text = json.dumps({"v": 1, "d": {"f": dates | start | changes}})
+            data = {"tab": "lease", "title": f"Lease {number}", "text": text}
+            self.add(sheetstore.RECORD, data)
+            page = self.client.get(reverse("records"), {"q": f"Lease {number}"})
+            with self.subTest(changes=changes):
+                said = re.findall(r"Still example figures: (.*?)\.", page.content.decode())
+                self.assertEqual(said, [left] if left else [])
+        self.assertContains(page, "The end date is missing, so the figures do not")
 
     def test_old_entries_are_left_out_unless_opened(self):
         first = self.add()

@@ -713,20 +713,50 @@ def _examples(c):
     return out
 
 
+def _said(people, one, many):
+    """One point about these people, or none if there are none."""
+    who = [p.label + (f" ({p.name})" if p.name else "") for p in people]
+    return [f"{', '.join(who)}: {many if len(who) > 1 else one}"] if who else []
+
+
 def _points(c, rows):
     if not c.owner:
         return []
+    names = _said(
+        [p for p in c.family if not p.name],
+        "name is not entered.",
+        "names are not entered.",
+    )
+    return [
+        *_owner_points(c),
+        *_branch_points(c),
+        *_death_points(c),
+        *names,
+        *_list_points(c, rows),
+        *_number_points(c),
+    ]
+
+
+def _owner_points(c):
     out = []
-
-    def add(people, one, many):
-        if people:
-            who = [p.label + (f" ({p.name})" if p.name else "") for p in people]
-            out.append(f"{', '.join(who)}: {many if len(who) > 1 else one}")
-
-    dead = [p for p in c.family if not p.alive]
-    kids = [p for p in dead if p.child]
     if examples := _examples(c):
         out.append(f"Still example figures: {', '.join(examples)}.")
+    if not c.owner_name:
+        out.append("The name of the deceased owner is not entered.")
+    if not c.died:
+        dead = any(not p.alive for p in c.family)
+        out.append(
+            "The owner’s date of death is not entered"
+            + (", so the order of deaths cannot be checked." if dead else ".")
+        )
+    if _bad_date(c.died):
+        out.append(f"The owner’s date of death cannot be right: {_dmy(c.died)}.")
+    return out
+
+
+def _branch_points(c):
+    """The heirs of a child who died: how many are listed, and how many take a share."""
+    kids = [p for p in c.kids if not p.alive]
 
     def sons_kids(p):
         heirs = p.chain[0]["heirs"]
@@ -734,24 +764,14 @@ def _points(c, rows):
 
     # Muslim law: children of sons stand in only when no child is alive. Otherwise a
     # note under the shares explains it.
-    stand = not any(p.alive for p in c.kids) and any(map(sons_kids, kids))
+    stand = len(kids) == len(c.kids) and any(map(sons_kids, kids))
+    if c.law != "muslim":
+        takers = {p: p.takers(c.law, c.man) for p in kids}
+    else:
+        takers = {p: sons_kids(p) if stand else None for p in kids}
 
-    def takers(p):
-        if c.law != "muslim":
-            return p.takers(c.law, c.man)
-        return sons_kids(p) if stand else 1
-
-    if not c.owner_name:
-        out.append("The name of the deceased owner is not entered.")
-    if not c.died:
-        out.append(
-            "The owner’s date of death is not entered"
-            + (", so the order of deaths cannot be checked." if dead else ".")
-        )
-    if _bad_date(c.died):
-        out.append(f"The owner’s date of death cannot be right: {_dmy(c.died)}.")
-    add(
-        [p for p in kids if not p.count],
+    out = _said(
+        [p for p in kids if not p.count and not takers[p]],
         "marked deceased, but no heirs are entered. This branch is counted as 0 heirs "
         "and has no share in the table.",
         "marked deceased, but no heirs are entered. These branches are counted as 0 "
@@ -761,13 +781,30 @@ def _points(c, rows):
         "heirs are entered and counted, but none of them takes a share under the "
         "selected law, so "
     )
-    add(
-        [p for p in kids if p.count and not takers(p)],
+    out += _said(
+        [p for p in kids if p.count and takers[p] == 0],
         start + "this branch is not in the share table.",
         start + "these branches are not in the share table.",
     )
+    for p in kids:
+        n, share = p.count, takers[p]
+        if not share or share == n:
+            continue
+        if len(p.gone()) > 1:
+            but = f"the share table counts the children of this son: {share}."
+        else:
+            but = f"only {share} of them take{'s' if share == 1 else ''} a share under "
+            but += "the selected law."
+        heirs = "heir is" if n == 1 else "heirs are"
+        text = f"{n} {heirs} counted in the list of legal heirs, but {but}"
+        out += _said([p], text, text)
+    return out
+
+
+def _death_points(c):
+    dead = [p for p in c.family if not p.alive]
     start = "marked “Surviving” and also marked deceased. The share table treats "
-    add(
+    out = _said(
         [p for p in dead if not p.child],
         start + "this person as surviving.",
         start + "them as surviving.",
@@ -778,36 +815,41 @@ def _points(c, rows):
             "death before the owner. "
         )
         # Compared as text, like the sheet does.
-        add(
-            [p for p in kids if p.chain[0]["date"] and p.chain[0]["date"] >= c.died],
+        out += _said(
+            [p for p in dead if p.child and p.chain[0]["date"] >= c.died],
             start + "The share may pass to different heirs.",
             start + "These shares may pass to different heirs.",
         )
-    add(
+    out += _said(
         [p for p in dead if not p.chain[0]["date"]],
         "date of death is not entered.",
         "dates of death are not entered.",
     )
     end = " also died, but a date of death is not entered."
-    add(
+    out += _said(
         [p for p in dead if any(not step["date"] for step in p.gone()[1:])],
         "a later generation has" + end,
         "later generations have" + end,
     )
-    add(
+    out += _said(
         [p for p in dead if any(_bad_date(step["date"]) for step in p.gone())],
         "a date of death cannot be right.",
         "dates of death cannot be right.",
     )
-    add(
-        [p for p in c.family if not p.name],
-        "name is not entered.",
-        "names are not entered.",
-    )
+    return out
+
+
+def _wives(c):
+    """The sheet asks for the number of wives only for a Muslim man."""
+    return c.wives if c.law == "muslim" and c.man and c.spouse else None
+
+
+def _list_points(c, rows):
+    """The list of legal heirs and the share table are made separately."""
     shared = [row[0] for row in rows]
     parents = [c.solo[k] for k in ("mother", "father") if k in c.solo]
     start = "counted in the list of legal heirs, but "
-    add(
+    out = _said(
         [p for p in parents if p.label not in shared],
         start + "takes no share under the selected law.",
         start + "take no share under the selected law.",
@@ -817,13 +859,19 @@ def _points(c, rows):
             f"The share table also gives a share to the {_siblings(c)}. The list of "
             "legal heirs does not count them."
         )
-    wives = c.wives if c.law == "muslim" and c.man and c.spouse else None
-    if wives and wives > 1:
+    if (_wives(c) or 0) > 1:
         out.append(
-            f"The shares are for {wives} wives, but the list of legal heirs counts one "
-            "wife."
+            f"The shares are for {c.wives} wives, but the list of legal heirs counts "
+            "one wife."
         )
-    used = (c.bros, c.sis, wives, *(sum(p.sex == s for p in c.kids) for s in "MF"))
+    return out
+
+
+def _number_points(c):
+    """Numbers that the sheet does not use as they were typed."""
+    out = []
+    sons, daughters = (sum(p.sex == sex for p in c.kids) for sex in "MF")
+    used = (c.bros, c.sis, _wives(c), sons, daughters)
     for (name, label), n in zip(TYPED_NUMBERS.items(), used, strict=True):
         text = c.typed[name]
         if text and n is not None and float(text) != n:
@@ -858,8 +906,7 @@ def work_out(data):
         "property": c.property,
         "brothers": c.bros,
         "sisters": c.sis,
-        # The sheet asks for this only for a Muslim man.
-        "wives": c.wives if c.law == "muslim" and c.man and c.spouse else None,
+        "wives": _wives(c),
         "value": _money(c.value) if c.value else "",
         "family": [
             {
