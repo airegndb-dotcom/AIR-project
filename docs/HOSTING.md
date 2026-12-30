@@ -26,6 +26,7 @@ PostgreSQL's programs is harmless.
 
 - A server that only administrators can sign in to. Any other login on it could
   pretend to be Caddy.
+- At least 4 GB of memory. Reading one document may use up to 2.5 GB.
 - A domain name that points to it. Open only ports 80 and 443, and SSH for yourself.
 - Disk encryption, if the provider offers it. The database and backups hold real names.
 
@@ -154,7 +155,7 @@ waitress-serve --listen=127.0.0.1:8000 \
   header names are separated by a space, not a comma, so the quotes are needed.
 - **Body size:** 16 MB, the largest document (15 MB) and its form. Caddy has the same limit.
   A larger upload is refused. The visitor can see `502` instead of `413`; that is no fault.
-- **16 threads:** the server reads one document at a time, which can take minutes for a
+- **16 threads:** the server reads one document at a time, for up to 2 minutes for a
   long scan. Every other upload waits its turn and holds a thread meanwhile. With the
   default of 4, four uploads would stop the whole site; with 16 it takes sixteen. Waiting
   threads cost little, and use at most 16 of PostgreSQL's 100 connections. If the log
