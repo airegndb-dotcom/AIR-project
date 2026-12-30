@@ -177,6 +177,11 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('a refused token is named and does not hold back the next one', /TP\/71/.test(await tokens(officer)) && !/TP\/70/.test(await tokens(officer)), await tokens(officer));
     ok('closing then asks first', await staff.asksToClose(), staff.asked);
     await tokenList(false);
+    await staff.saved();
+    const badEntry = change => staff.frame.evaluate(change => { const k = 'villivakkamSavedEntries', l = JSON.parse(localStorage.getItem(k) || '[]'); localStorage.setItem(k, JSON.stringify(change ? [...l, { tp: 'TP/78/2026' }] : l.filter(x => x.tp !== 'TP/78/2026'))); }, change);
+    await badEntry(true); await staff.says('srvState', 'NOT SAVED: TP/78/2026. This entry could not be understood');
+    ok('also when the refused entry is small', await staff.asksToClose(), staff.asked);
+    await badEntry(false); await staff.saved(); await tokenList(true); await staff.says('srvState', 'NOT SAVED: TP/70/2026'); await tokenList(false);
     ok('closing right after a change of a shared list asks first', await staff.asksToClose(), staff.asked);
     await staff.saved();
 
@@ -424,9 +429,11 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       ok('also in the Work List', true);
 
       // The answer to a save is lost, and then someone else signs in on this browser.
-      let first = 0; await me.context.route(store, async r => { if (first++) return r.fallback(); await r.fetch(); await r.abort(); });
+      let arrived, blocked = true;
+      const lost = new Promise(done => { arrived = done; });
+      const loses = async r => { if (!blocked) return r.fallback(); if (arrived) { await r.fetch(); arrived(); arrived = null; } await r.abort(); };
       await signIn('officer'); await signIn('staff'); // so that the page has worked with a renewed login before
-      await me.tab('lease'); await me.type('lrLessor', 'Lost answer'); await me.page.waitForTimeout(100); await signIn('officer');
+      await me.tab('lease'); await me.saved(); await me.context.route(store, loses); await me.type('lrLessor', 'Lost answer'); await lost; await signIn('officer'); blocked = false;
       await me.type('lrLessor', 'Lost answer, and more'); await me.says('srvState', 'Someone else has signed in');
       await work(me); await openRow(me, 'TP/100000021'); await put(me, 'floor', 'By the wrong login'); await me.says('upState', 'Someone else has signed in');
       ok('nothing is saved for another login', true);
@@ -439,7 +446,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       // Two windows of one person. The older one is closed right after typing.
       const newer = await login('staff'); await newer.page.close(); newer.page = await me.context.newPage();
       await newer.sheet(); await newer.tab('lease'); await newer.type('lrLessor', 'From the newer window'); await newer.saved();
-      await me.type('lrLessor', 'From the older window'); await me.page.waitForTimeout(420);
+      await me.type('lrLessor', 'From the older window');
       ok('closing the older window right after typing asks first', await me.asksToClose(), me.asked);
       await me.says('srvState', 'You, in another window, also changed'); await newer.page.close();
       await me.frame.click('#srvState button:has-text("Keep mine")'); await me.saved();
