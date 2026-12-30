@@ -21,6 +21,7 @@ from .patterns import (
     NOT_AN_AREA,
     NOT_A_VILLAGE,
     NOT_THIS,
+    PART_SOLD,
     PERSON,
     PROPERTY,
     ROAD,
@@ -279,12 +280,12 @@ def _areas(text):
     for match in re.finditer(AREA, folded, re.I):
         between = folded[end : match.start()]
         same = end and re.fullmatch(
-            r"\s*[(\[]?\s*(?:(?:or|i\.?\s?e\.?|equal\s+to|equivalent\s+to|அதாவது|இதற்கு)[\s,=/(]"
-            r"|[=/(])?[\s(]*",
+            r"\s*(?:[,(\[]?\s*(?:or|i\.?\s?e\.?|equal\s+to|equivalent\s+to|அதாவது|இதற்கு)[\s,=/(]"
+            r"|[=/(\[])[\s(]*",
             between[:40],
             re.I,
         )
-        if same and re.search(r"\S", between):
+        if same:
             end = match.end()
             continue  # the extent before it in another unit
         before, after = between[-80:].split("\n\n")[-1], folded[match.end() :][:30]
@@ -301,13 +302,13 @@ def _areas(text):
             continue
         if re.search(r"\bout\s+of\s*(?:(?:the|a|an|total|extent|of)\s+){0,5}$", before, re.I):
             group = total
-        elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:super\s*)?(?:built|plinth|carpet)", after):
+        elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:super\s*)?(?:built|plinth|carpet|கட்ட)", after):
             group = built
         elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:undivided|uds)\b", after):
             group = share
         elif of_building:
             group = built
-        elif of_share or any(w[1] for w in words):
+        elif of_share or any(w[1] for w in words) or PART_SOLD.search(before):
             group = share
         elif re.search(r"(?:\btotal(?:\s+extent)?|\bin\s+all|மொத்த\S*)[\s:,]*(?:of\s+)?$", before, re.I):
             group = whole
@@ -453,7 +454,7 @@ def find_details(text):
         rf"(?:\bR\.?\s*S\.?|\bS\.?\s*F\.?|(?<!town )\b(?:re-?\s?)?survey){NO}"
         rf"|(?<!T\.)(?<!T\. )(?<!T)\bS\.?{NO}(?=\s*[:\-]?\s*\d+\s?/)"
         rf"|(?:(?<=old )|(?<=new ))s\.\s?{NO}"
-        rf"|(?<!நகர )(?<!டவுன் )(?:சர்வெ|நில\s*அளவை|புல|(?<!ந\.)ச\.){TA_NO}"
+        rf"|(?<!நகர )(?<!டவுன் )(?:சர்வெ|நில\s*அளவை|புல|(?<!ந\.)ச\.){TA_NO}|க\.\s?ச\."
     )
     extents, built, unclear, total = _areas(prose)
     for name, title, label in [("ts", "T.S. No.", town), ("sno", "Survey No.", survey)]:
@@ -468,7 +469,8 @@ def find_details(text):
     out["floor"], flats = _floor(prose)
     if flats:
         notes.append("There are more flats in this file: " + ", ".join(flats[:8]) + ".")
-    out["ref"] = _label(labelled, r"(?:apartment|building|project)(?:\s+name)?")
+    name = _label(labelled, r"(?:apartment|building|project)(?:\s+name)?")
+    out["ref"] = "" if re.search(AREA, name, re.I) else name
     if not in_schedule and any(out[n] for n in ("village", "street", "ts", "sno", "extent")):
         notes.append(
             "No schedule of property was found. The place and the extent come from the"

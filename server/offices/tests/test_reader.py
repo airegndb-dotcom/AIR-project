@@ -302,6 +302,7 @@ class DeedTests(SimpleTestCase):
             ("Rs. 4,500 per 1 sq.ft", None),
             ("the total extent of 2,400 sq.ft in all; out of the total extent of 9 cents", "2,400 sq.ft"),
             ("land, out of a total extent of 9,600 sq.ft, 480 sq.ft", "480 sq.ft"),
+            ("2,400 sq.ft, of which 1,200 sq.ft is sold", "1,200 sq.ft"),
             ("1.10 acres and 0.75 acre, total 1.85 acres", "1.85 acres"),
         ]:
             with self.subTest(text=text):

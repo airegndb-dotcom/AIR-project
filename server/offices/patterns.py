@@ -14,8 +14,9 @@ SHORT = str.maketrans("ேோ", "ெொ")
 
 # Scans can lose the spaces between words, so spaces are optional here.
 NATURES = [
-    (r"(?:memorandum\s*of\s*)?deposit\s*of\s*title\s*deeds?", "Deposit Of Title Deeds"),
-    (r"(?:deed\s*of\s*(?:absolute\s*)?sale|(?:absolute\s*)?sale\s*deed(?:\s*of\s*(?:vacant\s*)?(?:land|site|house|flat|plot))?)", "Sale"),
+    (r"(?:memorandum\s*(?:of|recording)\s*)?deposit\s*of\s*title\s*deeds?", "Deposit Of Title Deeds"),
+    (r"(?:deed\s*of\s*(?:absolute\s*)?sale|(?:absolute\s*)?sale\s*deed)"
+    r"(?:\s*of\s*(?:(?:an?|vacant)\s*)?(?:land|site|house|flat|plot|apartment))?", "Sale"),
     (r"(?:gift\s*deed|deed\s*of\s*gift)", "Gift"),
     (r"(?:settlement\s*deed|deed\s*of\s*settlement)", "Settlement"),
     (r"(?:(?:simple\s*)?mortgage\s*deed|deed\s*of\s*(?:simple\s*)?mortgage)", "Mortgage"),
@@ -83,6 +84,8 @@ AREA = (  # "2 grounds and 1200 sq.ft" is one extent
     rf"|{FIGURE}\s*{UNIT}(?:(?<!ft)(?<!ft\.)(?<!feet)(?<!அடி)"
     rf"\s*(?:,|&|and|மற்றும்)?\s*{FIGURE}\s*{SMALL_UNIT}){{0,2}})"
 )
+# "2.52 acres, in this on the south 1.26 acres": then the second is what the deed is about.
+PART_SOLD = re.compile(r"(?i)\b(?:in\s+this|of\s+this|(?:out\s+)?of\s+which)\b|இதில்")
 # Beside an extent, these show that only a part of it was understood.
 NUMBER_WORD = (
     r"(?:one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|hundred|thousand"
@@ -148,10 +151,10 @@ TA_SIDE = r"(?:வடக்|தெற்|கிழக்|மெற்)"
 # Where something else begins than this property: a neighbour or somebody's home.
 NOT_THIS = re.compile(
     rf"(?im)\bbounded\b|\bfour\s+boundaries\b|^[^\w\n]{{0,9}}(?:boundaries\b|{SIDE}[ ]{{2}})"
-    rf"|\b(?:on|by)\s+the\s+{SIDE}\b(?!\s+(?:\d|to\b))"
-    rf"|\b{SIDE}\s*(?:side|boundary)?\s*(?:by\b|of\b|:|\t|[-–](?!\s*(?:\d{{3}}|{SIDE})))"
+    rf"|\b(?:on|by)\s+the\s+{SIDE}\b(?!\s+(?:side\s+)?(?:\d|to\b|an?\s+extent|{ACRE}|{HECTARE}))"
+    rf"|(?<!to )\b{SIDE}\s*(?:side|boundary)?\s*(?:by\b|of\b|:|\t|[-–](?!\s*(?:\d{{3}}|{SIDE})))"
     r"|\bresid(?:ing|ent|es)\b|எல்லை(?!யம்)|கெல்லை|நாற்புற"
-    rf"|{TA_SIDE}(?:கு[ ]*[:\-–\t]|கில்|கெ\s)|(?:வட|தென்|கீழ்|மெல்)\s?புற"
+    rf"|{TA_SIDE}(?:கு[ ]*[:\-–\t]|கில்|கெ\s)|(?:வட|தென்|கீழ்|மெல்)\s?புறம்\s*[:\-–\t]"
     rf"|[^,.;:\n]{{0,60}}க்கு(?:ம்)?\s+{TA_SIDE}கு"
 )
 # Where the next property of the same schedule begins.

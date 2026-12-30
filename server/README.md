@@ -124,11 +124,13 @@ neither is a row with another TP No. **Upload to new row** adds a row only when 
 was found in the file.
 
 The reading happens on this server with `pypdfium2` and `rapidocr`. No outside
-service sees the file and it is not kept. The rules are in `offices/reader.py`.
+service sees the file and it is not kept. The rules are in `offices/details.py`, and
+the words they look for in `offices/patterns.py`.
 The village, street, survey numbers and extent come from the schedule of property alone,
 without its boundaries, because a deed also names the homes of the parties and the
 neighbours. If a file has no schedule, only a value that is the only one of its kind is
-used, and a note says so. Other values that were found are named in a note. The invented
+used, and a note says so. Other values that were found are named in a note.
+An extent of which only a part was understood is left empty, and the note shows the text. The invented
 deeds in `offices/tests/deeds.py` show what is expected.
 Each file is read by a program of its own, one at a time. Other files wait: their page
 shows **Waiting for another file to finish…** with a **Cancel** button and sends them again
