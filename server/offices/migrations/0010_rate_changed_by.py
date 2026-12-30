@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("offices", "0008_work_list_log"),
+        ("offices", "0009_lower_case_usernames"),
     ]
 
     operations = [
