@@ -304,10 +304,38 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
 
     // ---- The lease form keeps what was typed ----
     const page = staff.page, dialog = page.locator('dialog');
-    await page.goto(site + '/lease/new/');
+    // The browser's own question, which is the only one possible for a reload or closing the tab.
+    let stay = true, questions = 0;
+    page.on('dialog', d => { if (d.type() !== 'beforeunload') return d.accept(); questions++; return stay ? d.dismiss() : d.accept(); });
+    const reload = async () => { await page.evaluate(() => { setTimeout(() => location.reload()); }); await page.waitForTimeout(500); };
+    const focus = () => page.evaluate(() => { const e = document.activeElement; return e.id || e.name || e.className + [...document.querySelectorAll('.pay')].indexOf(e.closest('.pay')); });
+    await page.goto(site + '/lease/new/'); await reload();
+    ok('an empty lease form asks nothing', questions === 0 && await page.inputValue('[name=lessor]') === '', questions);
+    await page.fill('[name=lessor]', 'Typed first'); await reload();
+    ok('a reload asks first and can be stopped', questions === 1 && await page.inputValue('[name=lessor]') === 'Typed first', questions);
+    await page.click('#menu a:has-text("Records")');
+    ok('a menu link asks first', /Leave without saving/.test(await dialog.textContent()));
+    await dialog.locator('text="Keep editing"').click();
+    ok('and the form can be kept', /lease\/new/.test(page.url()) && await page.inputValue('[name=lessor]') === 'Typed first' && questions === 1);
+    await page.setViewportSize({ width: 360, height: 700 }); await page.click('.menu-button'); await page.click('#menu a:has-text("Records")'); await dialog.locator('text="Keep editing"').click(); await dialog.waitFor({ state: 'detached' });
+    ok('on a phone the focus goes back to the menu button', await page.evaluate(() => document.activeElement.className) === 'menu-button'); await page.setViewportSize({ width: 1280, height: 720 });
+    const at = []; await page.click('#add-pay'); at.push(await focus()); await page.click('#add-pay');
+    for (let i = 0; i < 2; i++) { await page.locator('.remove').first().focus(); await page.keyboard.press('Enter'); at.push(await focus()); }
+    ok('the keyboard keeps its place when payments are added and removed', at.join() === 'pay_type,plain remove0,add-pay', at);
+    await page.fill('[name=lessee]', 'Sample'); await page.fill('[name=start_date]', '2026-04-01'); await page.fill('[name=end_date]', '2020-04-01');
+    await page.click('text="Save calculation"'); await page.waitForSelector('.errors');
+    ok('saving asks nothing', questions === 1, questions);
+    await page.click('#menu a:has-text("Records")');
+    ok('after a refused save, leaving asks although nothing was typed since', /Leave without saving/.test(await dialog.textContent()));
+    await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/);
+    ok('there is one question, not two', questions === 1, questions);
+    await page.goto(site + '/lease/new/'); await page.fill('[name=lessor]', 'Typed before Back'); stay = false; await page.goBack(); await page.goForward();
+    const back1 = await page.inputValue('[name=lessor]'); await page.click('#menu a:has-text("Records")');
+    ok('text that comes back with Forward is not lost either', questions === 2 && back1 === 'Typed before Back' && await dialog.count() === 1, [questions, back1]);
+    await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/); await page.goto(site + '/lease/new/');
     await page.fill('[name=lessor]', 'Typed before signing out'); await page.fill('[name=lessee]', 'Sample Lessee');
     await page.fill('[name=start_date]', '2026-04-01'); await page.fill('[name=end_date]', '2029-03-31'); await page.fill('[name=monthly_rent]', '10000');
-    await page.click('.savebar .leave');
+    await page.click('.savebar a');
     ok('Cancel asks first', /Leave without saving/.test(await dialog.textContent()));
     await dialog.locator('text="Keep editing"').click();
     await staff.context.clearCookies(); await page.click('text="Save calculation"');
@@ -316,7 +344,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const again = await staff.context.newPage(); await again.goto(site + '/login/');
     await again.fill('[name=username]', 'staff'); await again.fill('[name=password]', 'demo-staff'); await again.click('main button'); await again.waitForURL(/sheet/);
     await page.click('text="Save calculation"'); await page.waitForURL(/lease\/\d+\/$/);
-    ok('after signing in again it is saved', /Typed before signing out/.test(await page.textContent('main')));
+    ok('after signing in again it is saved', /Typed before signing out/.test(await page.textContent('main')) && questions === 2, questions);
 
     // ---- Other pages ----
     await viewer.page.goto(site + '/sheet/');
@@ -418,6 +446,24 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('looking at the changed rates only is not typing', leaving.length === 0, leaving);
     await boxes.nth(0).fill('2231'); await admin.page.reload();
     ok('a typed rate is', leaving.length === 1, leaving);
+    // Refused by the server: what was typed is on the page, but not saved.
+    await admin.page.fill('[name=start]', '2026-01-01'); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('.errors');
+    await admin.page.click('#menu a:has-text("Offices")');
+    ok('leaving refused rates asks', /Leave without saving/.test(await admin.page.textContent('dialog')));
+    await admin.page.click('#confirm-yes'); await admin.page.waitForURL(/admin\/$/);
+    ok('and asks once', leaving.length === 1, leaving);
+    // Two administrators change the same draft.
+    manage('shell', '-c', "from offices.models import User; u = User(username='second', first_name='Second Administrator', role=User.ADMIN, must_change_password=False); u.set_password('demo-second'); u.save()");
+    const second = await login('second'), first = second.page.locator('#rates input[data-old]').first(); await second.page.waitForURL(/admin/);
+    await admin.page.goto(site + '/admin/rates/'); await admin.page.click('table a >> nth=0'); await admin.page.waitForSelector('#rates');
+    await second.page.goto(admin.page.url()); await first.fill('2250'); await second.page.click('text="Save draft"'); await second.page.waitForSelector('text=/^Draft saved/');
+    await boxes.nth(0).fill('2260'); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('.errors');
+    const clash = await admin.page.textContent('.errors');
+    ok('a conflict names the other person and keeps what was typed', /Second Administrator saved this draft/.test(clash) && await boxes.nth(0).inputValue() === '2260', clash);
+    const [saved] = await Promise.all([admin.context.waitForEvent('page'), admin.page.click('.errors a')]); await saved.waitForLoadState();
+    ok('the saved version opens in another tab', await saved.locator('#rates input[data-old]').first().inputValue() === '2250' && leaving.length === 1); await saved.close();
+    await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('text=/^Draft saved/'); await second.page.reload();
+    ok('a second save is a decision and works', await first.inputValue() === '2260' && leaving.length === 1, leaving); await second.context.close();
     await boxes.nth(0).fill('2232'); await admin.page.click('text="Discard draft"'); await admin.page.click('.discard ~ dialog button, dialog button:not(#confirm-yes)'); await admin.page.reload();
     ok('also after the draft was not discarded', leaving.length === 2, leaving);
     await boxes.nth(0).fill('2233'); await admin.page.click('text="Discard draft"'); await admin.page.click('#confirm-yes'); await admin.page.waitForURL(/rates\/$/);
@@ -425,22 +471,44 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('a draft can be discarded, after a question', /The draft was discarded/.test(await admin.page.textContent('main')));
 
     // ---- No page is wider than the screen ----
-    const lease = page.url(), chart = await officer.page.goto(site + '/records/?kind=heir').then(() => officer.page.getAttribute('a[href$="/heirs/"]', 'href'));
+    const lease = await officer.page.goto(site + '/lease/').then(() => officer.page.locator('table a').first().getAttribute('href')), chart = await officer.page.goto(site + '/records/?kind=heir').then(() => officer.page.getAttribute('a[href$="/heirs/"]', 'href'));
     const drafts = await admin.page.goto(site + '/admin/rates/').then(() => admin.page.locator('table a').evaluateAll(all => all.map(a => a.pathname)));
     const pages = [
       [officer, '/dashboard/', '/lease/', '/lease/?q=nothing', '/lease/new/', lease, lease + 'edit/', '/records/', chart, '/history/', '/password/', '/sheet/', '/nothing/'],
       [admin, '/admin/', new URL(await admin.page.getAttribute('.brand', 'href'), site).pathname, '/admin/office/1/', '/admin/rates/', ...drafts, '/password/'],
     ];
-    const wide = [];
+    const wide = [], untidy = [];
+    // Names without a space that are longer than a column.
+    manage('shell', '-c', "import uuid; from offices.models import *; u = User.objects.get(username='officer'); c = LeaseCase.objects.latest('pk'); c.pk = None; c.form_key = None; c.number = 'L/LONG'; c.lessor = c.lessee = 'Sample' * 30; c.save(); SheetItem.objects.create(office=u.office, area='record', key=uuid.uuid4(), title='Sample' * 30, data={'tab': 'target'}, updated_by=u)");
     for (const [me, ...urls] of pages) for (const url of urls) {
-      await me.page.goto(new URL(url, site).href);
-      for (const width of [320, 390, 683, 768, 1024]) {
+      await me.page.goto(new URL(url, site).href); await me.page.evaluate(() => document.getElementById('add-pay')?.click());
+      for (const width of [320, 360, 390, 683, 768, 1024, 1280, 1366]) {
         await me.page.setViewportSize({ width, height: 800 });
         const over = await me.page.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.scroll')].map(x => x.scrollWidth - x.clientWidth)));
         if (over > 0) wide.push(`${url} at ${width}: ${over}`);
+        untidy.push(...(await me.page.evaluate(() => {
+          const seen = x => x.checkVisibility(), top = x => Math.round(x.getBoundingClientRect().top), css = (x, name) => getComputedStyle(x)[name], found = [];
+          // A choice that is cut off can read like another one.
+          for (const s of [...document.querySelectorAll('select')].filter(seen)) {
+            const free = s.cloneNode(true); free.style.cssText = 'position:absolute;width:max-content;min-width:0'; s.after(free);
+            if (free.offsetWidth > s.offsetWidth + 1) found.push('cut: ' + s.name); free.remove();
+          }
+          for (const row of [...document.querySelectorAll('.card>table tbody tr:last-child')].filter(seen)) if (new Set([...row.cells].map(c => css(c, 'borderBottomWidth'))).size > 1) found.push('line under a part of the last row');
+          if (innerWidth <= 640) for (const row of document.querySelectorAll('.list tr')) if (new Set([...row.querySelectorAll('td[data-label]')].map(c => css(c, 'paddingLeft'))).size > 1) found.push('values not in line');
+          const dates = [...document.querySelectorAll('.search input[type=date]')], find = document.querySelector('.search [name=q]');
+          if (innerWidth <= 640 && dates.length && (top(dates[0]) !== top(dates[1]) || top(find) !== top(find.nextElementSibling))) found.push('filter');
+          return [...new Set(found)];
+        })).map(x => `${url} at ${width}: ${x}`));
       }
     }
-    ok('every page and table fits from 320 to 1024 px', !wide.length && pages[0][5] !== site, wide);
+    ok('every page and table fits from 320 to 1366 px', !wide.length && /lease\/\d+\/$/.test(lease), [lease, wide]);
+    ok('no choice is cut off, and rows and lines are even', !untidy.length, untidy);
+    // A list on one page is searched while typing.
+    for (let i = 0; i < 8; i++) { await admin.page.goto(site + '/admin/'); await admin.page.fill('[name=name]', 'Sample Office ' + i); await admin.page.click('text="Create office"'); await admin.page.waitForLoadState(); }
+    await admin.page.goto(site + '/admin/'); await admin.page.fill('[data-filter]', 'zzzz');
+    ok('a search without a match says so', await admin.page.textContent('.filters [role=status]') === 'Nothing found. Change the search.' && !await admin.page.isVisible('#offices'));
+    await admin.page.fill('[data-filter]', 'sample office 3');
+    ok('and one with a match shows it', await admin.page.textContent('.filters [role=status]') === '1 of 9' && await admin.page.isVisible('#offices'), await admin.page.textContent('.filters [role=status]'));
     await officer.page.setViewportSize({ width: 1366, height: 768 }); await officer.sheet(); await officer.tab('target'); await officer.page.waitForTimeout(300);
     const top = await officer.frame.evaluate(() => ({ rows: new Set([...document.querySelectorAll('nav.tabs button')].map(b => Math.round(b.getBoundingClientRect().height))).size, tab: document.querySelector('nav.tabs button').offsetHeight, end: document.querySelector('nav.tabs').getBoundingClientRect().bottom, heading: document.querySelector('h1').checkVisibility() && document.querySelector('h1').textContent, fonts: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replaceAll('"', '')) }));
     ok('the top of the sheet is short and all tabs are on one line', top.rows === 1 && top.tab < 45 && top.end < 100 && top.heading === 'AIR', top);
