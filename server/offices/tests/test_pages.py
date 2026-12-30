@@ -187,6 +187,22 @@ class PageTests(Base):
         self.assertContains(page, "Enter a username.", count=1)
         self.assertContains(page, 'href="#create-login"')
 
+    def test_help_says_what_is_accepted(self):
+        self.sign_in("staff")
+        page = self.client.get(reverse("password_change"))
+        self.assertContains(page, "Type the new password again.")
+        self.assertNotContains(page, "for verification")
+        self.sign_in("boss")
+        url = reverse("admin_office", args=[self.a.pk])
+        new = {"first_name": "New Person", "role": "staff"}
+        for name in ("a@b", "a+b", "two words", "பெயர்", "line\nend"):
+            with self.subTest(name=name):
+                page = self.client.post(url, new | {"username": name})
+                self.assertContains(page, "Use only letters a to z, numbers and . _ -")
+                self.assertNotContains(page, "@/./+")
+        self.client.post(url, new | {"username": "New.person_1-a"})
+        self.assertTrue(User.objects.filter(username="new.person_1-a").exists())
+
     def test_history_is_in_words(self):
         case = self.make(monthly_rent="25000")
         sent = FORM | {
@@ -248,6 +264,7 @@ class PageTests(Base):
         self.assertContains(reply, "approved while you were editing", status_code=400)
         self.assertContains(reply, 'value="Typed for an hour"', status_code=400)
         self.assertContains(reply, 'value="12345"', status_code=400)
+        self.assertContains(reply, " data-unsaved>", status_code=400)
         case.refresh_from_db()
         self.assertEqual((case.lessor, case.status), (FORM["lessor"], "approved"))
         # Also when the form is not complete. Opening the form is still refused.

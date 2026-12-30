@@ -42,12 +42,17 @@ function ask(button, go) {
   const no = make('button', button.dataset.confirmNo || 'Cancel', 'plain'), yes = make('button', button.dataset.confirmYes || button.textContent.trim(), 'btn' + (button.classList.contains('danger') ? ' solid-danger' : ''));
   no.type = yes.type = 'button'; yes.id = 'confirm-yes';
   no.onclick = () => box.close(); yes.onclick = () => { box.close(); go(); };
-  box.onclose = () => { box.remove(); button.focus(); };
+  box.onclose = () => {
+    box.remove();
+    (button.getClientRects().length ? button : menuButton)?.focus(); // or it was in the menu, which has closed
+  };
   row.append(no, yes); box.append(heading, text, row); document.body.append(box);
   box.showModal();
 }
 
 // ---- Long forms: <form data-session="a page for the same people"> with #not-sent ----
+// data-unsaved says that the form holds something that is not saved. The server sets it when it
+// shows a form again that it refused, and typing sets it here. While it is there, leaving asks.
 // Signing in again in another tab changes this value, so the newest one is used.
 function token(form) {
   const now = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
@@ -55,11 +60,11 @@ function token(form) {
 }
 // Before saving, it is checked that the person is still signed in. Otherwise the sign-in page
 // would open in place of the form, and everything typed would be lost.
-function keepTyped(form, sending) {
+function keepTyped(form) {
   const notSent = document.getElementById('not-sent');
-  let checking = false, checked = false;
+  let checking = false, checked = false, leaving = false;
   form.addEventListener('submit', async e => {
-    if (checked) { token(form); checked = false; sending(); return; }
+    if (checked) { token(form); checked = false; return; }
     e.preventDefault(); e.stopPropagation();
     if (checking) return;
     checking = true;
@@ -73,6 +78,21 @@ function keepTyped(form, sending) {
     notSent.hidden = !problem; notSent.textContent = problem;
     if (!problem) { checked = true; form.requestSubmit(e.submitter); }
   });
+  form.addEventListener('input', e => { if (e.target.name) form.dataset.unsaved = ''; }); // not "Only changed rates"
+  // Back and Forward can bring typed text back into a fresh form.
+  addEventListener('pageshow', () => { if ([...form.elements].some(x => x.name && x.type !== 'hidden' && 'defaultValue' in x && x.value !== x.defaultValue)) form.dataset.unsaved = ''; });
+  // On the window, so that it runs after the questions above: this one is really sent.
+  addEventListener('submit', e => { leaving = !e.defaultPrevented && (e.target === form || e.target.matches('.discard')); });
+  // A link in this window asks in our own words. For reload, close and Back only the browser can ask.
+  document.addEventListener('click', e => {
+    const link = e.target.closest('a[href]');
+    if (!link || link.target || link.getAttribute('href').startsWith('#') || !('unsaved' in form.dataset) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    Object.assign(link.dataset, { confirm: 'Leave without saving?', confirmText: 'What you typed on this page will be lost.', confirmYes: 'Discard and leave', confirmNo: 'Keep editing' });
+    ask(link, () => { leaving = true; location.href = link.href; });
+  });
+  // Only for this one step: if the page stays after all, the next step asks again.
+  addEventListener('beforeunload', e => { if ('unsaved' in form.dataset && !leaving) e.preventDefault(); leaving = false; });
 }
 
 // ---- Passwords ----
@@ -105,13 +125,15 @@ document.querySelectorAll('[data-copy]').forEach(button => button.addEventListen
 
 // ---- Finding a row in a list that is all on the page: <input data-filter="#table"> ----
 document.querySelectorAll('[data-filter]').forEach(input => {
-  const rows = [...document.querySelectorAll(input.dataset.filter + ' tbody tr')], bar = input.closest('.filters');
+  const table = document.querySelector(input.dataset.filter), rows = [...table.tBodies[0].rows], bar = input.closest('.filters');
   bar.hidden = rows.length < 8;
   const find = () => {
     const words = input.value.trim().toLowerCase().split(/\s+/);
     // Only the text is searched, not the names of the buttons.
     rows.forEach(r => { const text = [...r.cells].filter(c => !c.matches('.actions')).map(c => c.textContent).join(' ').toLowerCase(); r.hidden = !words.every(w => text.includes(w)); });
-    bar.querySelector('[role=status]').textContent = input.value.trim() ? `${rows.filter(r => !r.hidden).length} of ${rows.length}` : '';
+    const found = rows.filter(r => !r.hidden).length;
+    table.closest('.card').hidden = !found;
+    bar.querySelector('[role=status]').textContent = !found ? 'Nothing found. Change the search.' : input.value.trim() ? `${found} of ${rows.length}` : '';
   };
   input.addEventListener('input', find); addEventListener('pageshow', find);
 });
@@ -148,22 +170,19 @@ if (form) {
     total();
   };
   const later = () => { show(); clearTimeout(timer); timer = setTimeout(refresh, 300); };
-  let typed = !!document.querySelector('.errors'); // then what was typed is not saved yet
-  keepTyped(form, () => { typed = false; });
-  form.addEventListener('input', () => { typed = true; later(); });
-  document.addEventListener('click', e => {
-    const link = e.target.closest('.leave');
-    if (!link || !typed || e.ctrlKey || e.metaKey) return;
-    e.preventDefault();
-    const go = (link.matches('a') ? link : link.querySelector('a')).href;
-    Object.assign(link.dataset, { confirm: 'Leave without saving?', confirmText: 'What you typed on this page will be lost.', confirmYes: 'Discard and leave', confirmNo: 'Keep editing' });
-    ask(link, () => { location.href = go; });
-  });
+  keepTyped(form);
+  form.addEventListener('input', later);
   form.addEventListener('click', e => {
-    if (e.target.closest('#add-pay')) document.getElementById('payments').append(document.getElementById('pay-row').content.cloneNode(true));
-    else if (e.target.classList.contains('remove')) e.target.closest('.pay').remove();
-    else return;
-    typed = true; later();
+    const payments = document.getElementById('payments'), add = e.target.closest('#add-pay');
+    if (add) {
+      payments.append(document.getElementById('pay-row').content.cloneNode(true));
+      payments.lastElementChild.querySelector('select').focus();
+    } else if (e.target.classList.contains('remove')) {
+      const row = e.target.closest('.pay'), next = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      (next?.querySelector('.remove') || document.getElementById('add-pay')).focus();
+    } else return;
+    form.dataset.unsaved = ''; later();
   });
   show();
   total();
@@ -198,15 +217,10 @@ if (rates) {
     box.toggleAttribute('aria-invalid', !good);
   };
   const count = () => { document.getElementById('rate-count').textContent = `${boxes.filter(b => b.value.trim() !== b.dataset.old).length} of ${boxes.length} rates changed`; };
-  let saved = true;
   rates.addEventListener('input', e => {
-    if (e.target.name) saved = false; // not "Only changed rates"
     if (e.target.dataset.old) { show(e.target); count(); }
   });
-  keepTyped(rates, () => { saved = true; });
-  // On the window, so that it runs after the question whether to discard the draft.
-  addEventListener('submit', e => { if (e.target.matches('.discard') && !e.defaultPrevented) saved = true; });
-  addEventListener('beforeunload', e => { if (!saved) e.preventDefault(); });
+  keepTyped(rates);
   // The browser may put back what was typed before a reload.
   addEventListener('pageshow', () => { boxes.forEach(show); count(); });
 }

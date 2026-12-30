@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("offices", "0009_lower_case_usernames"),
+        ("offices", "0010_rate_changed_by"),
     ]
 
     operations = [
