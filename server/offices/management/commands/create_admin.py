@@ -12,7 +12,7 @@ class Command(BaseCommand):
         parser.add_argument("username")
 
     def handle(self, username, **options):
-        username = username.lower()
+        username = User.normalize_username(username)
         user = User.objects.filter(username=username).first()
         if user and not user.is_admin:
             raise CommandError("That username belongs to an office login.")
