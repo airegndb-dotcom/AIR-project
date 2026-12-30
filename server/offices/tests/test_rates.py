@@ -270,8 +270,43 @@ class RateAdminTests(RateBase):
         draft = self.draft()
         self.edit(draft, invented(5))
         answer = self.edit(draft, invented(9), version=1)
-        self.assertContains(answer, "Someone else changed", status_code=400)
+        self.assertContains(answer, "You, in another tab", status_code=400)
         self.assertEqual(draft.rates, invented(5))
+
+    def test_replacing_the_work_of_someone_else_takes_a_second_save(self):
+        draft = self.draft()
+        url = self.url("detail", draft)
+        self.edit(draft, invented(5))
+        User.objects.create_user("second", role=User.ADMIN, must_change_password=False)
+        self.client.force_login(User.objects.get(username="second"))
+        page = self.client.post(url, self.form(draft, invented(9), version=1))
+        for text in ("boss saved this draft", "not saved", 'value="2139"'):
+            self.assertContains(page, text, status_code=400)
+        draft.refresh_from_db()
+        self.assertEqual((draft.rates, draft.version), (invented(5), 2))
+        # The page that is shown now carries the version it warned about, and no later one.
+        self.assertContains(page, 'name="version" value="2"', status_code=400)
+        self.client.post(url, self.form(draft, invented(7), version=2))
+        page = self.edit(draft, invented(9), version=2)
+        self.assertEqual((page.status_code, draft.rates), (400, invented(7)))
+        self.assertRedirects(self.edit(draft, invented(9), version=3), url)
+        self.assertEqual((draft.rates, draft.version), (invented(9), 4))
+        self.assertEqual(draft.changed_by.username, "second")
+        # The same form sent twice is not a conflict.
+        self.assertRedirects(self.edit(draft, invented(9), version=3), url)
+        self.assertEqual(draft.version, 4)
+
+    def test_a_refused_form_is_marked_as_not_saved(self):
+        draft = self.draft()
+        url = self.url("detail", draft)
+        self.assertNotContains(self.client.get(url), "data-unsaved")
+        refused = [{"rcc-0-0": "x"}, {"version": 9}, {"start": "2026-08-15"}]
+        for changes in refused:
+            page = self.client.post(url, self.form(draft, invented(5), **changes))
+            self.assertContains(page, " data-unsaved>", status_code=400)
+        draft.discard(draft.created_by)
+        page = self.client.post(url, self.form(draft, invented(5)))
+        self.assertContains(page, " data-unsaved>", status_code=400)
 
     def test_published_rates_never_change(self):
         s = self.published()
@@ -724,12 +759,14 @@ class MigrationTests(TransactionTestCase):
     REASON = "Extra draft, put aside by an update"
 
     def test_one_of_several_drafts_is_kept(self):
-        def go(name):
+        def go(name=None):
             executor = MigrationExecutor(connection)
-            executor.migrate([("offices", name)])
-            return executor.loader.project_state([("offices", name)]).apps
+            [newest] = executor.loader.graph.leaf_nodes("offices")
+            to = ("offices", name) if name else newest
+            executor.migrate([to])
+            return executor.loader.project_state([to]).apps
 
-        self.addCleanup(go, "0007_discarded_drafts")
+        self.addCleanup(go)
         old = go("0004_rate_schedule")
         user = old.get_model("offices", "User").objects.create(username="a", role="admin")
         Old = old.get_model("offices", "RateSchedule")
@@ -743,7 +780,7 @@ class MigrationTests(TransactionTestCase):
                 published_by=user if at else None,
                 rates=inspection.BUILT_IN.rates | {"lig": [[version], [1], [1]]},
             )
-        go("0007_discarded_drafts")
+        go()
         self.assertEqual(rates.draft().version, 4)
         # Nothing is lost: the others can still be opened and copied.
         aside = rates.discarded()

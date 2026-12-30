@@ -239,6 +239,11 @@ def as_uuid(text):
         return None
 
 
+def other_tab(words):
+    """A link to this page as it is saved now. What is typed here stays."""
+    return format_html('<a href="?" target="_blank">{}</a>', words)
+
+
 @editor
 def case_edit(request, pk=None):
     if pk is None:
@@ -275,8 +280,11 @@ def case_edit(request, pk=None):
         elif pk and version != str(case.version):
             case_form.add_error(
                 None,
-                "Someone else changed this calculation while you were editing. Nothing "
-                "was saved. Open it again to see their changes.",
+                format_html(
+                    "Someone else changed this calculation while you were editing. Nothing "
+                    "was saved. What you typed is still below. {} and enter yours there.",
+                    other_tab("Open it in another tab to see their changes"),
+                ),
             )
         elif valid:
             if not pk:
@@ -893,6 +901,7 @@ def rate_detail(request, pk=None):
     # The form writes into its own copy, so the draft here stays as it was saved.
     form = RateScheduleForm(request.POST or None, instance=copy(s))
     if request.method == "POST":
+        next_page = "rate_publish" if "publish" in request.POST else "rate_detail"
         valid = form.is_valid()
         typed, wrong = rates.read(request.POST)
         clash = rates.overlapping(form.instance) if valid else None
@@ -905,11 +914,24 @@ def rate_detail(request, pk=None):
         elif lost and rates.draft():
             form.add_error(None, "Nothing was saved. There is another draft now.")
         elif not lost and version != str(s.version):
+            now = (s.start, s.end, s.reference, s.rates)
+            if valid and (*form.cleaned_data.values(), typed) == now:
+                messages.success(request, "Draft saved. It is not used until published.")
+                return redirect(next_page, pk=pk)  # sent twice
+            other = s.changed_by and s.changed_by.display_name
+            if s.changed_by == request.user:
+                other = "You, in another tab or window,"
             form.add_error(
                 None,
-                "Someone else changed these rates while you were editing. Nothing was "
-                "saved. Open the page again to see their changes.",
+                format_html(
+                    "{} saved this draft while you were editing. What you typed is still "
+                    "below, but it is not saved. {} first. If you then press Save draft "
+                    "here, what you typed replaces it.",
+                    other or "Someone else",
+                    other_tab("See the saved version in another tab"),
+                ),
             )
+            version = str(s.version)  # so the next save is a decision, not an accident
         elif clash:
             form.add_error(
                 "start",
@@ -925,10 +947,10 @@ def rate_detail(request, pk=None):
             s = form.save(commit=False)
             s.rates = typed
             s.version += 1
+            s.changed_by = request.user
             s.save()
             messages.success(request, "Draft saved. It is not used until published.")
-            to_publish = "publish" in request.POST
-            return redirect("rate_publish" if to_publish else "rate_detail", pk=s.pk)
+            return redirect(next_page, pk=s.pk)
     before = rates.previous(s)
     return render(
         request,

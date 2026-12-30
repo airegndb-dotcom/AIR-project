@@ -169,6 +169,9 @@ class RateSchedule(models.Model):
     version = models.PositiveIntegerField(default=1)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    changed_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="+"
+    )
     published_by = models.ForeignKey(
         User, on_delete=models.PROTECT, null=True, related_name="+"
     )

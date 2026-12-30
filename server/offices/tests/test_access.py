@@ -273,6 +273,9 @@ class CaseTests(Base):
         self.assertContains(reply, "Someone else changed", status_code=400)
         # Pressing Save again must not get past the warning.
         self.assertContains(reply, 'name="version" value="1"', status_code=400)
+        # The page asks before leaving: this is not saved. A fresh form has nothing to lose.
+        self.assertContains(reply, " data-unsaved>", status_code=400)
+        self.assertNotContains(self.client.get(url), "data-unsaved")
         case.refresh_from_db()
         self.assertEqual(case.lessor, "First")
 

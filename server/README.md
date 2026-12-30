@@ -167,8 +167,9 @@ A new page extends `base.html` (blocks `title`, `width`, `content`) and uses the
 
 `data-confirm="Question?"` and `data-confirm-text="What happens"` on a submit button ask
 first. `data-copy="#id"` on a button copies that text, and `data-filter="#table"` on a
-search box finds rows in a list that is all on the page. A new icon is added to
-`vendor/tabler-icons/icons.svg` as a `<symbol>`.
+search box finds rows in a list that is all on the page. A long form with `data-session` asks
+before typed text is lost, and `data-unsaved` on it says that the text shown is not saved.
+A new icon is added to `vendor/tabler-icons/icons.svg` as a `<symbol>`.
 
 ## Settings for a real installation
 
