@@ -1,4 +1,4 @@
-"""Builds the single-file sheet: python3 build.py  ->  dist/Lease_Calculation_Sheet.html"""
+"""Builds the single-file sheet: npm run build, or python3 build.py  ->  dist/Lease_Calculation_Sheet.html"""
 
 import base64
 from pathlib import Path

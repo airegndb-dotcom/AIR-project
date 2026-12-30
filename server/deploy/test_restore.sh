@@ -94,6 +94,8 @@ as_postgres $PG/initdb -D "$T/pg/data" -A trust >/dev/null
 as_postgres $PG/pg_ctl -D "$T/pg/data" -l "$T/pg/log" -w start \
     -o "-p 5599 -c listen_addresses=127.0.0.1 -c unix_socket_directories=$T/pg,/var/run/postgresql" >/dev/null
 as_postgres createuser --createdb airoffice
+as_postgres psql -Xq -d postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE airoffice SET log_error_verbosity = 'terse'" \
+    -c "ALTER ROLE airoffice SET log_min_error_statement = 'panic'"
 as_postgres createdb --owner=airoffice --template=template0 --encoding=UTF8 --locale=C.UTF-8 airoffice
 manage=/opt/airoffice/app/server/deploy/manage.sh
 restore=/opt/airoffice/app/server/deploy/restore.sh
@@ -180,6 +182,21 @@ fails "the service does not start" "$GOOD" After
 
 touch "$T/no-answer"
 fails "the service starts but does not answer" "$GOOD" After
+
+# A change of the tables that stops at a record.
+last=$(find /opt/airoffice/app/server/offices/migrations -name '0*.py' | sort | tail -n 1)
+cat >/opt/airoffice/app/server/offices/migrations/9999_stops.py <<END
+from django.db import migrations
+
+
+class Migration(migrations.Migration):
+    dependencies = [("offices", "$(basename "$last" .py)")]
+    operations = [migrations.RunSQL("INSERT INTO offices_office (name, active) VALUES ('Secret Name', NULL)")]
+END
+fails "migrate stops" "$GOOD" After
+expect "migrate stops: the kind of error is shown" "$(grep -c '^django.db.utils.IntegrityError$' "$T/out")" 1
+expect "migrate stops: the record is not shown" "$(cat "$T/out" "$T/pg/log" | grep -c 'Secret Name\|DETAIL')" 0
+rm /opt/airoffice/app/server/offices/migrations/9999_stops.py
 
 # A backup from before the newest change of the tables.
 before_last=$(find /opt/airoffice/app/server/offices/migrations -name '0*.py' | sort | tail -n 2 | head -n 1)
