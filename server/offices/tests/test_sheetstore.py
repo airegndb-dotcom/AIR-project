@@ -13,8 +13,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from offices import sheetstore
-from offices.models import HistoryEntry, Office, SheetItem, User
+from offices.models import DataMark, HistoryEntry, Office, SheetItem, User
 
+from .page_client import PageClient
 from .test_access import Base
 
 PAGE = (
@@ -29,6 +30,8 @@ HEIR = {"tab": "heir", "title": "Sample family", "text": '{"v":1,"d":{}}'}
 
 
 class SheetStoreTests(Base):
+    client_class = PageClient
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -179,6 +182,8 @@ class SheetStoreTests(Base):
         for word in ["Gift", "Will", "Lease"]:
             data = ENTRY | {"nature": word}
             version = self.save(item.area, data, version, item.key).json()["version"]
+        first = HistoryEntry.objects.get(action="Saved in the sheet")
+        self.assertEqual(first.detail, f"Saved entry: {ENTRY['tp']}")
         entries = HistoryEntry.objects.filter(action="Changed in the sheet")
         self.assertEqual(entries.count(), 0)  # still the spell that created it
         long_ago = timezone.now() - timedelta(hours=1)
@@ -197,6 +202,63 @@ class SheetStoreTests(Base):
         item.refresh_from_db()
         self.save(item.area, ENTRY | {"nature": "Gift"}, item.version, item.key)
         self.assertEqual(HistoryEntry.objects.first().action, "Changed in the sheet")
+
+    def test_history_names_a_colleague_and_an_entry_brought_back(self):
+        item = self.add()
+        self.sign_in("officer")  # a moment later
+        self.save(item.area, ENTRY | {"nature": "Gift"}, 1, item.key)
+        self.save(item.area, None, 2, item.key)
+        self.save(item.area, ENTRY, 3, item.key)  # "Keep mine"
+        self.save(item.area, None, 4, item.key)
+        self.save(item.area, ENTRY | {"tp": "TP/9"}, 5, item.key)
+        lines = HistoryEntry.objects.exclude(action="Signed in").order_by("pk")
+        name = f"Saved entry: {ENTRY['tp']}"
+        self.assertEqual(
+            list(lines.values_list("action", "detail"))[1:],
+            [
+                ("Changed in the sheet", name),
+                ("Deleted in the sheet", name),
+                ("Brought back in the sheet", name),
+                ("Deleted in the sheet", name),
+                ("Brought back in the sheet", "Saved entry: TP/9"),
+            ],
+        )
+
+    def test_a_wrong_page_cannot_change_an_entry(self):
+        item = self.add()
+        answer = self.save(sheetstore.TOKEN, {"tp": "TP/5"}, 1, item.key)
+        self.assertEqual(answer.status_code, 400)
+        # A version that the server never gave out, also with the right earlier text.
+        body = {"area": item.area, "key": str(item.key), "version": 9}
+        body |= {"data": ENTRY | {"nature": "Gift"}, "prev": [ENTRY]}
+        answer = self.client.post(
+            reverse("sheet_store"), json.dumps(body), content_type="application/json"
+        )
+        self.assertEqual(answer.status_code, 409)
+        item.refresh_from_db()
+        self.assertEqual((item.version, item.data), (1, ENTRY))
+
+    def test_a_key_that_can_be_worked_out_is_refused(self):
+        # A colleague's unfinished form would otherwise be blocked by an entry of a list.
+        officer = User.objects.get(username="officer")
+        key = sheetstore.single_key(officer, "sheetSave.lease")
+        self.sign_in("staff")
+        self.assertEqual(self.save(sheetstore.ENTRY, ENTRY, key=key).status_code, 400)
+        self.assertFalse(SheetItem.objects.exists())
+
+    def test_a_page_from_before_a_restore_cannot_save(self):
+        item, old = self.add(), DataMark.current()
+        self.assertEqual(self.start("staff")["mark"], old)
+        DataMark.renew()
+        answer = self.save(item.area, None, 1, item.key, **{"X-Sheet-Mark": old})
+        self.assertEqual(answer.status_code, 412)
+        self.assertIn("restored from a backup", answer.json()["error"])
+        item.refresh_from_db()
+        self.assertFalse(item.deleted)
+        # An open page asks this address for it, which needs no login.
+        answer = Client().get("/health/")
+        self.assertEqual(answer["X-Sheet-Mark"], DataMark.current())
+        self.assertFalse(answer.cookies)
 
     def test_two_people_cannot_add_the_same_number(self):
         for area, data in [
@@ -593,7 +655,7 @@ class SameMomentTests(TransactionTestCase):
             codes, start = {}, Barrier(2)
 
             def run(role, calls=calls, codes=codes, start=start):
-                client = Client()
+                client = PageClient()
                 client.force_login(
                     people[role], "django.contrib.auth.backends.ModelBackend"
                 )

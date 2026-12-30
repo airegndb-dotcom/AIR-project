@@ -88,6 +88,8 @@ if ! postgres pg_restore --exit-on-error --no-owner --no-privileges \
     exit 1
 fi
 USE_DB=$NEW "$MANAGE" migrate --noinput
+# A page that is open now must not take newer entries for the ones it knows.
+USE_DB=$NEW "$MANAGE" mark_restored
 
 if systemctl is-active --quiet airoffice; then stopped=active; else stopped=inactive; fi
 systemctl stop airoffice

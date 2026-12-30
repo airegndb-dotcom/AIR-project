@@ -156,9 +156,10 @@ waitress-serve --listen=127.0.0.1:8000 \
 - **Body size:** 16 MB, the largest document (15 MB) and its form. Caddy has the same limit.
   A larger upload is refused. The visitor can see `502` instead of `413`; that is no fault.
 - **16 threads:** the server reads one document at a time, for up to 2 minutes for a
-  long scan. Every other upload waits its turn and holds a thread meanwhile. With the
-  default of 4, four uploads would stop the whole site; with 16 it takes sixteen. Waiting
-  threads cost little, and use at most 16 of PostgreSQL's 100 connections. If the log
+  long scan. Only that one holds a thread. Every other upload is answered at once with
+  `503`, and its page sends it again every 3 seconds until it is its turn; the offices take
+  turns. So `503` for `/sheet/read/` in the log is no fault. Unused threads cost little,
+  and use at most 16 of PostgreSQL's 100 connections. If the log
   often says `Task queue depth`, raise `--threads`. Do not start a second Waitress.
 
 **Not included: a limit on how often one address may ask for `/login/`.** Caddy cannot do
@@ -214,6 +215,12 @@ The script checks the backup and restores it into `airoffice_new` while the site
 runs. Only when that is complete does it stop the service for a few seconds, rename the
 live database to `airoffice_old_DATE_TIME`, put the new one in its place and start again.
 If anything fails, it puts everything back and says so.
+
+**Sheets and forms that are open during the restore cannot save any more**, because they
+could overwrite newer work without noticing. They say that the data was restored from a
+backup and keep what was typed on the screen, so that it can be copied. Ask everybody to
+open the sheet again. The script does this by itself; if you ever put a backup in place
+another way, run `sudo deploy/manage.sh mark_restored` before the site starts.
 
 **If the server itself goes down in the middle**, start it again and look at the list of
 databases with `sudo -u postgres psql -l`. `airoffice` is always a complete database,

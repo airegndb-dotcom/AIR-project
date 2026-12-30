@@ -3,6 +3,8 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.html import format_html
 
+from ..models import DataMark
+
 register = template.Library()
 
 
@@ -28,6 +30,15 @@ def navlink(context, name, picture, text, family=""):
         current = format_html(' aria-current="{}"', "true")
     return format_html(
         '<a href="{}"{}>{}{}</a>', reverse(name), current, icon(picture), text
+    )
+
+
+@register.simple_tag(takes_context=True)
+def data_mark(context):
+    """Goes into every form that sends a version. See DataMark."""
+    posted = context["request"].POST.get("mark")  # kept if the form is shown again
+    return format_html(
+        '<input type="hidden" name="mark" value="{}">', posted or DataMark.current()
     )
 
 

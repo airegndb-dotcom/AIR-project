@@ -125,7 +125,14 @@ was found in the file.
 
 The reading happens on this server with `pypdfium2` and `rapidocr`. No outside
 service sees the file and it is not kept. The rules are in `offices/reader.py`.
-Each file is read by a program of its own, one at a time. It is stopped after 2 minutes,
+The village, street, survey numbers and extent come from the schedule of property alone,
+without its boundaries, because a deed also names the homes of the parties and the
+neighbours. If a file has no schedule, only a value that is the only one of its kind is
+used, and a note says so. Other values that were found are named in a note. The invented
+deeds in `offices/tests/deeds.py` show what is expected.
+Each file is read by a program of its own, one at a time. Other files wait: their page
+shows **Waiting for another file to finish…** with a **Cancel** button and sends them again
+by itself, and the offices take turns. The reading is stopped after 2 minutes,
 and on Linux also when it needs more than 2.5 GB of memory, so one bad file never holds up
 the other pages.
 Scans are read in English and Tamil, and every value should be checked by a person.
@@ -142,6 +149,12 @@ saved automatically and is there after a refresh, for everyone in the office. If
 two people change one row, the second is asked which version to keep. Deleted rows
 are hidden, not erased. The line at the top of the sheet says **Saved** only when the
 work list is saved too. A row that the server refuses is named, and the others still go.
+What could not be saved is tried again every 30 seconds.
+
+If a row of an office's own sheet cannot be moved (more than 5000 characters in one box,
+for example), nothing is moved and nothing in the work list is saved. The line at the top
+says so, and the Work List tab names the row. Correct it in the office's file and open the
+sheet again. Numbers in place of text are fine.
 
 The list always comes from the server. The sheet's own **Restore backup**, **Undo** and
 **Clear this tab** buttons therefore do not change the work list here.
@@ -196,6 +209,7 @@ It also explains the Waitress command, which needs every one of its options.
 |---|---|
 | `manage.py backup FOLDER --keep 30` | Saves the whole database as one dated file and removes the oldest ones |
 | `manage.py restore_check FILE` | Restores a backup into a new temporary database, checks it and removes it |
+| `manage.py mark_restored` | After a backup was put in place by hand: pages that were open before cannot save. `restore.sh` does it itself |
 | `deploy/restore.sh FILE` | Puts a backup in place of the live database, or changes nothing. `deploy/test_restore.sh` tests it |
 | `/health/` | Says `ok`, or `fails` when the database does not answer |
 
