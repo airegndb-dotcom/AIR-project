@@ -639,7 +639,7 @@ NOT_THIS = re.compile(
     rf"(?im)\bbounded\b|\bfour\s+boundaries\b|^[^\w\n]{{0,9}}(?:boundaries\b|{SIDE}[ ]{{2}})"
     rf"|\b(?:on|by)\s+the\s+{SIDE}\b(?!\s+(?:\d|to\b))"
     rf"|\b{SIDE}\s*(?:side|boundary)?\s*(?:by\b|of\b|:|\t|[-–](?!\s*(?:\d{{3}}|{SIDE})))"
-    r"|\bresid(?:ing|ent)\b|எல்லை(?!யம்)|கெல்லை|நாற்புற"
+    r"|\bresid(?:ing|ent|es)\b|எல்லை(?!யம்)|கெல்லை|நாற்புற"
     rf"|{TA_SIDE}(?:கு[ ]*[:\-–\t]|கில்|கெ\s)|(?:வட|தென்|கீழ்|மெல்)\s?புற"
     rf"|[^,.;:\n]{{0,60}}க்கு(?:ம்)?\s+{TA_SIDE}கு"
 )
@@ -651,7 +651,7 @@ AGAIN = re.compile(
     rf"|\n[ \t]*(?:(?:{LABELS})[ ]*[:\t]|(?:t\.?\s?s\.?|survey|s\.?)\s*no\.?[ ]*[:\t])"
 )
 PERSON = re.compile(
-    r"(?im)\b(?:Mr|Mrs|Ms|Miss|Thiru|Tmt|Selvi)\b|\bM/s|\bresid(?:ing|ent)|\baged\b"
+    r"(?im)\b(?:Mr|Mrs|Ms|Miss|Thiru|Tmt|Selvi)\b|\bM/s|\bresid(?:ing|ent|es)|\baged\b"
     r"|\b(?:son|wife|daughter|husband)\s+of\b|\b[SWDCH]/o\b|\boffice\s+at\b"
     r"|^[^\w\n]{0,9}(?:\d{1,2}[^\w\n]{1,9})?(?:seller|buyer|vendor|purchaser|lessor|lessee|owner|tenant"
     r"|settlor|settlee|donor|donee|mortgagor|mortgagee|borrower|principal|agent)s?\s*[:\-–]"
@@ -735,6 +735,9 @@ def _names(kind, text, *others):
     found = []
     word = r"(?:[A-Z](?:[\w']|\.(?=\w)){0,40}\.?|\d{1,3}(?:st|nd|rd|th|ST|ND|RD|TH))"
     for match in re.finditer(rf"\b(?:{word}[ ]){{1,4}}{kind}\b", text):
+        before = text[max(0, match.start() - 20) : match.start()]
+        if re.search(r"(?i)\b(?:abutting|adjoining|facing|near|off|to|from)\s+(?:the\s+)?$", before):
+            continue  # a road or a village beside it
         words = match[0].split(" ")
         for n in range(len(words) - 2, -1, -1):
             other = n < len(words) - 2 and any(re.fullmatch(o, words[n]) for o in others)
@@ -818,9 +821,9 @@ def _areas(text):
             continue
         if re.search(r"\bout\s+of\s*(?:(?:the|a|an|total|extent|of)\s+){0,5}$", before, re.I):
             group = total
-        elif re.match(r"(?i)\W{0,3}(?:of\s+)?(?:super\s*)?(?:built|plinth|carpet)", after):
+        elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:super\s*)?(?:built|plinth|carpet)", after):
             group = built
-        elif re.match(r"(?i)\W{0,3}(?:of\s+)?(?:undivided|uds)\b", after):
+        elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:undivided|uds)\b", after):
             group = share
         elif of_building:
             group = built

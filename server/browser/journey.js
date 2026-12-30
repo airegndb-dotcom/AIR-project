@@ -203,6 +203,16 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('a file without details adds no row', /no row was added/.test(seen) && (await rowsOf(staff)).length === 1, [seen, await rowsOf(staff)]);
     seen = await upload(toNew, 'new.txt', deed('TP/100000023/2026')); await staff.saved();
     ok('a file fills in a new row', await field(staff, 'tp') === 'TP/100000023/2026' && await field(staff, 'village') === 'Samplevakkam' && (await rowsOf(staff)).length === 2, [seen, await rowsOf(staff)]);
+    let refusals = 2;
+    await staff.page.route('**/sheet/read/', route => refusals-- > 0 ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Busy"}' }) : route.continue());
+    const waits = staff.frame.waitForFunction(() => /Waiting for another file to finish/.test(document.getElementById('upPanel').textContent) && !!document.getElementById('upCancel'));
+    seen = await upload(toNew, 'waits.txt', 'Nothing of use here.'); await waits;
+    ok('a file waits for another one and is then read by itself', refusals === -1 && /no row was added/.test(seen) && !await staff.frame.isVisible('#upCancel'), [seen, refusals]);
+    refusals = 99;
+    const cancelled = staff.frame.click('#upCancel');
+    seen = await upload(toNew, 'cancelled.txt', deed('TP/100000098/2026')); await cancelled;
+    ok('a waiting file can be cancelled', /Cancelled\. This file was not read/.test(seen) && (await rowsOf(staff)).length === 2, [seen, await rowsOf(staff)]);
+    await staff.page.unroute('**/sheet/read/');
     seen = await upload(toRow('TP/100000021'), 'same.txt', deed('TP/100000021/2026'));
     ok('a file fills in only the empty fields of a row', await field(staff, 'sno') === '45/2A' && await field(staff, 'village') === 'Staff village' && /row has “Staff village”, file has “Samplevakkam”/.test(seen), [seen, await field(staff, 'sno'), await field(staff, 'village')]);
     await staff.saved(); await staff.frame.click('#upPanel button:text-is("Undo")'); await staff.saved();
