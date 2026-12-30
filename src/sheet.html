@@ -227,11 +227,12 @@
   #target .lock-badge.unlocked{background:#eef6ee;color:#2f7a3d;}
 
   /* ---- Flow chart tree: root -> generation row, with connecting lines/arrows ---- */
-  .flow-tree{display:flex;flex-direction:column;align-items:center;overflow-x:auto;padding-bottom:4px;}
+  .flow-tree{display:flex;flex-direction:column;align-items:safe center;overflow-x:auto;padding-bottom:4px;}
   .flow-root{
     border:1px solid var(--navy);border-radius:8px;padding:10px 16px;background:#eef2f8;
-    font-size:12.5px;font-weight:700;color:var(--navy);text-align:center;white-space:nowrap;
+    font-size:12.5px;font-weight:700;color:var(--navy);text-align:center;max-width:100%;overflow-wrap:anywhere;
   }
+  .note,.card,.dc-hint{overflow-wrap:break-word;} /* a long name without a space */
   .flow-stem{width:2px;height:16px;background:#c3c9d1;}
   .flow-arrow{
     width:0;height:0;margin:-1px auto 0;
@@ -403,7 +404,7 @@
     #targetReportView, #targetReportView *,
     #septArchiveView, #septArchiveView *{visibility:visible;}
     #targetReportView, #septArchiveView{position:absolute;left:0;top:0;width:100%;}
-    .tr-report .tr-actions{display:none;}
+    .tr-actions{display:none !important;}
     @page{size:A4;margin:14mm;}
   }
 
@@ -534,6 +535,22 @@
   .field input,.field select,.field textarea,.btn-reset,.btn-remove,.pv-tabs button,.heir-card input,.heirs-ed input,
   #docCheck textarea,#calc .cc-keys button,#calc #ccExpr,#target input.tbl-input[type=number]:not([readonly]){border-color:var(--edge) !important;}
   .field label{color:var(--ink);font-size:12.5px;}
+  .field label.tick{display:flex;align-items:center;gap:8px;min-height:38px;cursor:pointer;}
+  .field label.tick input{flex:none;width:18px;height:18px;min-height:0;margin:0;}
+  .btn-reset:disabled{color:var(--ink-soft);background:#f0f1f3;border-color:var(--line) !important;cursor:not-allowed;}
+
+  @media screen{
+  /* Tables of an entry move sideways inside their card, so that no word or amount is broken */
+  #dcPattaPanel .card,#tkReport,#targetReportView,#septArchiveView{overflow-x:auto;}
+  table.pv-t td,table.pv-t th{word-break:normal;overflow-wrap:break-word;}
+  #seBody td:nth-child(2),#seBody td:nth-child(4){white-space:nowrap;}
+  #seBody td:nth-child(8){min-width:260px;}
+
+  /* What a row is about stays in sight when a wide table is moved sideways */
+  :where(.dc-tw table) td:nth-child(2),:where(.gv-scroll) td:nth-child(2),:where(#target .daily-grid-table) td:first-child{position:sticky;left:0;z-index:1;background-color:var(--panel);}
+  .gv-scroll thead th{position:sticky;top:0;z-index:2;}
+  .dc-tw th:nth-child(2),.gv-scroll thead th:nth-child(2),#target .daily-grid-table th:first-child{position:sticky;left:0;z-index:3;}
+  }
   .field .hint,.heir-die-hint,.dc-hint{font-size:12px !important;}
   .field input:disabled{background-color:#f0f1f3;}
   .field .prefix{font-variant-numeric:inherit;}
@@ -557,7 +574,7 @@
   .heir-card .idx,.heir-card .died-row,.heir-card .nested-count label,.heir-card .name-field label,
   .heirs-ed label,.heirs-ed .ttl,.mini-lbl,.chain-level .chain-box,.chain-level .nested-count label,
   .hb-title,.hb-row label,.hb-total{font-size:11px;}
-  .daily-grid-table input.tbl-input{width:58px;}
+  .daily-grid-table input.tbl-input{width:auto;min-width:58px;field-sizing:content;}
   .heir-card input,.heirs-ed input{min-height:28px;}
   .flow-child{min-width:178px;}
   #heirLawOut{overflow-x:auto;}
@@ -584,12 +601,23 @@
     .field input,.field select,.field textarea,.heir-card input,.heirs-ed input,.tbl-input,.act-bar input,
     #docCheck textarea,#docCheck .dc-filters input,#docCheck .dc-filters select{font-size:16px !important;}
     .field input,.field select,.btn-reset{min-height:42px;}
+    #heirLawBox .form-grid>.field{grid-column:auto !important;}
+    .law-box{padding:12px 10px;}
     #docCheck .dc-filters input[type=search],.act-bar input[type=search]{min-width:0;flex:1 1 100%;}
-    #target td:first-child,#target th:first-child{min-width:214px;}
-    #target td:first-child .tbl-input{field-sizing:fixed;}
+    /* The name of a row stands above its figures. */
+    #targetEditView .tablewrap{container-type:inline-size;}
+    #targetEditView table,#targetEditView thead,#targetEditView tbody{display:block;}
+    #targetEditView table{width:max(100%,376px);}
+    #targetEditView tr{display:grid;grid-template-columns:repeat(3,minmax(124px,1fr));}
+    #targetEditView th.num{white-space:normal;}
+    #targetEditView td:first-child{grid-column:1/-1;position:sticky;left:0;justify-self:start;width:100cqi;border-bottom:0;padding-bottom:0;}
+    #targetEditView thead th:first-child{display:none;}
+    #targetEditView td:first-child .tbl-input{field-sizing:fixed;font-weight:600;}
+    #dailyDayView td:first-child{overflow-wrap:anywhere;}
+    :where(.gv-scroll) td:nth-child(2){min-width:130px;overflow-wrap:anywhere;}
     #target td.num{min-width:104px;}
     #target .daily-grid-table td:first-child,#target .daily-grid-table th:first-child{min-width:0;}
-    #target .daily-grid-table input.tbl-input{width:84px;}
+    #target .daily-grid-table input.tbl-input{min-width:84px;}
     .subtabs,.act-sub{overflow-x:auto;}
     .subtabs button{white-space:nowrap;padding-left:9px !important;padding-right:9px !important;min-height:40px;}
   }
@@ -1214,7 +1242,7 @@
         <button type="button" class="btn-reset" id="startNewMonthBtn">Close This Month &amp; Start Next Month &rarr;</button>
         <button type="button" class="btn-reset" id="targetLockToggleBtn" hidden></button>
       </div>
-      <div class="note info" id="startNewMonthNote" hidden></div>
+      <div class="note info" id="startNewMonthNote" role="status" hidden></div>
 
       <nav class="subtabs">
         <button type="button" class="subtab-btn active" data-subtab="targetDataPanel">Data &amp; Report</button>
@@ -1344,7 +1372,7 @@
         </div>
 
         <button type="button" class="btn-reset" id="pushToTargetBtn" style="margin-top:14px;">Push all totals to Target tab</button>
-        <div class="note info" id="pushToTargetNote" hidden style="margin-top:10px;"></div>
+        <div class="note info" id="pushToTargetNote" role="status" hidden style="margin-top:10px;"></div>
       </div>
     </div>
   </section>
@@ -1373,7 +1401,7 @@
         </div>
       </div>
 
-      <div class="note info" id="gvResultCount" style="margin-top:14px;"></div>
+      <div class="note info" id="gvResultCount" role="status" style="margin-top:14px;"></div>
       <div style="margin-top:10px"><button type="button" class="btn-reset" id="gvXlsx">Download Excel (.xlsx)</button> <span class="dc-hint">Downloads the rows currently shown (use the filters above to download only one area or classification).</span></div>
 
       <div class="tablewrap gv-scroll" style="margin-top:10px;">
@@ -1451,7 +1479,7 @@
         <button type="button" class="btn-reset" id="tkClear">Clear all</button>
       </div>
       <div class="dc-stats" id="tkStats"></div>
-      <div id="tkMsg" class="dc-hint"></div>
+      <div id="tkMsg" class="dc-hint" role="status"></div>
       <div class="dc-filters" style="margin:10px 0 4px">
         <b style="align-self:center">Day-wise report:</b>
         <select id="tkDay"><option value="">All days</option></select>
@@ -1480,8 +1508,8 @@
           <button type="button" class="btn-reset" id="pvCopy">Copy output text</button>
           <button type="button" class="btn-reset" id="pvPrint">Print (A4)</button>
         </div>
-        <div id="pvWarn" hidden style="margin:8px 0;padding:10px 12px;border:2px solid var(--red);background:var(--red-bg);color:var(--red);border-radius:8px;font-weight:700;font-size:13px"></div>
-        <div id="pvStatus" class="dc-hint"></div>
+        <div id="pvWarn" role="alert" hidden style="margin:8px 0;padding:10px 12px;border:2px solid var(--red);background:var(--red-bg);color:var(--red);border-radius:8px;font-weight:700;font-size:13px"></div>
+        <div id="pvStatus" class="dc-hint" role="status"></div>
         <div id="pvTabs" class="pv-tabs"></div>
       </div>
       <div class="ne-part">Document Details &amp; Party Details</div>
@@ -1584,7 +1612,7 @@
           <div class="field"><label>Value (&#8377;) &mdash; from Property Market Value, editable</label><input id="feVal" inputmode="numeric" placeholder="0"></div>
           <div class="field"><label>Stamp duty %</label><input id="feSp" inputmode="decimal"></div>
           <div class="field"><label>Registration fee %</label><input id="feRp" inputmode="decimal"></div>
-          <div class="field"><label><input type="checkbox" id="feShare" style="width:auto"> Share (document is for a share)</label>
+          <div class="field"><label class="tick"><input type="checkbox" id="feShare"> Share (document is for a share)</label>
             <div id="feShBox" style="display:none;gap:6px;align-items:center"><input id="feSn" inputmode="numeric" placeholder="2" style="min-width:0"><span>/</span><input id="feSd" inputmode="numeric" placeholder="6" style="min-width:0"></div></div>
         </div>
         <div class="dc-hint" id="feNote"></div>
@@ -1643,7 +1671,7 @@
           <button class="eq" data-k="=" style="grid-column:1/-1">=</button>
         </div>
         <button type="button" class="btn-reset" id="ccSale" style="width:100%;margin-top:8px;padding:10px;font-weight:700">Sale Deed &mdash; 7% Stamp Duty + 2% Registration Fee</button>
-        <div id="ccSd" class="cc-note" hidden></div>
+        <div id="ccSd" class="cc-note" role="status" hidden></div>
         <div class="dc-hint" style="margin-top:8px">Type an amount and press <b>+</b> or <b>Enter</b> &mdash; it goes to History and the total keeps adding up. Short forms: <b>30L</b> = 30 lakh = 30,00,000; <b>2Cr</b> = 2 crore; <b>5K</b> = 5 thousand. Percent works on the number before it (e.g. 7% of 2,90,27,000 &rarr; 2,90,27,000 &times; 7%).</div>
       </div>
       <div class="cc-box"><h2 style="margin:0 0 8px;font-size:15px">History <button type="button" class="btn-reset" id="ccClr" style="float:right;font-size:12px">Clear</button></h2><div class="cc-hist" id="ccHist"><p class="dc-hint">No calculations yet.</p></div></div>
@@ -1874,7 +1902,7 @@
   });
   ex.addEventListener('keydown',function(e){
     if(e.key==='Enter'){e.preventDefault();commit();}
-    else if(e.key==='Escape'){e.preventDefault();tape=[];ex.value='';$('ccSd').hidden=true;refresh();}
+    else if(e.key==='Escape'){e.preventDefault();if(!mayWipe())return;tape=[];ex.value='';$('ccSd').hidden=true;refresh();}
   });
   $('ccHist').addEventListener('click',function(e){
     var d=e.target.getAttribute&&e.target.getAttribute('data-d');
@@ -1887,9 +1915,11 @@
     n.hidden=false;n.className='cc-note info';
     n.innerHTML='<b>Sale Deed</b> on \u20b9 '+inr(v)+'<br>Stamp Duty 7% = \u20b9 '+inr(st)+'<br>Registration Fee 2% = \u20b9 '+inr(rg)+'<br><b>Total = \u20b9 '+inr(st+rg)+'</b>';
   };
-  $('ccClr').onclick=function(){tape=[];past=[];ex.value='';refresh();};
+  /* the whole sum is only removed after a question */
+  function mayWipe(all){return !(tape.length||(all&&past.length))||confirm(all?'Clear the history?\n\nThe amounts and the earlier sums are removed.':'Clear this sum?\n\nEvery amount in it is removed.');}
+  $('ccClr').onclick=function(){if(!mayWipe(true))return;tape=[];past=[];ex.value='';refresh();};
   document.querySelector('.tab-btn[data-tab="calc"]').addEventListener('click',function(){setTimeout(function(){ex.focus();},50);});
-  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('calc').classList.contains('active')&&document.activeElement!==ex){tape=[];ex.value='';$('ccSd').hidden=true;refresh();ex.focus();}});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('calc').classList.contains('active')&&document.activeElement!==ex&&mayWipe()){tape=[];ex.value='';$('ccSd').hidden=true;refresh();ex.focus();}});
   refresh();
   window.__ccGet=function(){return JSON.parse(JSON.stringify({x:ex.value,tape:tape,past:past.map(function(p){return {total:p.total,n:p.n,t:p.t?{tag:p.t.tag}:null};})}));};
   window.__ccSet=function(o){tape=o.tape;past=o.past;ex.value=o.x;refresh();};
@@ -1899,6 +1929,8 @@
 
 <script>
   // ---- Tabs ----
+  // Added to a question when the lists are shared on the office server
+  window.__forAll=function(what){return document.getElementById('srvData')?'\n\n'+what+' for your whole office.':'';};
   function showTab(tabName){
     document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.tabpanel').forEach(p=>p.classList.toggle('active', p.id === tabName));
@@ -2016,7 +2048,9 @@
     document.getElementById('paymentsReverseTotalOut').textContent = inr(reverseTotal);
     body.querySelectorAll('.btn-remove').forEach(function(btn){
       btn.addEventListener('click', function(){
-        payments.splice(parseInt(btn.dataset.idx, 10), 1);
+        var i = parseInt(btn.dataset.idx, 10), p = payments[i];
+        if (!confirm('Remove ' + (PAYMENT_LABELS[p.type] || p.type) + ', ₹ ' + inr(p.amount) + '?')) return;
+        payments.splice(i, 1);
         calculate();
       });
     });
@@ -2335,6 +2369,7 @@
     el.addEventListener('change', calculate);
   });
   document.getElementById('btnReset').addEventListener('click', function(){
+    if (window.__changed('lease') && !confirm('Reset to the original values?\n\nEverything entered in Lease Calculation, with its payments, is replaced by the example figures.')) return;
     document.getElementById('inStartDate').value = ORIGINAL.startDate;
     document.getElementById('inEndDate').value = ORIGINAL.endDate;
     document.getElementById('inLeaseExtent').value = ORIGINAL.leaseExtent;
@@ -2418,8 +2453,12 @@
   var fatherChain = [newGen()];
 
   function syncHeirArray(arr, count){
-    while (arr.length < count){ arr.push({name:'', chain:[newGen()]}); }
-    if (arr.length > count){ arr.length = count; }
+    // Typing another number passes through smaller ones, so those left out are kept aside as long as that box is in use.
+    var box = document.activeElement, aside = arr.aside || (arr.aside = []);
+    if (arr.box !== box || box.type !== 'number') aside.length = 0;
+    arr.box = box;
+    while (arr.length < count){ arr.push(aside.shift() || {name:'', chain:[newGen()]}); }
+    if (arr.length > count){ aside.unshift.apply(aside, arr.splice(count)); }
   }
 
   function heirIsDetailed(){ return val('heirQ2') === 'Detailed'; }
@@ -2936,8 +2975,8 @@
       childDiv.innerHTML = '<div class="flow-child-inner">'+
         '<div class="heir-card'+(isDead ? ' is-deceased' : '')+'">'+
         (c.chain ? '<button type="button" class="gender-icon '+(isDead ? 'is-dead' : 'is-alive')+'" title="'+(isDead ? 'Deceased' : 'Living')+' — double-click: deceased / heirs">'+genderSymbol+'</button><span class="heir-die-hint">double-click: deceased / heirs</span>' : '<div class="gender-icon is-alive">'+genderSymbol+'</div>')+
-        '<div class="idx">#'+idx+'</div><div class="code" style="color:'+c.color+';">'+c.code+'</div><div class="rel">'+relText+'</div>'+
-        (detailed ? '<div class="name-field"><label>Name</label><input type="text" class="heirNameInput" placeholder="Enter name" value="'+(existingName || '')+'"></div>' : '')+
+        '<div class="idx">#'+idx+'</div><div class="code" style="color:'+c.color+';">'+c.code+'</div><div class="rel">'+gvEscapeHtml(relText)+'</div>'+
+        (detailed ? '<div class="name-field"><label>Name</label><input type="text" class="heirNameInput" placeholder="Enter name" value="'+gvEscapeHtml(existingName || '')+'"></div>' : '')+
         '</div>'+
         (c.chain ? '<div class="chain-container" hidden></div>' : '')+
       '</div>';
@@ -3157,7 +3196,7 @@
       var tr = document.createElement('tr');
       var lockAttr = targetPeriodLocked ? ' readonly title="Locked — enter figures via the Daily Feed tab instead"' : '';
       tr.innerHTML =
-        '<td><input type="text" class="tbl-input" value="'+row.label+'"></td>'+
+        '<td><input type="text" class="tbl-input" value="'+gvEscapeHtml(row.label)+'"></td>'+
         '<td class="num"><input type="number" class="tbl-input" value="'+row.v1+'" step="any"'+lockAttr+'></td>'+
         '<td class="num"><input type="number" class="tbl-input" value="'+row.v2+'" step="any"'+lockAttr+'></td>'+
         '<td class="num tbl-total"></td>';
@@ -3203,7 +3242,7 @@
     targetRefRows.forEach(function(row){
       var tr = document.createElement('tr');
       tr.innerHTML =
-        '<td><input type="text" class="tbl-input" value="'+row.label+'"></td>'+
+        '<td><input type="text" class="tbl-input" value="'+gvEscapeHtml(row.label)+'"></td>'+
         '<td class="num"><input type="number" class="tbl-input" value="'+row.v1+'" step="any"></td>'+
         '<td class="num"><input type="number" class="tbl-input" value="'+row.v2+'" step="any"></td>'+
         '<td class="num"><input type="number" class="tbl-input" value="'+row.v3+'" step="any"></td>';
@@ -3416,7 +3455,7 @@
   // Total row per category at the bottom.
   function renderDailyGrid(headId, bodyId, days, categoryRows){
     var thead = document.getElementById(headId);
-    var headCells = categoryRows.map(function(r){ return '<th class="num">'+r.label+'</th>'; }).join('');
+    var headCells = categoryRows.map(function(r){ return '<th class="num">'+gvEscapeHtml(r.label)+'</th>'; }).join('');
     thead.innerHTML = '<tr><th>நாள் (Date)</th>'+headCells+'<th class="num">Day Total</th></tr>';
 
     var tbody = document.getElementById(bodyId);
@@ -3504,7 +3543,7 @@
     tbody.innerHTML = '';
     categoryRows.forEach(function(catRow, idx){
       var tr = document.createElement('tr');
-      tr.innerHTML = '<td>'+catRow.label+'</td><td class="num"><input type="number" class="tbl-input" value="'+dayObj.values[idx]+'" min="0" step="any"></td>';
+      tr.innerHTML = '<td>'+gvEscapeHtml(catRow.label)+'</td><td class="num"><input type="number" class="tbl-input" value="'+dayObj.values[idx]+'" min="0" step="any"></td>';
       tbody.appendChild(tr);
       var input = tr.querySelector('input');
       input.addEventListener('input', function(){
@@ -3569,7 +3608,15 @@
     });
   });
 
+  // How many "இம் மாதம்" figures are not the Daily Feed total. entered: only those that hold a figure.
+  function notPushed(entered){
+    return [[targetDocsRows, dailyDocs], [targetStampRows, dailyStamp], [targetFeeRows, dailyFee]].reduce(function(n, x){
+      return n + x[0].filter(function(row, idx){ var v = parseFloat(row.v2) || 0; return (!entered || v) && Math.abs(v - dailyCategoryTotal(x[1], idx)) > 0.004; }).length;
+    }, 0);
+  }
   document.getElementById('pushToTargetBtn').addEventListener('click', function(){
+    var over = notPushed(true);
+    if (over && !confirm('Replace ' + over + ' figure' + (over === 1 ? '' : 's') + ' in the column “இம் மாதம்”?\n\nThe Daily Feed totals are different. They take the place of the figures that are there now.' + window.__forAll('They change'))) return;
     targetDocsRows.forEach(function(row, idx){ row.v2 = dailyCategoryTotal(dailyDocs, idx); });
     targetStampRows.forEach(function(row, idx){ row.v2 = dailyCategoryTotal(dailyStamp, idx); });
     targetFeeRows.forEach(function(row, idx){ row.v2 = dailyCategoryTotal(dailyFee, idx); });
@@ -3619,6 +3666,8 @@
   }
   document.getElementById('startNewMonthBtn').addEventListener('click', function(){
     var my = getTargetPeriodMonthYear();
+    if (!confirm('Close ' + MONTH_NAMES[my.month-1] + ' ' + my.year + ' and start the next month?\n\n“இம் மாதம்” is added to “சென்ற மாதம் முடிய”, and every day of the Daily Feed goes back to 0. This cannot be undone.' +
+      (notPushed() ? '\n\nCAUTION: the Daily Feed totals are not the same as “இம் மாதம்”. Only “இம் மாதம்” is carried forward. To use the Daily Feed, press Cancel and then Push all totals to Target tab.' : '') + window.__forAll('It changes'))) return;
     carryForwardRows(targetDocsRows);
     carryForwardRows(targetStampRows);
     carryForwardRows(targetFeeRows);
@@ -3772,7 +3821,8 @@
       $d('dcBody').innerHTML = list.map(function(o){
         var r = o.r, s = dcStatus(r);
         return '<tr class="dc-row'+(o.i===cur?' dc-sel':'')+'" data-i="'+o.i+'"><td>'+(o.i+1)+'</td><td class="dc-tp"><button type="button" class="dc-open" title="View and edit">'+(dcEsc(r.tp)||'(new)')+'</button></td><td>'+dcEsc(r.nature)+'</td><td>'+dcEsc(r.village)+'</td><td>'+dcEsc([r.street,r.street2].filter(Boolean).join(' / '))+'</td><td>'+dcEsc([r.ts,r.sno].filter(Boolean).join(' \u00b7 '))+'</td><td>'+dcEsc(r.extent)+'</td><td>'+dcEsc(r.regno && !/draft|refus|porambol/i.test(r.regno) ? r.regno : '')+'</td><td><span class="dc-pill '+PILL[s]+'">'+s+'</span></td><td><div class="dc-rm">'+dcEsc(r.refusal||r.remark)+'</div></td></tr>';
-      }).join('') || '<tr><td colspan="10" class="dc-hint" style="padding:14px">No documents match.</td></tr>';
+      }).join('') || '<tr><td colspan="10" class="dc-hint" style="padding:14px">'+(dcRows.length?'No documents match. Change the search or the filters above.':'No documents yet. Press + Add document.')+'</td></tr>';
+      $d('dcCsv').disabled = !dcRows.length; $d('dcPrint').disabled = !list.length;
     }
     function setTitle(){ var r = dcRows[cur]; $d('dcEdTitle').textContent = 'Document ' + (r.tp || '(new)') + ' \u2014 ' + (cur+1) + ' of ' + dcRows.length; }
     function renderEditor(){
@@ -3797,7 +3847,7 @@
     };
     $d('dcDel').onclick = function(){
       if (cur < 0) return;
-      if (!confirm('Delete ' + (dcRows[cur].tp || 'this document') + '?')) return;
+      if (!confirm('Delete ' + (dcRows[cur].tp || 'this document') + '?' + window.__forAll('It is removed'))) return;
       dcRows.splice(cur,1); cur = Math.min(cur, dcRows.length-1); fillNatures(); refresh(); renderEditor();
     };
     $d('dcClose').onclick = function(){ cur = -1; renderEditor(); renderTable(); };
@@ -3856,7 +3906,8 @@
         return !q||[o.r.tp,o.r.nature,o.r.status,o.r.date].join(' ').toLowerCase().indexOf(q)>=0;});
       $('tkBody').innerHTML=rows.map(function(o,n){var r=o.r;
         if(o.i===editing){return '<tr class="dc-sel"><td>'+(n+1)+'</td><td><input data-ed="tp" value="'+esc(r.tp)+'" style="width:100%"></td><td><input data-ed="nature" value="'+esc(r.nature)+'" style="width:100%"></td><td><input data-ed="status" value="'+esc(r.status)+'" style="width:100%"></td><td><input data-ed="date" value="'+esc(r.date)+'" style="width:100%"></td><td><input data-ed="remark" value="'+esc(r.remark||'')+'" style="width:100%"></td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-tksave="'+o.i+'">Save</button> <button type="button" class="btn-reset" data-tkcancel="1">Cancel</button> <button type="button" class="btn-remove" data-tkdel="'+o.i+'">Delete</button></td></tr>';}
-        return '<tr><td>'+(n+1)+'</td><td class="dc-tp">'+esc(r.tp)+'</td><td>'+esc(r.nature)+'</td><td>'+esc(r.status)+'</td><td>'+esc(r.date)+'</td><td><input data-tkrem="'+o.i+'" value="'+esc(r.remark||'')+'" placeholder="Remark" style="width:100%;min-width:120px;font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 6px"></td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-tkact="'+o.i+'" style="background:var(--navy);color:#fff;border-color:var(--navy)">Action</button> <button type="button" class="btn-reset" data-tkedit="'+o.i+'">Edit</button></td></tr>';}).join('')||'<tr><td colspan="7" class="dc-hint" style="padding:14px">No tokens yet. Paste the token details above.</td></tr>';
+        return '<tr><td>'+(n+1)+'</td><td class="dc-tp">'+esc(r.tp)+'</td><td>'+esc(r.nature)+'</td><td>'+esc(r.status)+'</td><td>'+esc(r.date)+'</td><td><input data-tkrem="'+o.i+'" value="'+esc(r.remark||'')+'" placeholder="Remark" style="width:100%;min-width:120px;font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 6px"></td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-tkact="'+o.i+'" style="background:var(--navy);color:#fff;border-color:var(--navy)">Action</button> <button type="button" class="btn-reset" data-tkedit="'+o.i+'">Edit</button></td></tr>';}).join('')||'<tr><td colspan="7" class="dc-hint" style="padding:14px">'+(!list.length?'No tokens yet. Paste the token details above.':q||cv?'No tokens match. Change the search or the filter above.':'No tokens today. Press Show all for earlier ones.')+'</td></tr>';
+      ['tkCopy','tkClear','tkGen','tkRepPrint','tkRepCsv'].forEach(function(id){$(id).disabled=!list.length;});
       var days={};list.forEach(function(r){if(r.date)days[r.date]=1;});
       var dk=Object.keys(days).sort(function(a,b){return dkey(a)-dkey(b);}),cd=$('tkDay').value;
       $('tkDay').innerHTML='<option value="">All days</option>'+dk.map(function(d){return '<option>'+esc(d)+'</option>';}).join('');$('tkDay').value=dk.indexOf(cd)>=0?cd:'';
@@ -3879,9 +3930,11 @@
       if(t.dataset.tkedit!==undefined){editing=+t.dataset.tkedit;render();return;}
       if(t.dataset.tkcancel){editing=-1;render();return;}
       if(t.dataset.tksave!==undefined){var i=+t.dataset.tksave,tr=t.closest('tr');tr.querySelectorAll('[data-ed]').forEach(function(x){list[i][x.dataset.ed]=x.value.trim();});editing=-1;save();render();return;}
-      if(t.dataset.tkdel!==undefined){var d=list[+t.dataset.tkdel];if(!confirm('Delete '+(d&&d.tp)+'?'))return;list.splice(+t.dataset.tkdel,1);editing=-1;save();render();return;}
+      if(t.dataset.tkdel!==undefined){var d=list[+t.dataset.tkdel];if(!confirm('Delete '+(d&&d.tp)+'?'+window.__forAll('It is removed')))return;list.splice(+t.dataset.tkdel,1);editing=-1;save();render();return;}
       if(t.dataset.tkact!==undefined){
         var r=list[+t.dataset.tkact];if(!r)return;
+        var was=$('pvTp').value.trim();
+        if(was&&was!==r.tp&&window.__entryBusy()&&!confirm('Put '+r.tp+' on the entry you have started?\n\nNew Entry still holds '+was+', which is not saved. Its details would then stand under '+r.tp+'. To keep them apart, press Cancel and save or clear that entry first.'))return;
         var nb=document.querySelector('.dc-sub-btn[data-dcsub="dcPattaPanel"]');if(nb)nb.click();
         var sel=$('pvNature'),nv=(r.nature||'').toLowerCase(),hit='',opts=sel.options;
         for(var k=0;k<opts.length;k++)if(opts[k].value.toLowerCase()===nv)hit=opts[k].value;
@@ -3894,7 +3947,7 @@
     });
     ['tkSearch','tkNature'].forEach(function(id){$(id).addEventListener('input',render);});
     $('tkAll').onclick=function(){showAll=!showAll;render();};
-    $('tkClear').onclick=function(){if(!list.length||!confirm('Clear all '+list.length+' tokens?'))return;list=[];save();render();$('tkMsg').textContent='';};
+    $('tkClear').onclick=function(){if(!list.length||!confirm('Clear all '+list.length+' tokens?'+window.__forAll('They are removed')))return;list=[];save();render();$('tkMsg').textContent='';};
     $('tkCopy').onclick=function(){
       var t=list.map(function(r,i){return [i+1,r.tp,r.nature,r.status,r.date].join('\t');}).join('\n');
       try{navigator.clipboard.writeText(t);$('tkMsg').textContent='List copied.';}catch(e){$('tkMsg').textContent='Copy not available here.';}
@@ -3910,7 +3963,7 @@
     function reportHtml(forPrint){
       var data=reportData(),total=0;
       var h=data.map(function(g){total+=g.rows.length;
-        return '<div class="'+(forPrint?'':'dc-hint ')+'" style="font-weight:700;margin:'+(forPrint?'10px 0 4px':'10px 0 4px;color:var(--navy)')+'">Date: '+esc(g.date)+' &mdash; '+g.rows.length+' document'+(g.rows.length===1?'':'s')+'</div>'+
+        return '<div class="'+(forPrint?'':'dc-hint ')+'" style="font-weight:700;break-after:avoid;margin:'+(forPrint?'10px 0 4px':'10px 0 4px;color:var(--navy)')+'">Date: '+esc(g.date)+' &mdash; '+g.rows.length+' document'+(g.rows.length===1?'':'s')+'</div>'+
         '<table class="'+(forPrint?'':'final-view-table')+'" style="width:100%;border-collapse:collapse"><thead><tr><th style="width:40px">S.No</th><th>TP Number</th><th>Nature of Document</th><th>Remark</th></tr></thead><tbody>'+
         g.rows.map(function(r,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(r.tp)+'</td><td>'+esc(r.nature)+'</td><td>'+esc(r.remark||'')+'</td></tr>';}).join('')+'</tbody></table>';}).join('');
       return {html:h,total:total,days:data.length};
@@ -4115,7 +4168,7 @@
       var t=(e.clipboardData||window.clipboardData).getData('text');
       e.preventDefault();add(t);
     });
-    $('pvClear').onclick=function(){if(window.__feSet)window.__feSet({});if(window.__bnSet)window.__bnSet({});seen={};$('pvPaste').value='';$('pvNature').value='';$('pvTp').value='';$('pvTp').dispatchEvent(new Event('input'));recs=[];$('pvStatus').textContent='';if(window.__ddClear)window.__ddClear();if(window.__ptClear)window.__ptClear();if(window.__raSet)window.__raSet({});$('pvStage').value='ex';if(window.__rpClear)window.__rpClear();if(window.__wtClear)window.__wtClear();if(window.__prClear)window.__prClear();if(window.__svClear)window.__svClear();if(window.__bdClear)window.__bdClear();if(window.__plClear)window.__plClear();if(window.__bfClear)window.__bfClear();if(window.__lmClear)window.__lmClear();if(window.__lnSet)window.__lnSet({});if(window.__pnClear)window.__pnClear();if(window.__sdClear)window.__sdClear();if(window.__pdClear)window.__pdClear();if(window.__odClear)window.__odClear();if(window.__dvClear)window.__dvClear();['ec','po','pa','fm'].forEach(function(k){if(window['__'+k+'Clear'])window['__'+k+'Clear']();});if(window.__rmSet)window.__rmSet('');if(window.__sgClear)window.__sgClear();if(window.__evClear)window.__evClear();show();};
+    $('pvClear').onclick=function(){if(window.__entryBusy()&&!confirm('Clear this entry?\n\nEverything typed or pasted in New Entry is removed. Saved Entries stay as they are.'))return;if(window.__feSet)window.__feSet({});if(window.__bnSet)window.__bnSet({});seen={};$('pvPaste').value='';$('pvNature').value='';$('pvTp').value='';$('pvTp').dispatchEvent(new Event('input'));recs=[];$('pvStatus').textContent='';if(window.__ddClear)window.__ddClear();if(window.__ptClear)window.__ptClear();if(window.__raSet)window.__raSet({});$('pvStage').value='ex';if(window.__rpClear)window.__rpClear();if(window.__wtClear)window.__wtClear();if(window.__prClear)window.__prClear();if(window.__svClear)window.__svClear();if(window.__bdClear)window.__bdClear();if(window.__plClear)window.__plClear();if(window.__bfClear)window.__bfClear();if(window.__lmClear)window.__lmClear();if(window.__lnSet)window.__lnSet({});if(window.__pnClear)window.__pnClear();if(window.__sdClear)window.__sdClear();if(window.__pdClear)window.__pdClear();if(window.__odClear)window.__odClear();if(window.__dvClear)window.__dvClear();['ec','po','pa','fm'].forEach(function(k){if(window['__'+k+'Clear'])window['__'+k+'Clear']();});if(window.__rmSet)window.__rmSet('');if(window.__sgClear)window.__sgClear();if(window.__evClear)window.__evClear();show();};
     $('pvCopy').onclick=function(){
       var t=($('pvTp').value.trim()?'TP No.: '+$('pvTp').value.trim()+'\nNature of document: '+$('pvNature').value.trim()+'\n\n':'')+(recs[cur]?text(recs[cur]):'')+(window.__ddText?'\n\n'+window.__ddText():'')+(window.__ptText?'\n\n'+window.__ptText():'')+(window.__raText&&window.__raText()?'\n\n'+window.__raText():'')+(window.__raText&&window.__raText()?'\n\n'+window.__raText():'')+(window.__rpText?'\n\n'+window.__rpText():'')+(window.__wtText?'\n\n'+window.__wtText():'')+(window.__plText&&window.__plText()?'\n\n'+window.__plText():'')+(window.__prText?'\n\n'+window.__prText():'')+(window.__svText?'\n\n'+window.__svText():'')+(window.__bdText?'\n\n'+window.__bdText():'')+(window.__bfText&&window.__bfText()?'\n\n'+window.__bfText():'')+(window.__lmText&&window.__lmText()?'\n\n'+window.__lmText():'')+(window.__lnText&&window.__lnText()?'\n\n'+window.__lnText():'')+(window.__pnText&&window.__pnText()?'\n\n'+window.__pnText():'')+(window.__sdText&&window.__sdText()?'\n\n'+window.__sdText():'')+(window.__pdText&&window.__pdText()?'\n\n'+window.__pdText():'')+(window.__odText&&window.__odText()?'\n\n'+window.__odText():'')+(window.__dvText&&window.__dvText()?'\n\n'+window.__dvText():'')+['ec','po','pa','fm'].map(function(k){var t=window['__'+k+'Text']&&window['__'+k+'Text']();return t?'\n\n'+t:'';}).join('')+(window.__rmGet&&window.__rmGet()?'\n\nProperty Remark: '+window.__rmGet():'')+(window.__sgText?'\n\n'+window.__sgText():'')+(window.__evText?'\n\n'+window.__evText():'');
       if(t.trim()&&navigator.clipboard)navigator.clipboard.writeText(t.trim()).catch(function(){});
@@ -4217,10 +4270,10 @@
     };
     $('seBody').addEventListener('click',function(ev){
       var t=ev.target,v=t.getAttribute('data-v'),x=t.getAttribute('data-d');
-      if(v!==null){window.__seenReset();var e=list[+v];$('pvTp').value=e.tp||'';$('pvNature').value=e.nature||'';$('pvTp').dispatchEvent(new Event('input'));window.__pvSet(e.patta);window.__ddSet(e.docs);window.__ptSet(e.parties);window.__ptSetCl(e.partiesCl||[]);window.__ptSetRp(e.partiesRp||[]);window.__ptSetWt(e.partiesWt||[]);window.__raSet(e.auth||{});window.__rpSet({reps:e.reps||[],gpa:e.gpa||[]});window.__wtSet(e.wit||[]);window.__prSet(e.prop||[]);window.__svSet(e.surv||[]);window.__bdSet(e.bld||[]);window.__plSet(e.loc||[]);window.__bfSet(e.bform||[]);window.__lmSet(e.lmeas||[]);window.__lnSet(e.loan||{});window.__pnSet(e.pan||[]);window.__sdSet(e.sdet||[]);window.__pdSet(e.prevdoc||[]);window.__odSet(e.other||[]);window.__dvSet(e.valu);window.__ecSet(e.ecl||[]);window.__poSet(e.prev2||[]);window.__paSet(e.pat||[]);window.__fmSet(e.fmb||[]);window.__rmSet(e.remark||'');window.__sgSet(e.sig||[]);window.__evSet(e.ver||[]);window.__feSet(e.fee||{});window.__nsSet(e.ns||[]);window.__bnSet(e.bn||{});$('pvStatus').textContent='Showing saved entry #'+(+v+1)+'.';document.querySelector('.dc-sub-btn[data-dcsub=dcPattaPanel]').click();window.scrollTo(0,0);}
-      else if(x!==null){list.splice(+x,1);persist();render();}
+      if(v!==null){var e=list[+v];if(window.__entryBusy()&&!confirm('Open the saved entry '+(e.tp||'')+'?\n\nIt replaces what is in New Entry now, which is not saved. To keep that, press Cancel and use Save entry first.'))return;window.__seenReset();$('pvTp').value=e.tp||'';$('pvNature').value=e.nature||'';$('pvTp').dispatchEvent(new Event('input'));window.__pvSet(e.patta);window.__ddSet(e.docs);window.__ptSet(e.parties);window.__ptSetCl(e.partiesCl||[]);window.__ptSetRp(e.partiesRp||[]);window.__ptSetWt(e.partiesWt||[]);window.__raSet(e.auth||{});window.__rpSet({reps:e.reps||[],gpa:e.gpa||[]});window.__wtSet(e.wit||[]);window.__prSet(e.prop||[]);window.__svSet(e.surv||[]);window.__bdSet(e.bld||[]);window.__plSet(e.loc||[]);window.__bfSet(e.bform||[]);window.__lmSet(e.lmeas||[]);window.__lnSet(e.loan||{});window.__pnSet(e.pan||[]);window.__sdSet(e.sdet||[]);window.__pdSet(e.prevdoc||[]);window.__odSet(e.other||[]);window.__dvSet(e.valu);window.__ecSet(e.ecl||[]);window.__poSet(e.prev2||[]);window.__paSet(e.pat||[]);window.__fmSet(e.fmb||[]);window.__rmSet(e.remark||'');window.__sgSet(e.sig||[]);window.__evSet(e.ver||[]);window.__feSet(e.fee||{});window.__nsSet(e.ns||[]);window.__bnSet(e.bn||{});$('pvStatus').textContent='Showing saved entry #'+(+v+1)+'.';document.querySelector('.dc-sub-btn[data-dcsub=dcPattaPanel]').click();window.scrollTo(0,0);window.__entryViewed();}
+      else if(x!==null){var y=list[+x];if(y&&confirm('Delete the saved entry '+(y.tp||'without a TP No.')+(y.nature?' ('+y.nature+')':'')+'?'+window.__forAll('It is removed'))){list.splice(+x,1);persist();render();}}
     });
-    $('seAll').onclick=function(){if(list.length&&confirm('Delete all saved entries?')){list=[];persist();render();}};
+    $('seAll').onclick=function(){if(list.length&&confirm('Delete all '+list.length+' saved entries?'+window.__forAll('They are removed'))){list=[];persist();render();}};
     $('seCsv').onclick=function(){
       var hd=['Entry','TP No','Nature of Document','Saved','Patta No','Town Survey No','Survey No','Sub Div No','Old Survey Sub Division','Nature of Land','Extent (ares)','Extent (sq.mt.)','Street Name','Document No','Date of Registration','Nature of Deed','First Party','Second Party','Parties (name | age | gender | type | contact)','Representatives (name | representation by | party type | represented party | contact)','GPA (party | name | representative | document no | authority | date)','Witnesses (name | age | gender | type | contact | id type | id no)','Property (type | SRO | village | UDS | extent | survey no | market value | sale type)','Survey (type | survey no | total extent | all shareholders | conveyed | market value)','Building (door no | name | age)','Property Remark','Presenter / Signature sheet','Authority (option | registered in | doc no | date | as on | life certificate)','Executant Verification (schedule | survey no | executant name | revenue owner | % match | match)','Authority (option | registered in | doc no | date | as on | life certificate)'];
       var rows=[hd];
@@ -5342,6 +5395,12 @@
           tape:d.tape.map(function(t){return {e:String(t.e),v:n(t.v)};}),
           past:d.past.map(function(t){return {total:n(t.total),n:n(t.n),t:t.t?{tag:String(t.t.tag)}:null};})});}}
   };
+  /* for the questions before something is removed or replaced */
+  var viewed='';
+  function now(k){return JSON.stringify(S[k].get());}
+  window.__changed=function(k){return now(k)!==base[k];};
+  window.__entryBusy=function(){return window.__changed('entry')&&now('entry')!==viewed;};
+  window.__entryViewed=function(){viewed=now('entry');}; /* a saved entry that is only looked at */
   var NAMES=Object.keys(S),base={},last={},broken={},stopped=false,timer=null,savedAt=null,trouble='';
 
   function store(k,v){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}
@@ -5537,17 +5596,22 @@
       if(el.id==='tkDay')name='Day of the report';
       if(name&&name!==given){el.setAttribute('aria-label',name);el.dataset.named=name;}
     });
-    document.querySelectorAll('.tablewrap,.dc-tw,.gv-scroll,.flow-tree,#heirLawOut').forEach(function(x){
-      var wide=x.scrollWidth>x.clientWidth||x.scrollHeight>x.clientHeight;
+    document.querySelectorAll('.tablewrap,.dc-tw,.gv-scroll,.flow-tree,#heirLawOut,#dcPattaPanel .card,#tkReport,#targetReportView,#septArchiveView').forEach(function(x){
+      var wide=x.scrollWidth>x.clientWidth||(x.scrollHeight>x.clientHeight&&!x.closest('#dcPattaPanel'));
       if(wide&&x.clientWidth){x.tabIndex=0;x.setAttribute('role','region');x.setAttribute('aria-label',x.className==='flow-tree'?'Flow chart':x.id==='heirLawOut'?'Shares of the heirs':'Table: '+(text(x.closest('.card,.subtabpanel')&&x.closest('.card,.subtabpanel').querySelector('h2,h3'))||'list'));}
       else{x.removeAttribute('tabindex');x.removeAttribute('role');x.removeAttribute('aria-label');}
     });
   }
 
+  /* ---- an amount of 0 is replaced by what is typed, so 25000 does not become 025000 ---- */
+  document.addEventListener('focusin',function(e){var t=e.target;
+    if(t.type==='number'&&t.value==='0'&&!t.readOnly)setTimeout(function(){if(document.activeElement===t&&t.value==='0')t.select();});});
+
   /* ---- more tabs to the left or right ---- */
   var row=document.querySelector('nav.tabs');
   function more(){row.classList.toggle('moreLeft',row.scrollLeft>4);row.classList.toggle('moreRight',row.scrollLeft+row.clientWidth<row.scrollWidth-4);}
   row.addEventListener('scroll',more,{passive:true});
+  document.querySelectorAll('.subtabs button').forEach(function(b){b.addEventListener('click',function(){b.scrollIntoView({block:'nearest',inline:'nearest'});});});
 
   var due;function soon(){clearTimeout(due);due=setTimeout(function(){examples();names();more();},120);}
   ['input','change','click'].forEach(function(t){document.addEventListener(t,soon);});

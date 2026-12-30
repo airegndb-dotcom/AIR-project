@@ -28,6 +28,7 @@ const IDS = { extent: 'inLeaseExtent', monthly_rent: 'inMonthlyRent', escalation
   maint_fixed: 'inMaintFixed', service_tax: 'inServiceTax', stamp_paid: 'inStampNJ', start_date: 'inStartDate', end_date: 'inEndDate' };
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ timezoneId: 'Asia/Kolkata', locale: 'en-IN' });
+  p.on('dialog', d => d.accept());
   await p.clock.setFixedTime('2026-01-15T06:00:00Z'); // the same result on any day and computer
   await p.goto('file://' + path.resolve(process.env.SHEET || path.join(__dirname, '../dist/Lease_Calculation_Sheet.html')));
   const out = await p.evaluate(([cases, IDS]) => cases.map(c => {

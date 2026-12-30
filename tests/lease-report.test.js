@@ -21,7 +21,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const b = await chromium.launch(), c = await b.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 900 } }), p = await c.newPage(), errors = [];
-  await c.route(/^https?:/, r => r.abort()); p.setDefaultTimeout(6000); p.on('pageerror', e => errors.push(e.message));
+  await c.route(/^https?:/, r => r.abort()); p.setDefaultTimeout(6000); p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept());
   await p.goto(SHEET); await p.click('.tab-btn[data-tab="lease"]');
   const note = async () => (await p.isVisible('#leaseDateNote')) ? (await p.textContent('#leaseDateNote')).replace(/^⚠ /, '') : '';
   const screen = () => p.evaluate(() => {
