@@ -8,9 +8,11 @@ import tempfile
 from importlib import import_module
 from io import BytesIO, StringIO
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.apps import apps
 from django.conf import settings
+from django.contrib.sessions.backends.db import SessionStore
 from django.core.management import CommandError, call_command
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
@@ -173,6 +175,21 @@ class AccessTests(Base):
                     refused = answer.status_code == 403
                     self.assertEqual(refused, person not in allowed[page.name])
 
+    def test_every_change_needs_a_form_of_this_site(self):
+        """And no browser keeps a private page for the next person."""
+        for person in ("officer", "boss"):
+            self.sign_in(person)
+            strict = Client(enforce_csrf_checks=True)
+            strict.cookies = self.client.cookies
+            for page in urlpatterns:
+                with self.subTest(person=person, page=page.name):
+                    url = reverse(page.name, args=[1] if "<" in str(page.pattern) else [])
+                    self.assertContains(
+                        strict.post(url), "This page was open too long", status_code=403
+                    )
+                    answer = self.client.get(url)
+                    self.assertIn("no-store", answer.headers["Cache-Control"])
+
     def test_an_administrator_cannot_be_changed_from_the_portal(self):
         self.sign_in("boss")
         boss = User.objects.get(username="boss")
@@ -207,6 +224,24 @@ class AccessTests(Base):
     def test_a_username_can_be_typed_in_any_way(self):
         for name in ("STAFF", " Staff ", "ｓtaff"):  # the last has a wide letter
             self.assertEqual(self.sign_in(name).status_code, 302, name)
+
+    def test_the_lock_is_for_one_username_on_one_computer(self):
+        for _ in range(5):
+            self.sign_in("staff", "wrong")
+        self.assertEqual(self.sign_in("staff").status_code, 429)
+        self.assertEqual(self.sign_in("officer").status_code, 302)
+        # Else anybody could lock a colleague out from anywhere.
+        right = {"username": "staff", "password": PASSWORD}
+        elsewhere = Client(REMOTE_ADDR="192.0.2.7")
+        self.assertEqual(elsewhere.post(reverse("login"), right).status_code, 302)
+
+    def test_nobody_learns_which_usernames_exist(self):
+        User.objects.filter(username="viewer").update(is_active=False)
+        said = {
+            str(self.sign_in(*login).context["form"].non_field_errors())
+            for login in [("staff", "wrong"), ("nobody", "wrong"), ("viewer", PASSWORD)]
+        }
+        self.assertEqual(len(said), 1)
 
     def test_the_lock_counts_every_way_of_typing_a_username(self):
         for name in ("staff", "Staff", "STAFF", " staff ", "stAff"):
@@ -602,6 +637,60 @@ class SessionTests(Base):
         boss.post(reverse("login"), {"username": "boss", "password": PASSWORD})
         boss.post(reverse("admin_user", args=[staff.pk]), {"action": "password"})
         self.assertEqual(self.client.get(reverse("case_list")).status_code, 302)
+
+    def other_window(self, name="staff"):
+        client = Client()
+        client.post(reverse("login"), {"username": name, "password": PASSWORD})
+        self.assertEqual(client.get(reverse("case_list")).status_code, 200)
+        return client
+
+    def test_an_own_new_password_ends_the_other_windows(self):
+        other = self.other_window()
+        self.sign_in("staff")
+        new = {"new_password1": PASSWORD + "x", "new_password2": PASSWORD + "x"}
+        answer = self.client.post(
+            reverse("password_change"), {"old_password": PASSWORD} | new
+        )
+        self.assertEqual(answer.status_code, 302)
+        self.assertEqual(self.client.get(reverse("case_list")).status_code, 200)
+        self.assertEqual(other.get(reverse("case_list")).status_code, 302)
+
+    def test_another_role_counts_at_once(self):
+        self.sign_in("officer")
+        self.assertEqual(self.client.get(reverse("history")).status_code, 200)
+        User.objects.filter(username="officer").update(role="viewer")
+        for name in ("history", "case_new"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 403)
+
+    def test_a_session_from_before_signing_in_is_not_used(self):
+        """Nobody can hand out a cookie and then share the session of the other person."""
+        old = SessionStore()
+        old["planted"] = "x"
+        old.save()
+        self.client.cookies["sessionid"] = old.session_key
+        data = {"username": "staff", "password": PASSWORD}
+        self.client.post(reverse("login"), data)
+        self.assertNotEqual(self.client.cookies["sessionid"].value, old.session_key)
+        self.assertFalse(SessionStore().exists(old.session_key))
+        self.client.get(reverse("logout"))  # a link or a picture cannot sign out
+        self.assertEqual(self.client.get(reverse("case_list")).status_code, 200)
+        key = self.client.cookies["sessionid"].value
+        self.client.post(reverse("logout"))
+        self.assertFalse(SessionStore().exists(key))
+
+    def test_signing_in_does_not_lead_to_another_site(self):
+        right = {"username": "staff", "password": PASSWORD}
+        for to in ["https://example.com/", "//example.com", "/\\example.com", "javascript:a"]:
+            for sent in ({"next": to}, {}):
+                with self.subTest(to=to, sent=sent):
+                    url = f"{reverse('login')}?{urlencode({'next': to})}"
+                    answer = Client().post(url, right | sent)
+                    self.assertRedirects(
+                        answer, reverse("home"), fetch_redirect_response=False
+                    )
+        self.sign_in("staff")  # and also when signed in already
+        answer = self.client.get(reverse("login"), {"next": "https://example.com/"})
+        self.assertEqual(answer["Location"], reverse("home"))
 
     def test_the_own_password_cannot_be_guessed(self):
         self.sign_in("staff")

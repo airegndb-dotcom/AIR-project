@@ -17,6 +17,8 @@ ExecStart=/opt/airoffice/venv/bin/waitress-serve \
     --max-request-body-size=16777216 \
     --threads=16 \
     config.wsgi:application
+# One document that uses up the memory ends its own reader, and not the whole server.
+OOMPolicy=continue
 Restart=always
 RestartSec=5
 UMask=0077
