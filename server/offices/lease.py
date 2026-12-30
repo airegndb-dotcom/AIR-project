@@ -97,6 +97,14 @@ def row(label, value, total=False):
     return {"label": label, "value": value, "total": total}
 
 
+def every_years(data):
+    """After how many years the rent goes up."""
+    every = max(1, round_half_up(data["esc_interval"]))
+    if data["esc_unit"] == "month":
+        every = max(1, round_half_up(every / 12))
+    return every
+
+
 def calculate(data):
     years, months, days = term(data["start_date"], data["end_date"])
     periods = [(12, 0)] * years
@@ -104,9 +112,7 @@ def calculate(data):
         periods.append((months, days))
     period_months = years * 12 + months
 
-    every = max(1, round_half_up(data["esc_interval"]))
-    if data["esc_unit"] == "month":
-        every = max(1, round_half_up(every / 12))
+    every = every_years(data)
     escalation = data["escalation"] / 100
 
     monthly = data["monthly_rent"]

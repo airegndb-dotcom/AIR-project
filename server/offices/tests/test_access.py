@@ -16,7 +16,7 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from docx import Document
 
-from offices.models import HistoryEntry, LeaseCase, Office, User
+from offices.models import HistoryEntry, LeaseCase, Office, User, record
 from offices.urls import urlpatterns
 
 PASSWORD = "Aa-" + secrets.token_urlsafe(12)
@@ -354,15 +354,35 @@ class CaseTests(Base):
         case = self.make()
         url = reverse("case_edit", args=[case.pk])
         self.client.post(url, FORM | {"lessor": "First", "version": 1})
-        reply = self.client.post(url, FORM | {"lessor": "Second", "version": 1})
-        self.assertContains(reply, "Someone else changed", status_code=400)
-        # Pressing Save again must not get past the warning.
-        self.assertContains(reply, 'name="version" value="1"', status_code=400)
+        first = User.objects.get(username="officer")
+        record(first, "Edited", case, "By someone else")
+        second = FORM | {"lessor": "Second", "pay_amount": ["60000"], "version": 1}
+        reply = self.client.post(url, second)
+        self.assertContains(reply, "officer (officer) changed", status_code=400)
+        for text in ('value="Second"', "Lessor: First → Second", "50,000 → Advance"):
+            self.assertContains(reply, text, status_code=400)
+        self.assertNotContains(reply, "Total payable</span>", status_code=400)
         # The page asks before leaving: this is not saved. A fresh form has nothing to lose.
         self.assertContains(reply, " data-unsaved>", status_code=400)
         self.assertNotContains(self.client.get(url), "data-unsaved")
         case.refresh_from_db()
         self.assertEqual(case.lessor, "First")
+        # A second save is a decision, and only about the version that was shown.
+        self.assertContains(reply, 'name="version" value="2"', status_code=400)
+        self.assertContains(reply, 'name="replaces" value="2"', status_code=400)
+        again = second | {"version": 2, "replaces": 2}
+        self.client.post(url, FORM | {"lessor": "Third", "version": 2})
+        self.assertEqual(self.client.post(url, again).status_code, 400)
+        record(first, "Edited", case, "By someone else")
+        self.assertRedirects(
+            self.client.post(url, again | {"version": 3, "replaces": 3}),
+            reverse("case_detail", args=[case.pk]),
+        )
+        case.refresh_from_db()
+        self.assertEqual((case.lessor, case.version), ("Second", 4))
+        detail = HistoryEntry.objects.filter(action="Edited").first().detail
+        self.assertIn("Replaced what was saved meanwhile (officer (officer))", detail)
+        self.assertIn("Lessor: Third → Second", detail)
 
     def test_saving_twice_makes_one_calculation(self):
         self.sign_in("staff")
@@ -378,6 +398,20 @@ class CaseTests(Base):
         for odd in ["", "x"]:  # still saves
             self.client.post(reverse("case_new"), FORM | {"form_key": odd})
         self.assertEqual(LeaseCase.objects.count(), 3)
+
+    def test_going_back_and_saving_other_figures_does_not_lose_them(self):
+        self.sign_in("staff")
+        url, key = reverse("case_new"), "0b0f7e0c-6b1c-4a52-9d0e-3f2f0d1f7a10"
+        self.client.post(url, FORM | {"form_key": key})
+        other = FORM | {"monthly_rent": "77000", "form_key": key}
+        page = self.client.post(url, other)
+        first = LeaseCase.objects.get()
+        self.assertContains(page, f"saved already as {first.number}", status_code=400)
+        self.assertContains(page, "→ ₹ 77,000", status_code=400)
+        self.assertContains(page, 'value="77000"', status_code=400)
+        self.client.post(url, other | {"form_key": page.context["form_key"]})
+        rents = [c.inputs["monthly_rent"] for c in LeaseCase.objects.order_by("pk")]
+        self.assertEqual(rents, [float(FORM["monthly_rent"]), 77000])
 
     def test_the_same_change_sent_twice_is_no_clash(self):
         case = self.make()
