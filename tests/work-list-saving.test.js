@@ -3,7 +3,7 @@ const fs=require('fs'),path=require('path'),{chromium}=require('playwright');
 const page=fs.readFileSync(path.join(__dirname,'../dist/Lease_Calculation_Sheet.html'),'utf8'),reader=fs.readFileSync(path.join(__dirname,'../server/offices/static/doc-reader.js'),'utf8');
 let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c?'':' '+JSON.stringify(x)))};
 (async()=>{const b=await chromium.launch();
-const open=async()=>{const c=await b.newContext(),p=await c.newPage(),s={sent:[],clash:{},reply:null};
+const open=async()=>{const c=await b.newContext(),p=await c.newPage(),s={sent:[],clash:{},reply:null}; require('./waits.js')(p);
  p.on('dialog',d=>d.accept());
  await p.route('**/*',r=>{const q=r.request(),u=new URL(q.url());if(u.host!=='localhost')return r.abort();
   if(u.pathname==='/doc-reader.js')return r.fulfill({contentType:'text/javascript',body:reader});

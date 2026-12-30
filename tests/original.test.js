@@ -60,7 +60,7 @@ const worksheets = [
 ];
 
 (async () => {
-  const browser = await chromium.launch(), p = await browser.newPage(), errors = [], seen = {};
+  const browser = await chromium.launch(), p = await browser.newPage(), errors = [], seen = {}; require('./waits.js')(p);
   p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept());
   await p.route(/^https?:/, r => r.abort());
   await p.goto('file://' + SHEET);

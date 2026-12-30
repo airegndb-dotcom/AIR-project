@@ -12,7 +12,7 @@ T=[[[t(c) for c in r.findall(W+'tc')] for r in b.findall(W+'tr')] for b in d.ite
 S=[len({sum(int(c.find(W+'tcPr/'+W+'tcW').get(W+'w')) for c in r.findall(W+'tc')) for r in b.findall(W+'tr')}) for b in d.iter(W+'tbl')]
 print(json.dumps({'parts':len(z.namelist()),'tables':T,'widths':S,'text':[t(p) for p in d.iter(W+'p')]}))`, f));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-(async()=>{fs.mkdirSync(OUT,{recursive:true});const b=await chromium.launch();const c=await b.newContext({acceptDownloads:true,viewport:{width:1300,height:900}});const p=await c.newPage();p.setDefaultTimeout(6000);const errs=[];p.on('pageerror',e=>errs.push(e.message));
+(async()=>{fs.mkdirSync(OUT,{recursive:true});const b=await chromium.launch();const c=await b.newContext({acceptDownloads:true,viewport:{width:1300,height:900}});const p=await c.newPage();require('./waits.js')(p);const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const dl=async(btn,n)=>{const [d]=await Promise.all([p.waitForEvent('download'),p.click(btn)]);const f=OUT+'target-report_'+n+'.docx';await d.saveAs(f);return {f:d.suggestedFilename(),...read(f)};};
 const grids=()=>p.evaluate(()=>[...document.querySelectorAll('#targetReportView table')].map(t=>[...t.rows].map(r=>[...r.cells].map(e=>e.textContent.replace(/\s+/g,' ').trim()))));
 const state=()=>p.evaluate(()=>JSON.stringify([targetDocsRows,targetStampRows,targetFeeRows,targetRefRows,dailyDocs,dailyStamp,dailyFee,targetPeriodLocked,targetSroName.value,targetPeriod.value,targetRefNo.value,dailyDaySelect.value]));
