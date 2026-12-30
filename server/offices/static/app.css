@@ -50,11 +50,11 @@ main.narrow{max-width:488px;padding-top:min(9vh,80px)}
 .back{margin:0 0 8px;font-size:14px}.back a{display:inline-flex;align-items:center;gap:6px;min-height:28px}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin:0 0 16px}
 .card>h1:first-child{margin-bottom:12px}.card>h2:first-child,.card>.stats+h2{margin-top:0}
-.scroll{overflow-x:auto}
+.scroll{position:relative;overflow-x:auto}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:start}.split>*,.halves>*{min-width:0}
 .halves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:start}
 .filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
-.search{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.search input{width:330px}.search select{width:auto;min-width:170px}
+.search{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.search input{width:clamp(250px,28vw,330px)}.search select{width:auto;min-width:170px}
 .tabs{display:flex;border:1px solid var(--edge);border-radius:6px;background:var(--paper);overflow:hidden}
 .tabs a{display:flex;align-items:center;min-height:38px;padding:0 16px;color:var(--text);font-size:14px;text-decoration:none}.tabs a+a{border-left:1px solid var(--line)}
 .tabs a:hover{background:var(--tint)}.tabs a[aria-current]{background:var(--navy);color:#fff;font-weight:600}.tabs :focus-visible{outline-offset:-3px}
@@ -91,7 +91,7 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;margi
 fieldset{border:0;margin:0;padding:0;min-width:0}fieldset+fieldset{border-top:1px solid var(--line);margin-top:4px;padding-top:16px}legend{padding:0;font-size:16px;font-weight:600;margin-bottom:12px}fieldset+fieldset legend{float:left;width:100%}fieldset+fieldset legend+*{clear:both}
 form.inline,.inline{display:flex;gap:12px;align-items:flex-end}.inline .field{margin:0;flex:1}
 .card.inline{align-items:flex-start}.card.inline .btn{margin-top:27px}.card.inline .field{max-width:560px}
-.pay{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;gap:8px;margin-bottom:10px}
+.pay{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}.pay select{grid-column:1/-1}
 .savebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .savebar .msg{flex:1 1 100%;margin:0}#live-total{margin:0 0 0 auto;font-size:14px;color:var(--soft)}#live-total b{color:var(--text);font-size:18px;font-variant-numeric:tabular-nums}
 .result,.side{position:sticky;top:calc(var(--head) + 16px)}.side{display:flex;flex-direction:column;max-height:calc(100vh - var(--head) - 32px)}#result{overflow-y:auto;margin:0}
@@ -101,8 +101,9 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
 thead th{padding-top:0;color:var(--soft);font-size:13px;font-weight:600;vertical-align:bottom;border-bottom-color:var(--edge)}
-.card>table tbody tr:last-child td{border-bottom:0}.list tbody tr:hover{background:#f6f8fb;box-shadow:-20px 0 #f6f8fb,20px 0 #f6f8fb}
+.card>table tbody tr:last-child :is(th,td){border-bottom:0}.list tbody tr:hover{background:#f6f8fb;box-shadow:-20px 0 #f6f8fb,20px 0 #f6f8fb}
 .list td{vertical-align:middle}.list:not(.ledger) td:not(.num,.nowrap,.count){min-width:7em}.count{width:36px}.list .lead{font-weight:600;max-width:26em}.ledger .lead{font-weight:400}.phone-only{display:none}.actions{text-align:right}.actions form{display:inline-flex;gap:8px;justify-content:flex-end}
+@media screen{.list td:not(.num,.nowrap){overflow-wrap:anywhere}.list:not(.ledger) td[data-label=Document]{min-width:10.5em}} /* a long word stays in its column */
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.nowrap{white-space:nowrap}.detail{font-size:13px;overflow-wrap:anywhere}
 .under{display:block}td input{min-width:11em}td small.ok,td small.bad{display:flex;gap:4px;align-items:center;font-weight:400}td small .icon{width:15px;height:15px}
 .ok{color:var(--ok)}small.bad,b.bad{color:var(--bad);font-weight:600}
@@ -148,8 +149,10 @@ html:has(.rates){scroll-padding:calc(var(--head) + 56px) 0 90px}.tick{margin:0;h
 main.sheet{max-width:none;padding:0}iframe.sheet{display:block;width:100%;height:calc(100vh - var(--head));min-height:360px;border:0;background:#fff}
 body.full{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}.full .top{flex:none}.full main{flex:1;display:flex;flex-direction:column;width:100%;min-height:0}.full iframe{flex:1;height:auto;min-height:0}.full .msg{margin:0;border-width:0 0 1px;border-radius:0;padding:8px 24px}
 
-/* Beside the figures the total is large already, so this one is only read out. */
-@media(min-width:1001px){#live-total{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media(min-width:1001px) and (max-width:1300px){.doc .field,.grid.two .field:has([name=maint_mode]){grid-column:1/-1}} /* room for long names */
+/* The lease form keeps two fields side by side, so that it is not twice as long. Beside the figures
+   the total is large already, so the one at the button is only read out. */
+@media(min-width:1001px){.grid.two{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.grid.two:has(.bad){align-items:start}#live-total{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 
 /* ---- Smaller screens ---- */
 @media(min-width:641px){.field:has([name=reference]){grid-column:span 2}}
@@ -168,11 +171,11 @@ body.full{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow
   input,select,textarea{font-size:16px}
   .top{position:relative}main{padding:20px 16px 40px}h1{font-size:22px}.card{padding:16px}.bar .btn,.bar form{flex:1 1 auto;padding-left:10px;padding-right:10px}.bar form{padding:0}.bar form .btn,.bar form .plain{width:100%}
   .who{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.me summary{padding:0 12px}.drop{right:-60px}
-  .filters{gap:10px}.tabs,.search{width:100%}.tabs a{flex:1;justify-content:center;min-height:42px}.search{flex-wrap:wrap}.search input{flex:1 1 150px;width:auto;min-width:0}.search select{width:100%}.search label{flex:1 1 40%;flex-direction:column;align-items:stretch;gap:4px;font-size:13px}.search input[type=date]{flex:none;width:100%;padding:7px 8px}.search button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.search button{padding:7px 12px}
+  .filters{gap:10px}.tabs,.search{width:100%}.tabs a{flex:1;justify-content:center;min-height:42px}.search{flex-wrap:wrap}.search input{flex:1 1 150px;width:auto;min-width:0}.search select{width:100%}.search input[type=search]{flex-basis:60%}.search label{flex:1 1 40%;min-width:0;flex-direction:column;align-items:stretch;gap:4px;font-size:13px}.search input[type=date]{flex:none;width:100%;min-width:0;padding:7px 8px}.search button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.search button{padding:7px 12px}
   .counts{grid-template-columns:1fr 1fr}.counts a{padding:14px 16px}.counts li:nth-child(3){border-left:0}.counts li:nth-child(n+3){border-top:1px solid var(--line)}
   .card.inline{flex-direction:column;align-items:stretch}.card.inline .btn{margin:0}
-  .pay{grid-template-columns:minmax(0,1fr) auto}.pay select{grid-column:1/-1}.pay{padding-bottom:12px;border-bottom:1px solid var(--line)}
-  .grid.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:end}.grid.two:has(.bad){align-items:start}.grid.two .field:has(textarea),.grid.two .field:has([type=text]){grid-column:1/-1}
+  .stats .main b{white-space:normal;overflow-wrap:anywhere}
+  .grid.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:end}.grid.two:has(.bad){align-items:start}.grid.two .field:has(textarea),.grid.two .field:has([type=text],[name=maint_mode]){grid-column:1/-1}
   #live-total{order:-1;width:100%;margin:0;display:flex;justify-content:space-between;align-items:center}.savebar .btn{flex:1}
   th,td{padding:9px 8px}.ledger{font-size:13px}.ledger th{font-size:12px}.ledger th:not(:first-child),.ledger td:not(:first-child){padding-left:5px}.ledger th:not(:last-child),.ledger td:not(:last-child){padding-right:5px}
   dl:not(.secret){grid-template-columns:minmax(0,1fr)}dl:not(.secret) dt{padding-bottom:0;border:0;font-size:13px}dl:not(.secret) dd{padding-top:0}
@@ -180,12 +183,12 @@ body.full{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow
   /* Rows of a list become blocks with a label before each value. */
   .list,.list tbody,.list tr,.list td{display:block}.list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .list tr{padding:12px 0;border-bottom:1px solid var(--line)}.list tr:first-child{padding-top:0}.list tr:last-child{border:0;padding-bottom:0}
-  .list td,.ledger.list td:not(:first-child,:last-child){display:flex;gap:12px;padding:3px 0;border:0;text-align:left;white-space:normal}.list td.lead{display:block;max-width:none;font-size:16px;font-weight:600;padding-bottom:4px}.ledger.list td.lead{font-size:14px}.phone-only{display:inline}
+  .list td,.ledger.list td:not(:first-child){display:flex;gap:12px;padding:3px 0;border:0;text-align:left;white-space:normal}.list td.lead{display:block;max-width:none;font-size:16px;font-weight:600;padding-bottom:4px}.ledger.list td.lead{font-size:14px}.phone-only{display:inline}
   .list td[data-label]::before{content:attr(data-label);flex:0 0 108px;color:var(--soft);font-size:13px;line-height:21px}.list td:empty{display:none}
   .list td:not(.num,.nowrap){min-width:0}.list tr:has(.corner) .lead{padding-right:100px}.list .wide-only{display:none}.list tr{position:relative}.list .corner{position:absolute;right:0;top:10px}.list tr:first-child .corner{top:0}.list .corner::before{content:none!important}
   /* The history: what, then who and when, without labels. */
-  .log tr{display:flex;flex-direction:column}.log td{padding:1px 0}.log td[data-label]::before{content:none}.log td[data-label=What]{order:-1;font-size:15px}.log td[data-label=When],.log td[data-label=Who]{color:var(--soft);font-size:13px}
-  .list .count{display:none}.list .total{border-top:1px solid var(--text)!important;border-bottom:3px double var(--text)}.list .total td{border:0}.list .total td[colspan]{display:block}.card>.list tbody tr.total:last-child td{border:0}.list tbody tr.total:last-child{border-bottom:3px double var(--text)}
+  .log tr{display:flex;flex-direction:column}.log td{padding:1px 0}.log td[data-label]::before{content:none}.log .detail{display:block}.log td[data-label=What]{order:-1;font-size:15px}.log td[data-label=When],.log td[data-label=Who]{color:var(--soft);font-size:13px}
+  .list .corner{justify-content:flex-end}.list .count{display:none}.list .total{border-top:1px solid var(--text)!important;border-bottom:3px double var(--text)}.list .total td{border:0}.list .total td[colspan]{display:block}.card>.list tbody tr.total:last-child td{border:0}.list tbody tr.total:last-child{border-bottom:3px double var(--text)}
   /* Rates: the three places side by side under each class; their names stay at the top. */
   .rates small:not(.old){white-space:normal}.rates,.rates tbody{display:block}.rates tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px;padding:8px 0;border-bottom:1px solid var(--line)}.rates thead{display:block;position:sticky;top:0;z-index:2;background:var(--paper)}.rates thead th{position:static;padding:0;font-size:12px;line-height:1.3;box-shadow:none;border:0}.rates thead th:first-child{display:none}
   .rates th[scope=row]{grid-column:1/-1;width:auto;border:0;padding:0 0 4px;font-weight:600;font-size:13px}.rates td,.rates td:first-of-type{display:block;border:0;padding:4px 6px;border-radius:5px}.rates td input{float:none;display:block;width:100%;min-height:42px;margin:0 0 4px;font-size:16px}.rates small,.rates .box small{display:block;font-size:11.5px;line-height:1.4}.rates td:not(.box) small+small{margin:0}
@@ -199,14 +202,15 @@ body.full{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow
   .list:has(.actions,td:nth-child(7)) tr{position:relative;padding:12px 0;border-bottom:1px solid var(--line)}.list:has(.actions,td:nth-child(7)) tr:first-child{padding-top:0}.list:has(.actions,td:nth-child(7)) tr:last-child{border:0}
   .list:has(.actions,td:nth-child(7)) td{display:flex;gap:12px;padding:2px 0;border:0;text-align:left}.list:has(.actions,td:nth-child(7)) td.lead{display:block;max-width:none;padding-right:110px;font-size:16px}
   .list:has(.actions,td:nth-child(7)) td[data-label]::before{content:attr(data-label);flex:0 0 130px;color:var(--soft);font-size:13px;line-height:21px}.list:has(.actions,td:nth-child(7)) td:empty{display:none}
-  .list:has(.actions,td:nth-child(7)) .corner{position:absolute;right:0;top:10px}.list:has(.actions,td:nth-child(7)) .corner::before{content:none!important}.list .actions{padding-top:8px}
+  .list:has(.actions,td:nth-child(7)) .corner{justify-content:flex-end;position:absolute;right:0;top:10px}.list:has(.actions,td:nth-child(7)) .corner::before{content:none!important}.list .actions{padding-top:8px}
 }
 @media screen and (min-width:641px) and (max-width:1000px){.rates td input{float:none;display:block;margin:0 0 4px}}
 /* The narrowest phones, and 400% zoom on a desk screen */
 @media(max-width:400px){
-  thead th.num{white-space:normal}th,td{padding-left:5px;padding-right:5px}.rates small{white-space:normal}.list td .nowrap,.list td small{white-space:normal;overflow-wrap:break-word;min-width:0}.list td[data-label]::before{flex-basis:92px}
+  thead th.num{white-space:normal}th,td{padding-left:5px;padding-right:5px}.rates small{white-space:normal}.stats .main b{font-size:26px}.list td .nowrap,.list td small{white-space:normal;overflow-wrap:anywhere;min-width:0}.list td[data-label]::before{flex-basis:92px}
 }
-@media(max-width:350px){.grid.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:380px){.pay select{padding-left:6px;padding-right:2px;font-size:15px}} /* the end of a choice tells who pays */
+@media(max-width:350px){.pay select{font-size:13px}.grid.two{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ---- Paper ---- */

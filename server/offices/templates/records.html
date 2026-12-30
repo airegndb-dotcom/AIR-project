@@ -6,7 +6,7 @@
 {% if page.object_list %}<div class="card scroll"><table class="list">
 <thead><tr><th>Number or name</th><th>Type</th><th>Last changed</th><th>Status</th>{% if user.is_officer %}<th><span class="sr">Actions</span></th>{% endif %}</tr></thead>
 {% for i in page %}<tr><td class="lead"><a href="{% url 'sheet' %}?open={{ i.pk }}">{{ i.title }}</a>{% if i.area == "record" and i.data.tab == "heir" %}<small class="under"><a href="{% url 'record_heirs' i.pk %}">Heirs and shares</a></small>{% endif %}{% if i.figures == "ok" %}<small class="ok">{% icon "check" %}Figures checked</small>{% elif i.figures %}<small class="bad">{% icon "alert-triangle" %}{{ i.figures }}</small>{% endif %}</td><td class="nowrap" data-label="Type">{{ i.kind }}</td><td data-label="Last changed"><span>{{ i.updated_by.display_name }}<small class="under nowrap">{{ i.updated_at|date:"d-m-Y H:i" }}</small></span></td>
-<td data-label="Status"><span><span class="tag {{ i.status }}">{{ i.get_status_display }}</span>{% if i.approved_by %}<small class="under nowrap">{{ i.approved_by.display_name }}, {{ i.approved_at|date:"d-m-Y H:i" }}</small>{% endif %}</span></td>
+<td data-label="Status"><span><span class="tag {{ i.status }}">{{ i.get_status_display }}</span>{% if i.approved_by %}<small class="under">{{ i.approved_by.display_name }}, <span class="nowrap">{{ i.approved_at|date:"d-m-Y H:i" }}</span></small>{% endif %}</span></td>
 {% if user.is_officer %}<td class="actions">{% include "_approve_record.html" %}</td>{% endif %}</tr>{% endfor %}
 </table></div>{% include "_pages.html" %}
 {% elif query or kind or status %}<div class="card empty">{% icon "search" %}<h2>Nothing found</h2><p>Nothing matches this filter. <a href="{% url 'records' %}">Show all records</a></p></div>
