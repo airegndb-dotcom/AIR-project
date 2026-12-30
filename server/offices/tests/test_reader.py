@@ -14,6 +14,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
+from django.db import connection
 from django.test import SimpleTestCase
 from django.urls import reverse
 from docx import Document
@@ -24,6 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 from offices import reader
 from offices.reader import ReadError, find_details, read_text
 
+from .deeds import DEEDS, judge
 from .page_client import PageClient
 from .test_access import Base
 
@@ -191,6 +193,158 @@ class ReaderTests(SimpleTestCase):
         self.assertEqual(fields["street"], "Sample Road")
         self.assertEqual(fields["sno"], "45/2A")
         self.assertEqual(fields["extent"], "600 sq.ft")
+
+
+class DeedTests(SimpleTestCase):
+    """Whole deeds. A wrong value is worse than an empty one."""
+
+    def test_every_deed(self):
+        for name, (text, right) in DEEDS.items():
+            with self.subTest(deed=name):
+                fields, _ = find_details(text)
+                result = judge(fields, right)
+                self.assertEqual(result["wrong"] + result["empty"], [], fields)
+
+    def test_no_home_of_a_person_and_no_neighbour(self):
+        home = "Mr. A. SAMPLE, residing at 5, Home Street, Home Nagar, Home Village"
+        for text in [
+            f"SALE DEED\n{home}\nSCHEDULE OF PROPERTY\nLand of 5 cents\n",
+            f"SALE DEED\n{home}\nThe price is paid.\n",
+            "SALE DEED\nSCHEDULE\nLand of 5 cents\nNorth by: S.No. 1/2, Home Village\n",
+            "SALE DEED\nSCHEDULE\nLand of 5 cents\nWest : Home Street\nEast : Survey No. 7",
+            "SALE DEED\nSCHEDULE\nLand of 5 cents abutting Home Road, near Home Village\n",
+            "SALE DEED\nSCHEDULE\nLand of 5 cents.\nThe Vendor resides at Home Street.\n",
+            "SALE DEED\nMrs. B, 5, Home Street, Home Nagar, Home Village sells 5 cents\n",
+            "SALE DEED\nVillage: Home\nVillage: Other\nSurvey No. 1/2, Third Village",
+        ]:
+            with self.subTest(text=text):
+                fields, _ = find_details(text)
+                for name in ("village", "street", "street2"):
+                    self.assertNotIn(name, fields)
+
+    def test_the_schedule_is_read_to_its_end(self):
+        text = "SCHEDULE OF PROPERTY\n" + "The land has a well and trees.\n" * 100
+        fields, _ = find_details(text + "Survey No. 45/2, Samplevakkam Village")
+        self.assertEqual(fields["village"], "Samplevakkam")
+        self.assertEqual(fields["sno"], "45/2")
+
+    def test_extents_with_several_parts(self):
+        for written in [
+            "2 grounds and 1200 sq.ft",
+            "3 grounds 450 sq.ft",
+            "1 acre 25 cents",
+            "1 acre and 50 cents",
+            "2 கிரவுண்டு 1,200 சதுர அடி",
+            "0-12-50 hectares",
+            "0.12.50 ஹெக்டேர்",
+            "0 hectare 12 ares 50 sq.mts",
+            "Hectares 0-12-50",
+            "2½ grounds",
+            "1/2 acre",
+        ]:
+            with self.subTest(written=written):
+                fields, _ = find_details(f"Extent: {written}, land")
+                self.assertEqual(fields["extent"], written)
+        # The same extent in another unit is not a second one.
+        fields, notes = find_details("SCHEDULE\nExtent 200 sq. yards (1800 sq.ft)")
+        self.assertEqual(fields["extent"], "200 sq. yards")
+        self.assertEqual(notes, [])
+
+    def test_the_title_decides_what_kind_of_deed_it_is(self):
+        for title, nature in [
+            ("RECTIFICATION DEED", "Rectification"),
+            ("DEED OF CANCELLATION OF SALE DEED", "Cancellation"),
+            ("AGREEMENT FOR SALE", "Agreement for Sale"),
+            ("SALE AGREEMENT", "Agreement for Sale"),
+            ("GENERAL POWER OF ATTORNEY", "Power of Attorney"),
+            ("DEED OF TRUST", "Deed Of Trust"),
+            ("கிரய ரத்துப் பத்திரம்", "Cancellation"),
+            ("பிழைத்திருத்தப் பத்திரம்", "Rectification"),
+        ]:
+            with self.subTest(title=title):
+                fields, _ = find_details(f"{title}\nBy this sale deed No. 4 it was sold.")
+                self.assertEqual(fields["nature"], nature)
+        self.assertEqual(find_details("By this sale deed it was sold.")[0], {})
+
+    def test_several_values_are_all_named(self):
+        fields, notes = find_details(
+            "SCHEDULE\nOld Survey No. 10, New Survey No. 10/2B, Survey Nos. 12/1 to 12/5,\n"
+            "First Village, extent 5 cents, and Second Village, extent 6 cents"
+        )
+        self.assertEqual(fields["sno"], "10/2B")
+        for words in ["10/2B, 12/1 to 12/5, 10.", "First, Second.", "5 cents, 6 cents."]:
+            self.assertIn(words, " ".join(notes))
+        _, notes = find_details("SCHEDULE\nOld Survey No. 10")
+        self.assertIn("Only an old Survey No.", notes[0])
+        _, notes = find_details("SCHEDULE\nSurvey No. 45, 46, 47")
+        self.assertIn("may go on", notes[0])
+        fields, _ = find_details("Doc. Nos. 12, 13 and 14 of 2010, Document No. 5/2011")
+        self.assertEqual(fields["pr"], "12/2010, 13/2010, 14/2010, 5/2011")
+
+    def test_what_was_found_without_a_schedule_is_marked(self):
+        fields, notes = find_details("SALE DEED\nSurvey No. 45/2, Samplevakkam Village")
+        self.assertEqual(fields["village"], "Samplevakkam")
+        self.assertIn("No schedule of property was found.", notes[0])
+
+
+class TurnedPageTests(SimpleTestCase):
+    def test_a_page_in_any_direction(self):
+        for turn in (90, 180, 270):
+            with self.subTest(turn=turn):
+                page = saved(picture().rotate(turn, expand=True), "PNG")
+                text, notes = read_text("a.png", page)
+                self.assertIn("SCHEDULE OF PROPERTY", text)
+                self.assertNotIn("hardly", " ".join(notes))
+
+    def test_a_page_that_cannot_be_read_says_so(self):
+        dots = Image.effect_noise((600, 200), 200).convert("RGB")
+        dots.paste(picture().resize((300, 180)).resize((600, 200)).rotate(20))
+        with patch.object(reader, "CLEAR", 1.1):
+            _, notes = read_text("a.png", saved(dots, "PNG"))
+        self.assertIn("could hardly be read", " ".join(notes))
+
+
+class QueueTests(SimpleTestCase):
+    """One file at a time, and nobody waits for all the files of another office."""
+
+    def setUp(self):
+        for name in ("_waiting", "_last"):
+            change = patch.object(reader, name, {})
+            change.start()
+            self.addCleanup(change.stop)
+
+    def ask(self, *who):
+        """Whether it was this person's turn. The file is then being read."""
+        try:
+            reader._my_turn(who)
+        except reader.Busy:
+            return False
+        return True
+
+    def test_the_offices_take_turns(self):
+        self.assertTrue(self.ask("A", 1))
+        self.assertFalse(self.ask("A", 2))
+        self.assertFalse(self.ask("B", 3))
+        reader._lock.release()
+        self.assertFalse(self.ask("A", 1))  # has just had a turn
+        self.assertFalse(self.ask("A", 2))  # so has the office
+        self.assertTrue(self.ask("B", 3))
+        reader._lock.release()
+        self.assertFalse(self.ask("A", 1))
+        self.assertTrue(self.ask("A", 2))
+        reader._lock.release()
+        self.assertTrue(self.ask("A", 1))
+        reader._lock.release()
+
+    def test_nobody_waits_for_someone_who_has_gone(self):
+        self.assertTrue(self.ask("A", 1))
+        self.assertFalse(self.ask("B", 3))
+        reader._lock.release()
+        self.assertFalse(self.ask("A", 1))
+        first, asked = reader._waiting["B", 3]
+        reader._waiting["B", 3] = first, asked - reader.STILL_WAITING - 1
+        self.assertTrue(self.ask("A", 1))
+        reader._lock.release()
 
 
 class PagesTests(SimpleTestCase):
@@ -424,6 +578,40 @@ class UploadTests(Base):
             self.assertEqual(answer.status_code, 400)
             self.assertTrue(answer.json()["error"])
 
+    def test_a_busy_reader_says_so_at_once(self):
+        """The page then sends the file again by itself."""
+        self.sign_in("staff")
+        start = time.monotonic()
+        with reader._lock:
+            answer = self.upload()
+        self.assertContains(answer, "Another file", status_code=503)
+        self.assertLess(time.monotonic() - start, 1)
+        self.assertEqual(self.upload().status_code, 200)
+
+    def test_a_page_opened_by_another_login_is_refused(self):
+        self.sign_in("staff")
+        with patch.object(reader, "read") as read:
+            answer = self.client.post(
+                reverse("sheet_read"),
+                {"file": SimpleUploadedFile("a.txt", b"x")},
+                headers={"X-Sheet-User": "0"},
+            )
+        self.assertContains(answer, "Someone else has signed in", status_code=403)
+        read.assert_not_called()
+
+    def test_no_transaction_is_open_while_a_file_is_read(self):
+        self.sign_in("staff")
+        self.assertTrue(connection.settings_dict["ATOMIC_REQUESTS"])
+        outside, inside = len(connection.savepoint_ids), []
+
+        def read(*_):
+            inside.append(len(connection.savepoint_ids))
+            return "", [], {}
+
+        with patch.object(reader, "read", read):
+            self.upload()
+        self.assertEqual(inside, [outside])
+
     def test_a_file_that_is_too_large_is_not_even_opened(self):
         self.sign_in("staff")
         with patch.object(reader, "MAX_BYTES", 5), patch.object(reader, "read") as r:
@@ -436,6 +624,8 @@ class UploadTests(Base):
 SLOW = [
     *["1", "1,", "1.1", "1/", "A", "a", "A'", "அ", "ட", "\n", " \t", "-", ","],
     *["Survey No 1,", "T.S. No. 1 & ", "RFL/ a", "TP/ 1", "A Village ", "1st ", "A. "],
+    *["North by ", "bounded ", "SCHEDULE\n", "1 ground ", "A Street ", "க்கு ", "Old "],
+    *["SCHEDULE: a.\nWest : b\n\n", "Doc No 1/2010, 1/2010 and ", "A. SALE DEED ", "- 1 "],
     *["கட்டி 1 ஏக்கர் ", "built up 1,", "அ, ", "அ\n", "S.No. 1/a", "Doc No 1 of ", '" '],
 ]
 STARTS = ["S.No.", "Registered No", "சர்வே எண்", "சொத்து விவரம்\n", "கட்ட"]
@@ -546,7 +736,7 @@ class HostileFileTests(SimpleTestCase):
             read_text("a.png", data + chunk(b"IEND", b""))
 
     def test_nobody_waits_for_a_long_time(self):
-        with reader._lock, self.assertRaisesMessage(ReadError, "Another file"):
+        with reader._lock, self.assertRaisesMessage(reader.Busy, "Another file"):
             reader.read("a.txt", b"x")
         self.assertEqual(reader.read("a.txt", b"x")[0], "x")  # and it is free again
 

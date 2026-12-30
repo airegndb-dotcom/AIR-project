@@ -379,7 +379,7 @@
     const like = e => ['doc', 'date', 'village', 'street', 'extent'].every(k => text(e[k]) === text(form[k])) && e.rows.length === form.rows.length
       && e.rows.every((r, i) => ['desc', 'type', 'cls', 'area', 'basis', 'age'].every(k => text(r[k]) === text(form.rows[i][k])));
     return lists[NEWEST_FIRST].some(x => x.local !== null && like(JSON.parse(x.local)))
-      || confirm(`Open inspection “${JSON.parse(wanted.local).docFull}”?\n\nIt replaces the inspection form you have not saved yet. To keep that, press Cancel and use Save entry first.`);
+      || confirm(`Open inspection “${JSON.parse(wanted.local).docFull}”?\n\nIt replaces the inspection form you have not saved yet. To keep that, press Cancel and use Save & Print first.`);
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -403,10 +403,11 @@
       window.dispatchEvent(new Event('pagehide')); // makes the sheet store what is on screen now
       const text = store.getItem(at);
       if (text === null) return alert('Nothing has been entered in this tab yet.');
-      const given = prompt('Save this tab for your office. Number or name:', keep.dataset[name] || '')?.trim();
+      const last = keep.dataset[name]; // saved or opened under this name, so one question is enough
+      const given = prompt(last ? `Save this tab again as “${last}”? It replaces what was saved under that name.\n\nTo keep both, change the number or name:` : 'Save this tab for your office. Number or name:', last || '')?.trim();
       if (!given) return;
       const same = lists[RECORD].find(x => x.local !== null && (y => y.tab === name && y.title === given)(JSON.parse(x.local)));
-      if (same && !confirm(`“${given}” is already saved. Replace it with what is on screen?`)) return;
+      if (same && given !== last && !confirm(`“${given}” is already saved. Replace it with what is on screen?`)) return;
       const local = JSON.stringify({ tab: name, title: given, text });
       if (same) same.local = local; else lists[RECORD].push(create(RECORD, local));
       keep.dataset[name] = given;

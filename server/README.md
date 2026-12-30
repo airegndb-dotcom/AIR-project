@@ -125,7 +125,14 @@ was found in the file.
 
 The reading happens on this server with `pypdfium2` and `rapidocr`. No outside
 service sees the file and it is not kept. The rules are in `offices/reader.py`.
-Each file is read by a program of its own, one at a time. It is stopped after 2 minutes,
+The village, street, survey numbers and extent come from the schedule of property alone,
+without its boundaries, because a deed also names the homes of the parties and the
+neighbours. If a file has no schedule, only a value that is the only one of its kind is
+used, and a note says so. Other values that were found are named in a note. The invented
+deeds in `offices/tests/deeds.py` show what is expected.
+Each file is read by a program of its own, one at a time. Other files wait: their page
+shows **Waiting for another file to finish…** with a **Cancel** button and sends them again
+by itself, and the offices take turns. The reading is stopped after 2 minutes,
 and on Linux also when it needs more than 2.5 GB of memory, so one bad file never holds up
 the other pages.
 Scans are read in English and Tamil, and every value should be checked by a person.

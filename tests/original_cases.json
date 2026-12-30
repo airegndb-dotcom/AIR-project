@@ -1,0 +1,1439 @@
+{
+ "fees": [
+  {
+   "nature": "Sale",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 50,00,000Stamp duty @ 7%₹ 3,50,000Registration fee @ 2%₹ 1,00,000Stamp duty + Registration fee₹ 4,50,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 3,50,000, registration fee ₹ 1,00,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Sale",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 50,00,000Stamp duty @ 7%₹ 3,50,000Registration fee @ 2%₹ 1,00,000Stamp duty + Registration fee₹ 4,50,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 3,50,000, registration fee ₹ 1,00,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Sale Composite",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 50,00,000Stamp duty @ 7%₹ 3,50,000Registration fee @ 2%₹ 1,00,000Stamp duty + Registration fee₹ 4,50,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 3,50,000, registration fee ₹ 1,00,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Sale Composite",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 50,00,000Stamp duty @ 7%₹ 3,50,000Registration fee @ 2%₹ 1,00,000Stamp duty + Registration fee₹ 4,50,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 3,50,000, registration fee ₹ 1,00,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Settlement",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "1",
+   "fee": "1",
+   "result": "Value₹ 50,00,000Stamp duty @ 1%₹ 50,000Registration fee @ 1%₹ 50,000Stamp duty + Registration fee₹ 1,00,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 50,000, registration fee ₹ 50,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Settlement",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 50,00,000Stamp duty @ 7%₹ 3,50,000Registration fee @ 2%₹ 1,00,000Stamp duty + Registration fee₹ 4,50,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 3,50,000, registration fee ₹ 1,00,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Release",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "1",
+   "fee": "1",
+   "result": "Value₹ 50,00,000Stamp duty @ 1%₹ 50,000Registration fee @ 1%₹ 50,000Stamp duty + Registration fee₹ 1,00,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 50,000, registration fee ₹ 50,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Release",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "7",
+   "fee": "1",
+   "result": "Value₹ 50,00,000Stamp duty @ 7%₹ 3,50,000Registration fee @ 1%₹ 50,000Stamp duty + Registration fee₹ 4,00,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 3,50,000, registration fee ₹ 50,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Partition",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "1",
+   "fee": "1",
+   "result": "Value₹ 50,00,000Stamp duty @ 1%₹ 50,000Registration fee @ 1%₹ 50,000Stamp duty + Registration fee₹ 1,00,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 50,000, registration fee ₹ 50,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Partition",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "4",
+   "fee": "1",
+   "result": "Value₹ 50,00,000Stamp duty @ 4%₹ 2,00,000Registration fee @ 1%₹ 50,000Stamp duty + Registration fee₹ 2,50,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 2,00,000, registration fee ₹ 50,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Power of Attorney",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "1",
+   "fee": "1",
+   "result": "Value₹ 50,00,000Stamp duty @ 1%₹ 50,000Registration fee @ 1%₹ 50,000Stamp duty + Registration fee₹ 1,00,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 50,000, registration fee ₹ 50,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Power of Attorney",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "1",
+   "fee": "1",
+   "result": "Value₹ 50,00,000Stamp duty @ 1%₹ 50,000Registration fee @ 1%₹ 50,000Stamp duty + Registration fee₹ 1,00,000",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 50,000, registration fee ₹ 50,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Gift",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "",
+   "fee": "",
+   "result": "Value₹ 50,00,000Stamp duty @ 0%₹ 0Registration fee @ 0%₹ 0Stamp duty + Registration fee₹ 0",
+   "note": "No standard rate set for this nature — enter Stamp duty % and Registration fee % manually.",
+   "check": "Calculated: stamp duty ₹ 0, registration fee ₹ 0. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Gift",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "",
+   "fee": "",
+   "result": "Value₹ 50,00,000Stamp duty @ 0%₹ 0Registration fee @ 0%₹ 0Stamp duty + Registration fee₹ 0",
+   "note": "No standard rate set for this nature — enter Stamp duty % and Registration fee % manually.",
+   "check": "Calculated: stamp duty ₹ 0, registration fee ₹ 0. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Mortgage",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "",
+   "fee": "",
+   "result": "Value₹ 50,00,000Stamp duty @ 0%₹ 0Registration fee @ 0%₹ 0Stamp duty + Registration fee₹ 0",
+   "note": "No standard rate set for this nature — enter Stamp duty % and Registration fee % manually.",
+   "check": "Calculated: stamp duty ₹ 0, registration fee ₹ 0. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Mortgage",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "",
+   "fee": "",
+   "result": "Value₹ 50,00,000Stamp duty @ 0%₹ 0Registration fee @ 0%₹ 0Stamp duty + Registration fee₹ 0",
+   "note": "No standard rate set for this nature — enter Stamp duty % and Registration fee % manually.",
+   "check": "Calculated: stamp duty ₹ 0, registration fee ₹ 0. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Lease",
+   "relation": "f",
+   "value": "50,00,000",
+   "duty": "",
+   "fee": "",
+   "result": "Value₹ 50,00,000Stamp duty @ 0%₹ 0Registration fee @ 0%₹ 0Stamp duty + Registration fee₹ 0",
+   "note": "No standard rate set for this nature — enter Stamp duty % and Registration fee % manually.",
+   "check": "Calculated: stamp duty ₹ 0, registration fee ₹ 0. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Lease",
+   "relation": "n",
+   "value": "50,00,000",
+   "duty": "",
+   "fee": "",
+   "result": "Value₹ 50,00,000Stamp duty @ 0%₹ 0Registration fee @ 0%₹ 0Stamp duty + Registration fee₹ 0",
+   "note": "No standard rate set for this nature — enter Stamp duty % and Registration fee % manually.",
+   "check": "Calculated: stamp duty ₹ 0, registration fee ₹ 0. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Settlement",
+   "relation": "n",
+   "value": "10,00,001",
+   "of": "1",
+   "parts": "3",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 10,00,001Value in 1/3 share₹ 3,33,334Stamp duty @ 7%₹ 23,333Registration fee @ 2%₹ 6,666Stamp duty + Registration fee₹ 29,999",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 23,333, registration fee ₹ 6,666. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Settlement",
+   "relation": "n",
+   "value": "23,45,678",
+   "of": "2",
+   "parts": "6",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 23,45,678Value in 2/6 share₹ 7,81,893Stamp duty @ 7%₹ 54,732Registration fee @ 2%₹ 15,637Stamp duty + Registration fee₹ 70,369",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 54,732, registration fee ₹ 15,637. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Settlement",
+   "relation": "n",
+   "value": "10,00,000",
+   "of": "5",
+   "parts": "3",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 10,00,000Stamp duty @ 7%₹ 70,000Registration fee @ 2%₹ 20,000Stamp duty + Registration fee₹ 90,000",
+   "note": "Share: numerator must not exceed denominator — full value used.",
+   "check": "Calculated: stamp duty ₹ 70,000, registration fee ₹ 20,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Settlement",
+   "relation": "n",
+   "value": "10,00,000",
+   "of": "2",
+   "parts": "",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 10,00,000Stamp duty @ 7%₹ 70,000Registration fee @ 2%₹ 20,000Stamp duty + Registration fee₹ 90,000",
+   "note": "Share: numerator must not exceed denominator — full value used.",
+   "check": "Calculated: stamp duty ₹ 70,000, registration fee ₹ 20,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Settlement",
+   "relation": "n",
+   "value": "10,00,000",
+   "of": "0",
+   "parts": "4",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 10,00,000Stamp duty @ 7%₹ 70,000Registration fee @ 2%₹ 20,000Stamp duty + Registration fee₹ 90,000",
+   "note": "Share: numerator must not exceed denominator — full value used.",
+   "check": "Calculated: stamp duty ₹ 70,000, registration fee ₹ 20,000. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  },
+  {
+   "nature": "Settlement",
+   "relation": "n",
+   "value": "99",
+   "of": "4",
+   "parts": "4",
+   "duty": "7",
+   "fee": "2",
+   "result": "Value₹ 99Stamp duty @ 7%₹ 6Registration fee @ 2%₹ 1Stamp duty + Registration fee₹ 7",
+   "note": "",
+   "check": "Calculated: stamp duty ₹ 6, registration fee ₹ 1. Paste the Document Valuation details (Stamp Duty Payable / Registration Fee Payable) to cross-check."
+  }
+ ],
+ "checks": {
+  "right": "✓ Correct — matches the Document Valuation.Stamp duty: calculated ₹ 3,50,000 vs Stamp Duty Payable ₹ 3,50,000 ✓Registration fee: calculated ₹ 1,00,000 vs Registration Fee Payable ₹ 1,00,000 ✓To be paid in office: stamp duty ₹ 3,50,000 (expected 3,50,000) ✓, fee ₹ 1,00,060 (registration fee + other fees = 1,00,060) ✓Click Proceed for the next step.",
+  "wrong duty": "WARNING — does not match (stamp duty). Check the nature, value, share and rates.Stamp duty: calculated ₹ 3,50,000 vs Stamp Duty Payable ₹ 3,50,001 ✗Registration fee: calculated ₹ 1,00,000 vs Registration Fee Payable ₹ 1,00,000 ✓To be paid in office: stamp duty ₹ 3,50,001 (expected 3,50,001) ✓, fee ₹ 1,00,060 (registration fee + other fees = 1,00,060) ✓",
+  "wrong fee": "WARNING — does not match (registration fee). Check the nature, value, share and rates.Stamp duty: calculated ₹ 3,50,000 vs Stamp Duty Payable ₹ 3,50,000 ✓Registration fee: calculated ₹ 1,00,000 vs Registration Fee Payable ₹ 90,000 ✗To be paid in office: stamp duty ₹ 3,50,000 (expected 3,50,000) ✓, fee ₹ 90,060 (registration fee + other fees = 90,060) ✓",
+  "wrong remaining fee": "WARNING — does not match (remaining fee). Check the nature, value, share and rates.Stamp duty: calculated ₹ 3,50,000 vs Stamp Duty Payable ₹ 3,50,000 ✓Registration fee: calculated ₹ 1,00,000 vs Registration Fee Payable ₹ 1,00,000 ✓To be paid in office: stamp duty ₹ 3,50,000 (expected 3,50,000) ✓, fee ₹ 1,00,000 (registration fee + other fees = 1,00,060) ✗"
+ },
+ "statuses": [
+  [
+   {},
+   "Pending"
+  ],
+  [
+   {
+    "regno": "1234"
+   },
+   "Registered"
+  ],
+  [
+   {
+    "regno": "1234/2026"
+   },
+   "Registered"
+  ],
+  [
+   {
+    "regno": "12"
+   },
+   "Pending"
+  ],
+  [
+   {
+    "regno": "123456"
+   },
+   "Pending"
+  ],
+  [
+   {
+    "regno": "Draft"
+   },
+   "Present less Document"
+  ],
+  [
+   {
+    "regno": "present less"
+   },
+   "Present less Document"
+  ],
+  [
+   {
+    "regno": "Refused"
+   },
+   "Refused"
+  ],
+  [
+   {
+    "regno": "sarkar poramboke"
+   },
+   "Pending"
+  ],
+  [
+   {
+    "regno": "sarkar porambolm"
+   },
+   "Refused"
+  ],
+  [
+   {
+    "refusal": "RFL/1"
+   },
+   "Refused"
+  ],
+  [
+   {
+    "regno": "1234",
+    "refusal": "RFL/1"
+   },
+   "Refused"
+  ],
+  [
+   {
+    "regno": "1234",
+    "statusOv": "Returned"
+   },
+   "Returned"
+  ],
+  [
+   {
+    "refusal": "RFL/1",
+    "statusOv": "Registered"
+   },
+   "Registered"
+  ]
+ ],
+ "pastes": {
+  "patta": {
+   "says": "Added 1 patta row(s), 0 document row(s) and 0 party row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "pv": [
+     [
+      "P1",
+      "P2",
+      "P3",
+      "P4",
+      "P5",
+      "P6",
+      "P7",
+      "P8",
+      "P9",
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15",
+      "P16",
+      "P17",
+      "P18",
+      "P19",
+      "P20",
+      "P21",
+      "P22",
+      "P23",
+      "P24",
+      "P25",
+      "P26"
+     ]
+    ]
+   }
+  },
+  "previous registrations": {
+   "says": "Added 0 patta row(s), 1 document row(s) and 0 party row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "dd": [
+     [
+      "1",
+      "R/Sample/BOOK 1/12/2025",
+      "01-02-2025",
+      "Sale",
+      "Person One",
+      "Person Two",
+      "0",
+      "0",
+      "Yes"
+     ]
+    ]
+   }
+  },
+  "executants": {
+   "says": "Added 0 patta row(s), 0 document row(s) and 2 party row(s) to Executant details.",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "pt": [
+     [
+      "1",
+      "Person One",
+      "50",
+      "Male",
+      "Individual",
+      "0000000001"
+     ],
+     [
+      "2",
+      "Person Two",
+      "40",
+      "Female",
+      "Individual",
+      "0000000002"
+     ]
+    ]
+   }
+  },
+  "claimants": {
+   "says": "Added 0 patta row(s), 0 document row(s) and 1 party row(s) to Claimant details.",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "ptCl": [
+     [
+      "1",
+      "Person Three",
+      "30",
+      "Male",
+      "Individual",
+      "0000000003"
+     ]
+    ]
+   }
+  },
+  "representative and GPA": {
+   "says": "Added 1 representative row(s) and 1 GPA row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "rp": {
+     "reps": [
+      [
+       "1",
+       "Person Four",
+       "Power Agent",
+       "Executant",
+       "Person One",
+       "0000000004"
+      ]
+     ],
+     "gpa": [
+      [
+       "1",
+       "Executant",
+       "Person One",
+       "Person Four",
+       "",
+       "55/2020 Sample Office",
+       "02-Feb-2020",
+       "",
+       "",
+       ""
+      ]
+     ]
+    }
+   }
+  },
+  "witnesses": {
+   "says": "Added 1 witness row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "wt": [
+     [
+      "1",
+      "Person Five",
+      "45",
+      "Male",
+      "Execution",
+      "0000000005",
+      "Voter Card",
+      "ABC1",
+      "Yes"
+     ]
+    ]
+   }
+  },
+  "property": {
+   "says": "Added 1 property row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "pr": [
+     [
+      "1",
+      "Land",
+      "Sample Office",
+      "SAMPLE",
+      "0",
+      "1200 Sq.Ft",
+      "10/1",
+      "50,00,000",
+      "Full"
+     ]
+    ]
+   }
+  },
+  "survey": {
+   "says": "Added 1 survey row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "sv": [
+     [
+      "1",
+      "Survey Number",
+      "10/1",
+      "2400 Sq.Ft",
+      "2400 Sq.Ft",
+      "1200 Sq.Ft",
+      "50,00,000"
+     ]
+    ]
+   }
+  },
+  "old survey numbers": {
+   "says": "Added 1 survey number row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "ns": [
+     [
+      "1",
+      "10/1",
+      "9/1",
+      "8",
+      "7",
+      "First Street"
+     ]
+    ]
+   }
+  },
+  "building": {
+   "says": "Added 1 building row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "bd": [
+     [
+      "1",
+      "12",
+      "Sample House",
+      "10"
+     ]
+    ]
+   }
+  },
+  "property location": {
+   "says": "Property location added.",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "pl": [
+     [
+      "Sub Registrar Office",
+      ""
+     ],
+     [
+      "Registration Village",
+      "SAMPLE"
+     ],
+     [
+      "Guideline Village",
+      ""
+     ],
+     [
+      "Registration District",
+      ""
+     ],
+     [
+      "Revenue District",
+      ""
+     ],
+     [
+      "Taluk",
+      "SAMPLE TALUK"
+     ],
+     [
+      "Town",
+      ""
+     ],
+     [
+      "Local Body",
+      ""
+     ],
+     [
+      "Pincode",
+      "600000"
+     ]
+    ]
+   }
+  },
+  "building details": {
+   "says": "Building details added.",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "bf": [
+     [
+      "Undivided Share (UDS) Property",
+      ""
+     ],
+     [
+      "Door No.",
+      "12"
+     ],
+     [
+      "Old Door No.",
+      ""
+     ],
+     [
+      "Tax Receipt No.",
+      "T-1"
+     ],
+     [
+      "Water Tax No.",
+      ""
+     ],
+     [
+      "Electricity Board No.",
+      ""
+     ],
+     [
+      "Floor No.",
+      ""
+     ],
+     [
+      "Flat No.",
+      ""
+     ],
+     [
+      "Building Name",
+      "Sample House"
+     ],
+     [
+      "Building Value as per Party",
+      ""
+     ],
+     [
+      "Party Defined Building Value",
+      ""
+     ],
+     [
+      "Building Plan",
+      ""
+     ]
+    ]
+   }
+  },
+  "linear measurement": {
+   "says": "Linear measurement details added.",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "lm": [
+     [
+      "Boundary Shape",
+      "Regular"
+     ],
+     [
+      "Conveyed Extent Area",
+      ""
+     ],
+     [
+      "Computed Area",
+      ""
+     ],
+     [
+      "Unit of Measurement",
+      ""
+     ],
+     [
+      "North Measurement",
+      "30"
+     ],
+     [
+      "South Measurement",
+      ""
+     ],
+     [
+      "East Measurement",
+      "40"
+     ],
+     [
+      "West Measurement",
+      ""
+     ],
+     [
+      "North East Measurement",
+      ""
+     ],
+     [
+      "North West Measurement",
+      ""
+     ],
+     [
+      "South East Measurement",
+      ""
+     ],
+     [
+      "South West Measurement",
+      ""
+     ]
+    ]
+   }
+  },
+  "boundaries": {
+   "says": "Boundary details added (North, South, East, West).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "bn": {
+     "n": "Road",
+     "s": "House of Person Six",
+     "e": "Plot 1",
+     "w": "Plot 2"
+    }
+   }
+  },
+  "loan": {
+   "says": "Loan details added.",
+   "tp": "",
+   "nature": "Receipt",
+   "held": {
+    "ln": {
+     "paste": "500000",
+     "amt": "",
+     "ok": false
+    }
+   }
+  },
+  "PAN": {
+   "says": "Added 1 PAN card row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "pn": [
+     [
+      "1",
+      "Person One",
+      "Executant",
+      "PAN Card",
+      "ABCDE1234F",
+      "-",
+      "-",
+      "Yes"
+     ]
+    ]
+   }
+  },
+  "supporting details": {
+   "says": "Added 1 supporting details row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "sd": [
+     [
+      "1",
+      "Person One",
+      "Identity",
+      "Uidai",
+      "0000",
+      "-",
+      "-",
+      "-",
+      "-",
+      "-",
+      "No"
+     ]
+    ]
+   }
+  },
+  "previous document": {
+   "says": "Added 1 previous document row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "pd": [
+     [
+      "1",
+      "R/Sample/BOOK 1/13/2024"
+     ]
+    ]
+   }
+  },
+  "other details": {
+   "says": "Other details added.",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "od": [
+     [
+      "Execution Date",
+      "01-Dec-2026"
+     ],
+     [
+      "Number of duplicate copies presented",
+      "1"
+     ],
+     [
+      "No. of CD Copy",
+      "0"
+     ]
+    ]
+   }
+  },
+  "EC detail": {
+   "says": "Added 1 EC detail row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "ec": [
+     [
+      "1",
+      "EC/1/2026",
+      "01-01-2000 - 01-01-2026",
+      "1"
+     ]
+    ]
+   }
+  },
+  "previous document with remarks": {
+   "says": "Added 1 previous document row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "po": [
+     [
+      "1",
+      "R/Sample/BOOK 1/14/2023",
+      "None",
+      "No"
+     ]
+    ]
+   }
+  },
+  "patta number": {
+   "says": "Added 1 patta number row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "pa": [
+     [
+      "1",
+      "S1",
+      "321",
+      "10/1",
+      ""
+     ]
+    ]
+   }
+  },
+  "FMB sketch": {
+   "says": "Added 1 FMB/TSLR sketch row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "fm": [
+     [
+      "1",
+      "S1",
+      "10/1",
+      "",
+      ""
+     ]
+    ]
+   }
+  },
+  "valuation": {
+   "says": "Document valuation details added.",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "dv": {
+     "pay": [
+      [
+       "Loan Amount as per Registered Document (₹)",
+       ""
+      ],
+      [
+       "Stamp Duty Payable",
+       "350000"
+      ],
+      [
+       "Registration Fee Payable",
+       "100000"
+      ]
+     ],
+     "fees": [
+      [
+       "1",
+       "Computer Fee",
+       "60"
+      ]
+     ],
+     "total": "60",
+     "due": [
+      "350000",
+      "100060"
+     ]
+    }
+   }
+  },
+  "remark": {
+   "says": "Added property remark.",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "rm": "The property is a house with a small garden behind it and a wall around it."
+   }
+  },
+  "signatures": {
+   "says": "Added 1 presenter / signature row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "sg": [
+     {
+      "title": "Executant",
+      "kind": "party",
+      "rows": [
+       [
+        "1",
+        "Person One",
+        ""
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  "name check": {
+   "says": "Added 1 executant verification row(s).",
+   "tp": "",
+   "nature": "Sale",
+   "held": {
+    "ev": [
+     [
+      "Schedule 1",
+      "10/1",
+      "Person One",
+      "Person One",
+      "100",
+      "Yes"
+     ]
+    ]
+   }
+  },
+  "TP number": {
+   "says": "TP No. TP/100000009/2026 selected — nature: Settlement.",
+   "tp": "TP/100000009/2026",
+   "nature": "Settlement",
+   "held": {}
+  }
+ },
+ "tokens": [
+  [
+   [
+    "TP/1/2026",
+    "Sale",
+    "Pending",
+    "1-Dec-2026"
+   ]
+  ],
+  [
+   [
+    "TP/1/2026",
+    "Sale",
+    "Pending",
+    "1-Dec-2026"
+   ],
+   [
+    "TP/2/2026",
+    "Gift",
+    "Pending",
+    "1-Dec-2026"
+   ]
+  ],
+  [
+   [
+    "TP/1/2026",
+    "Sale",
+    "Pending",
+    "1-Dec-2026"
+   ],
+   [
+    "TP/2/2026",
+    "Gift",
+    "Pending",
+    "1-Dec-2026"
+   ]
+  ],
+  [
+   [
+    "TP/1/2026",
+    "Sale",
+    "Pending",
+    "1-Dec-2026"
+   ],
+   [
+    "TP/2/2026",
+    "Gift",
+    "Pending",
+    "1-Dec-2026"
+   ]
+  ]
+ ],
+ "sums": [
+  [
+   [
+    "30l",
+    "1.5cr",
+    "10%"
+   ],
+   [
+    "Total = 1,80,00,000.1",
+    "1% of consideration 1,80,00,000.1 = ₹ 1,80,000 is not added — TDS NOT PAID.",
+    "Sale Deed on ₹ 1,80,00,000Stamp Duty 7% = ₹ 12,60,000Registration Fee 2% = ₹ 3,60,000Total = ₹ 16,20,000"
+   ]
+  ],
+  [
+   [
+    "30,00,000",
+    "20,00,000",
+    "50,000"
+   ],
+   [
+    "Total = 50,50,000",
+    "1% of consideration 50,50,000 = ₹ 50,500 is not added — TDS NOT PAID.",
+    "Sale Deed on ₹ 50,50,000Stamp Duty 7% = ₹ 3,53,500Registration Fee 2% = ₹ 1,01,000Total = ₹ 4,54,500"
+   ]
+  ],
+  [
+   [
+    "49,50,000",
+    "50,000"
+   ],
+   [
+    "Total = 50,00,000",
+    "1% of consideration 50,00,000 = ₹ 50,000 — TDS paid (amount is included).",
+    "Sale Deed on ₹ 50,00,000Stamp Duty 7% = ₹ 3,50,000Registration Fee 2% = ₹ 1,00,000Total = ₹ 4,50,000"
+   ]
+  ],
+  [
+   [
+    "1cr",
+    "1,01,010"
+   ],
+   [
+    "Total = 1,01,01,010",
+    "1% of consideration 1,01,01,010 = ₹ 1,01,010 — TDS paid (amount is included).",
+    "Sale Deed on ₹ 1,01,01,010Stamp Duty 7% = ₹ 7,07,070Registration Fee 2% = ₹ 2,02,020Total = ₹ 9,09,090"
+   ]
+  ],
+  [
+   [
+    "30,00,000",
+    "20,00,000"
+   ],
+   [
+    "Total = 50,00,000",
+    "1% of consideration 50,00,000 = ₹ 50,000 is not added — TDS NOT PAID.",
+    "Sale Deed on ₹ 50,00,000Stamp Duty 7% = ₹ 3,50,000Registration Fee 2% = ₹ 1,00,000Total = ₹ 4,50,000"
+   ]
+  ],
+  [
+   [
+    "49,00,000",
+    "99,999"
+   ],
+   [
+    "Total = 49,99,999",
+    "Total ₹ 49,99,999 is below ₹ 50,00,000 — 1% TDS not applicable.",
+    "Sale Deed on ₹ 49,99,999Stamp Duty 7% = ₹ 3,49,999Registration Fee 2% = ₹ 99,999Total = ₹ 4,49,998"
+   ]
+  ],
+  [
+   [
+    "49,00,000",
+    "1,00,000"
+   ],
+   [
+    "Total = 50,00,000",
+    "1% of consideration 50,00,000 = ₹ 50,000 is not added — TDS NOT PAID.",
+    "Sale Deed on ₹ 50,00,000Stamp Duty 7% = ₹ 3,50,000Registration Fee 2% = ₹ 1,00,000Total = ₹ 4,50,000"
+   ]
+  ],
+  [
+   [
+    "5k"
+   ],
+   [
+    "Total = 5,000",
+    "",
+    "Sale Deed on ₹ 5,000Stamp Duty 7% = ₹ 350Registration Fee 2% = ₹ 100Total = ₹ 450"
+   ]
+  ],
+  [
+   [
+    "7%*29027000"
+   ],
+   [
+    "Total = 20,31,890",
+    "",
+    "Sale Deed on ₹ 20,31,890Stamp Duty 7% = ₹ 1,42,232Registration Fee 2% = ₹ 40,637Total = ₹ 1,82,869"
+   ]
+  ],
+  [
+   [
+    "(2+3)*4",
+    "10/4"
+   ],
+   [
+    "Total = 22.5",
+    "Total ₹ 22.5 is below ₹ 50,00,000 — 1% TDS not applicable.",
+    "Sale Deed on ₹ 23Stamp Duty 7% = ₹ 1Registration Fee 2% = ₹ 0Total = ₹ 1"
+   ]
+  ],
+  [
+   [
+    "2c",
+    "1cr"
+   ],
+   [
+    "Total = 3,00,00,000",
+    "1% of consideration 3,00,00,000 = ₹ 3,00,000 is not added — TDS NOT PAID.",
+    "Sale Deed on ₹ 3,00,00,000Stamp Duty 7% = ₹ 21,00,000Registration Fee 2% = ₹ 6,00,000Total = ₹ 27,00,000"
+   ]
+  ]
+ ],
+ "guideline": [
+  [
+   "",
+   "",
+   "",
+   "1,434 of 1,434 streets shown · Composite Value available for 1,303 of these",
+   [
+    "Nolambur",
+    "ABINAYAM PHASE I & II",
+    "7,100",
+    "—",
+    "Residential Special Type - I"
+   ]
+  ],
+  [
+   "Korattur",
+   "",
+   "",
+   "617 of 1,434 streets shown · Composite Value available for 588 of these",
+   [
+    "Korattur",
+    "ADITHYA AVENUE",
+    "1,600",
+    "7,000",
+    "Residential Class III Type - III"
+   ]
+  ],
+  [
+   "",
+   "Commercial Class I Type - I",
+   "",
+   "4 of 1,434 streets shown · Composite Value available for 4 of these",
+   [
+    "Nolambur",
+    "DR.J.J.NAGAR PHASE II (NOLAMBUR HOUSING SCHEME, TNHB, LIG,MIG,HIG.ETC)",
+    "8,800",
+    "7,500",
+    "Commercial Class I Type - I"
+   ]
+  ],
+  [
+   "",
+   "Commercial Class I Type - II",
+   "",
+   "1 of 1,434 streets shown · Composite Value available for 1 of these",
+   [
+    "Padi",
+    "PADI INDUSTRIAL EATATE (MOGAPPAIR EAST SCHEME)",
+    "5,500",
+    "7,000",
+    "Commercial Class I Type - II"
+   ]
+  ],
+  [
+   "",
+   "",
+   "jj",
+   "6 of 1,434 streets shown · Composite Value available for 6 of these",
+   [
+    "Nolambur",
+    "DR.J.J.NAGAR PHASE II (NOLAMBUR HOUSING SCHEME, TNHB, LIG,MIG,HIG.ETC)",
+    "7,100",
+    "7,500",
+    "Residential Special Type - I"
+   ]
+  ],
+  [
+   "",
+   "",
+   "n.a.g-ar",
+   "878 of 1,434 streets shown · Composite Value available for 833 of these",
+   [
+    "Nolambur",
+    "DR.J.J.NAGAR PHASE II (NOLAMBUR HOUSING SCHEME, TNHB, LIG,MIG,HIG.ETC)",
+    "7,100",
+    "7,500",
+    "Residential Special Type - I"
+   ]
+  ],
+  [
+   "Nolambur",
+   "",
+   "street",
+   "14 of 1,434 streets shown · Composite Value available for 12 of these",
+   [
+    "Nolambur",
+    "ATTRANGARAI STREET",
+    "3,300",
+    "6,000",
+    "Residential Class III Type - I"
+   ]
+  ]
+ ],
+ "worksheets": [
+  {
+   "place": 0,
+   "kind": "house",
+   "gv": "4500",
+   "extent": "1200",
+   "land": "5400000",
+   "building": "100",
+   "rows": [
+    {
+     "type": null,
+     "cls": 0,
+     "area": 1000,
+     "age": 10,
+     "basis": "sba"
+    },
+    {
+     "type": null,
+     "cls": 1,
+     "area": 500.5,
+     "age": 0,
+     "basis": "sba"
+    }
+   ],
+   "values": [
+    [
+     "₹ 2,130.00",
+     "₹ 1,926.33× 0.9044 (n = 10)",
+     "₹ 19,26,334"
+    ],
+    [
+     "₹ 1,920.00",
+     "₹ 1,920.00× 1.0000 (n = 0)",
+     "₹ 9,60,960"
+    ]
+   ],
+   "total": [
+    "1,500.50 sq.ft",
+    "2",
+    "₹ 28,87,294",
+    "₹ 54,00,000",
+    "₹ 82,87,294",
+    "Rupees Eighty Two Lakh Eighty Seven Thousand Two Hundred Ninety Four Only"
+   ],
+   "says": "⚠ Warning: As per document building value is less than as per calculation by ₹ 28,87,194As per calculation (₹)As per document (₹) Land value54,00,00054,00,000 Building value28,87,294100 Total82,87,29454,00,100"
+  },
+  {
+   "place": 1,
+   "kind": "house",
+   "gv": "4500",
+   "extent": "1200",
+   "land": "5400000",
+   "building": "99999999",
+   "rows": [
+    {
+     "type": null,
+     "cls": 0,
+     "area": 1000,
+     "age": 10,
+     "basis": "sba"
+    }
+   ],
+   "values": [
+    [
+     "₹ 1,890.00",
+     "₹ 1,709.28× 0.9044 (n = 10)",
+     "₹ 17,09,282"
+    ]
+   ],
+   "total": [
+    "1,000 sq.ft",
+    "1",
+    "₹ 17,09,282",
+    "₹ 54,00,000",
+    "₹ 71,09,282",
+    "Rupees Seventy One Lakh Nine Thousand Two Hundred Eighty Two Only"
+   ],
+   "says": "As per calculation (₹)As per document (₹) Land value54,00,00054,00,000 Building value17,09,2829,99,99,999 Total71,09,28210,53,99,999Calculation is correct. Return the document to the party."
+  },
+  {
+   "place": 2,
+   "kind": "house",
+   "gv": "1000",
+   "extent": "10.5",
+   "land": "10499",
+   "building": "99999999",
+   "rows": [
+    {
+     "type": null,
+     "cls": 0,
+     "area": 1000,
+     "age": 10,
+     "basis": "sba"
+    }
+   ],
+   "values": [
+    [
+     "₹ 1,810.00",
+     "₹ 1,636.93× 0.9044 (n = 10)",
+     "₹ 16,36,932"
+    ]
+   ],
+   "total": [
+    "1,000 sq.ft",
+    "1",
+    "₹ 16,36,932",
+    "₹ 10,500",
+    "₹ 16,47,432",
+    "Rupees Sixteen Lakh Forty Seven Thousand Four Hundred Thirty Two Only"
+   ],
+   "says": "⚠ Warning: As per document land value is less than as per calculation by ₹ 1As per calculation (₹)As per document (₹) Land value10,50010,499 Building value16,36,9329,99,99,999 Total16,47,43210,00,10,498"
+  },
+  {
+   "place": 0,
+   "kind": "apartment",
+   "gv": "",
+   "extent": "",
+   "land": "",
+   "building": "1",
+   "rows": [
+    {
+     "type": 1,
+     "cls": 0,
+     "area": 800,
+     "age": 5,
+     "basis": "carpet"
+    },
+    {
+     "type": 0,
+     "cls": 0,
+     "area": 1600,
+     "age": 3,
+     "basis": "sba"
+    }
+   ],
+   "values": [
+    [
+     "₹ 3,230.00",
+     "₹ 3,071.70× 0.9510 (n = 5)",
+     "₹ 34,40,302"
+    ],
+    [
+     "₹ 2,180.00",
+     "₹ 2,115.25× 0.9703 (n = 3)",
+     "₹ 33,84,403"
+    ]
+   ],
+   "total": [
+    "2,720 sq.ft",
+    "2",
+    "₹ 68,24,705",
+    "₹ 0",
+    "₹ 68,24,705",
+    "Rupees Sixty Eight Lakh Twenty Four Thousand Seven Hundred Five Only"
+   ],
+   "says": "⚠ Warning: As per document building value is less than as per calculation by ₹ 68,24,704As per calculation (₹)As per document (₹) Land value00 Building value68,24,7051 Total68,24,7051"
+  },
+  {
+   "place": 2,
+   "kind": "godown",
+   "gv": "10",
+   "extent": "3",
+   "land": "",
+   "building": "",
+   "rows": [
+    {
+     "type": null,
+     "cls": 0,
+     "area": 5000,
+     "age": 61,
+     "basis": "sba"
+    }
+   ],
+   "values": [
+    [
+     "₹ 1,220.00",
+     "₹ 660.86× 0.5417 (n = 61)",
+     "₹ 33,04,279"
+    ]
+   ],
+   "total": [
+    "5,000 sq.ft",
+    "1",
+    "₹ 33,04,279",
+    "₹ 30",
+    "₹ 33,04,309",
+    "Rupees Thirty Three Lakh Four Thousand Three Hundred Nine Only"
+   ],
+   "says": "Enter the as per document land and building values to check the document."
+  }
+ ]
+}

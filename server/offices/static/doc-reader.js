@@ -90,7 +90,8 @@
       if (file.size > MAX_FILE) throw new Error('This file is larger than 15 MB. Scan it at a lower quality or split it.');
       const form = new FormData();
       form.append('file', file);
-      const reply = await fetch(script.dataset.url, { method: 'POST', body: form, redirect: 'error', headers: headers() });
+      const reply = await sent(form, part);
+      if (!reply) return open;
       answer = await reply.json();
       if (!reply.ok) throw new Error(answer.error);
     } catch (error) {
@@ -116,6 +117,30 @@
     } else fill(part, fields, file.name);
     part.append(details(answer.text));
     return true;
+  }
+  // Another file is being read (503): this one is sent again until it is its turn. The panel
+  // cannot be clicked meanwhile, so Cancel stands above it. Returns nothing after Cancel.
+  async function sent(form, part) {
+    const say = text => { part.lastChild.textContent = text; }, reading = part.lastChild.textContent;
+    const stop = new AbortController(), cancel = button('Cancel', () => stop.abort());
+    cancel.id = 'upCancel';
+    try {
+      for (;;) {
+        const started = setTimeout(say, 1500, reading); // a refusal comes sooner
+        const reply = await fetch(script.dataset.url, { method: 'POST', body: form, redirect: 'error', headers: headers(), signal: stop.signal })
+          .finally(() => clearTimeout(started));
+        if (reply.status !== 503 || !reply.headers.get('Content-Type')?.includes('json')) return reply;
+        say('Waiting for another file to finish…');
+        if (!cancel.isConnected) panel.before(cancel);
+        await new Promise(done => { setTimeout(done, 3000); stop.signal.addEventListener('abort', done); });
+      }
+    } catch (error) {
+      if (!stop.signal.aborted) throw error;
+      say('Cancelled. This file was not read.');
+      return null;
+    } finally {
+      cancel.remove();
+    }
   }
   const details = text => el('details', {}, el('summary', { textContent: 'Show the text that was read' }), el('pre', { textContent: text }));
 
