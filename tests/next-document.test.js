@@ -118,6 +118,38 @@ const ok = (name, good, seen) => console.log((good ? 'PASS ' : 'FAIL ') + name +
   let r = await opened(() => p.click('#svClear')); ok('Clear this tab stays on the tab and says so', r.join('|') === 'calc|Calculator was cleared.|0', r);
   r = await opened(() => p.click('#svUndo')); ok('and so does Undo', r.join('|') === 'calc|What was cleared is back.|3', r);
   await p.reload(); await p.waitForTimeout(400); ok('an ordinary reload says nothing', await text('svDone') === '', await text('svDone'));
+
+  // ---- Text that is being typed while its table is drawn again ----
+  const TK = [1, 2, 3].map(n => `TP/${n}00/2026\tSale\tPending\t1-Dec-2026`).join('\n');
+  await tab('docCheck'); await p.click('[data-dcsub="dcTokenPanel"]'); await p.fill('#tkPaste', TK); await p.click('#tkAdd');
+  const tokens = () => p.evaluate(() => JSON.parse(localStorage.todayTokens).map(x => [x.tp, x.remark].join())), box = (i, k) => `[data-of="${i}"][data-ed="${k}"]`;
+  await p.click('[data-tkedit="0"]'); await p.fill(box(0, 'remark'), 'first'); await p.click('[data-tkedit="1"]');
+  ok('Today Token: Edit on a second row keeps what is typed in the first', await p.inputValue(box(0, 'remark')) === 'first' && await p.isVisible(box(1, 'tp')));
+  await p.fill(box(1, 'tp'), 'TP/222/2026'); await p.fill('#tkSearch', 'TP/300'); const rowsNow = await p.locator('#tkBody tr').count();
+  ok('and a search keeps both, in sight', rowsNow === 3 && await p.inputValue(box(0, 'remark')) === 'first' && await p.inputValue(box(1, 'tp')) === 'TP/222/2026', rowsNow);
+  await p.click('#tkAll'); await p.fill('#tkPaste', 'TP/400/2026'); await p.click('#tkAdd'); ok('and so do Show all and new tokens', await p.inputValue(box(0, 'remark')) === 'first');
+  await p.click('[data-tksave="1"]'); await p.fill('#tkSearch', ''); ok('Save stores one row and leaves the other open', (await tokens()).join('|') === 'TP/100/2026,|TP/222/2026,|TP/300/2026,|TP/400/2026,' && await p.inputValue(box(0, 'remark')) === 'first', await tokens());
+  await p.click('[data-tkedit="2"]'); await p.fill(box(2, 'remark'), 'third'); await p.click('[data-tkdel="0"]');
+  ok('deleting another row keeps the open one at its own token', (await tokens()).length === 3 && await p.inputValue(box(1, 'tp')) === 'TP/300/2026' && await p.inputValue(box(1, 'remark')) === 'third', await tokens());
+  await p.click('[data-tkcancel="1"]'); ok('Cancel changes nothing', (await tokens())[1] === 'TP/300/2026,', await tokens());
+  await p.click('[data-tkedit="0"]'); await p.fill(box(0, 'remark'), 'kept'); await p.fill(box(0, 'tp'), 'TP/22'); await p.reload(); await p.waitForTimeout(400);
+  ok('leaving the page keeps the text, but not half a number', (await tokens())[0] === 'TP/222/2026,kept', await tokens());
+  await p.click('[data-dcsub="dcTokenPanel"]'); await p.click('[data-tkedit="1"]'); await p.fill(box(1, 'remark'), 'before clearing'); await tab('calc'); await add('5', '6'); await p.waitForTimeout(600);
+  await opened(() => p.click('#svClear')); ok('and so does clearing another tab', (await tokens())[1] === 'TP/300/2026,before clearing', await tokens());
+
+  // Work List, Target and Daily Feed store every letter at once.
+  await tab('docCheck'); await p.click('[data-dcsub="dcWorkPanel"]'); await p.click('#dcAdd'); await p.keyboard.press('Tab');
+  await p.focus('#dcEditor [data-f="tp"]'); await p.keyboard.type('TP/1/2026'); await p.focus('#dcEditor [data-f="remark"]'); await p.keyboard.type('typed');
+  await p.fill('#dcSearch', 'nothing like this'); await p.selectOption('#dcStatus', 'Refused');
+  const kept = await p.evaluate(() => [document.querySelector('#dcEditor [data-f="remark"]').value, window.__dcRows().at(-1).tp, window.__dcRows().at(-1).remark, document.getElementById('dcEditor').hidden]);
+  ok('Work List: a search and a filter keep the open document and its text', kept.join() === 'typed,TP/1/2026,typed,false', kept);
+  await tab('target'); await p.click('#target .subtab-btn >> nth=1'); await p.click('#dailyViewDayBtn'); await p.locator('#dailyDocsDayBody input, #dailyDayView tbody input').first().focus(); await p.keyboard.type('12');
+  const day = +await p.inputValue('#dailyDaySelect'); await p.evaluate(() => { const s = document.getElementById('dailyDaySelect'); s.value = s.value === '3' ? '4' : '3'; s.dispatchEvent(new Event('change')); });
+  await p.click('#dailyViewMonthBtn'); await p.locator('#dailyMonthView tbody input').first().focus(); await p.keyboard.type('7'); await p.click('#dailyViewDayBtn'); await p.click('#dailyViewMonthBtn');
+  const feed = await p.evaluate(day => [dailyDocs[day - 1].values[0], dailyDocs[0].values[0]], day);
+  ok('Daily Feed: another day and Month View keep the figures', day === 1 ? /7/.test(feed[1]) : /12/.test(feed[0]) && /7/.test(feed[1]), [day, feed]);
+  const target = await p.evaluate(() => { document.querySelectorAll('#target .subtab-btn')[0].click(); const e = [...document.querySelectorAll('#targetEditView input.tbl-input')].find(x => x.type === 'number'); e.value = '31'; e.dispatchEvent(new Event('input', { bubbles: true })); renderTargetTab(); return [targetDocsRows[0].v1, targetDocsRows[0].v2]; });
+  ok('Target keeps a figure when its table is drawn again', target.includes(31), target);
   ok('no page errors', !errors.length, errors);
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });

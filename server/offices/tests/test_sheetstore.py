@@ -486,6 +486,7 @@ class SheetStoreTests(Base):
                 (first, "3026-03-30", ""),
                 (first, "3026-03-31", long),
                 ("9998-01-01", "9999-12-31", ""),
+                ("2028-02-29", "2030-03-31", ""),
                 (first, "9999-12-31", long),
                 (first, "2027-02-30", "The dates cannot be used. " + kept),
                 (first, "x", year.format("end")),

@@ -26,6 +26,7 @@ Never commit the office version, a backup file or a real report.
 | `docs/samples/` | Sample Word reports and screenshots, with invented data. The two pictures of the office server show an earlier look |
 | `src/sheet.html` | The main sheet: all tabs, styles and scripts |
 | `src/building-inspection.html` | The Building Inspection tab, shown in an iframe |
+| `src/number-box.js` | How typed amounts are read. `build.py` puts it into both pages. The server has the same rule in `server/offices/amounts.py` |
 | `build.py` | Puts both into `dist/Lease_Calculation_Sheet.html` |
 | `tests/` | Browser tests of the sheet (Playwright), run side by side by `tests/run.js`, and the scripts that take figures from the sheet for the server tests |
 | `server/` | The office server (Django). [server/README.md](server/README.md) explains it |
@@ -62,6 +63,13 @@ Corrected on purpose, so different from the original:
   counts as something to save, and it is in the printed page and the copied text.
 - **New Entry:** the stamp duty and fee percentages of the last entry stayed for a nature that
   has no standard rate. A percentage typed by hand was lost when a saved entry was opened.
+- **New Entry:** fees marked "Verified" for one document stayed so for the next with the same amounts.
+- **New Entry:** opening a saved entry kept the text of the paste box and the chosen party. **Save
+  entry** now stops while the paste box holds text that was not added.
+- **New Entry:** boundaries alone could not be saved.
+- **Today Token:** a second **Edit**, or a search, dropped what was typed in the row being edited.
+  Every row now stays open until Save or Cancel. When the page closes, the typed text is kept.
+- **Calculator:** the Sale Deed result stayed on screen after its sum was gone.
 - **New Entry:** the authority stood twice in the copied text.
 - **Building Inspection, Check:** its "Location of property" also changed the real inspection. It
   now starts with the place of the inspection and is separate after that. **Clear all** in the

@@ -1,0 +1,159 @@
+// Every number box, in every tab: the usual ways of writing an amount are read, everything else is marked and named, and
+// nothing that was typed is dropped or changed in silence. The rule is in src/number-box.js.
+if (!process.env.SHEET) require('./built.js');
+const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), python = require('./python.js');
+const SHEET = 'file://' + path.resolve(process.env.SHEET || path.join(__dirname, '../dist/Lease_Calculation_Sheet.html'));
+let bad = 0, n = 0; const ok = (name, good, seen) => { n++; if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good || seen === undefined ? '' : '  ' + JSON.stringify(seen).slice(0, 500))); };
+const SAY = 'This cannot be read as a number. Write it like 100000, 1,00,000 or 2500.50.';
+const READ = { '1,00,000': '100000', '1,00,000/-': '100000', '₹ 1,00,000': '100000', 'Rs. 1,00,000': '100000', 'Rs.1,00,000/-': '100000', '1 00 000': '100000', '1,00,000.50': '100000.50', '100000': '100000', '2500.5': '2500.5' };
+const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
+
+(async () => {
+  const b = await chromium.launch(), errors = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const open = async () => {
+    const c = await b.newContext({ acceptDownloads: true, viewport: { width: 1366, height: 900 } }); await c.route(/^https?:/, r => r.abort());
+    const p = await c.newPage(); require('./waits.js')(p); p.on('pageerror', e => errors.push(e.message)); p.said = []; p.on('dialog', d => { p.said.push(d.message()); d.accept(); });
+    p.tab = t => p.click(`.tab-btn[data-tab="${t}"]`);
+    p.inspection = async () => {
+      await p.tab('buildInsp'); await p.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; });
+      const f = p.frames()[1]; await f.evaluate(() => { window.print = () => {}; }); return f;
+    };
+    p.type = async (f, sel, text) => { await f.locator(sel).first().click(); await p.keyboard.press('Control+A'); await p.keyboard.press('Delete'); await p.keyboard.type(text); };
+    // As Chromium pastes into a one-line box: it tells the page first, then puts the lines on one line.
+    p.paste = async (f, sel, text) => {
+      await f.locator(sel).first().click(); await p.keyboard.press('Control+A');
+      await f.evaluate(t => { if (document.activeElement.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertFromPaste', data: t, bubbles: true, cancelable: true }))) document.execCommand('insertText', false, t.replace(/[\r\n]+/g, ' ')); }, text);
+    };
+    p.word = async (f, button) => {
+      await wait(120); const d = p.waitForEvent('download'); await f.click(button);
+      const at = path.join(__dirname, '../dist/test-output/number-box.docx'); fs.mkdirSync(path.dirname(at), { recursive: true }); await (await d).saveAs(at);
+      return python.read("import zipfile,re,sys,html\nx=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode()\nprint(html.unescape(re.sub('<[^>]+>','',re.sub('</w:p>',chr(10),x))))", at);
+    };
+    await p.goto(SHEET); return p;
+  };
+  const look = (f, sel) => f.evaluate(s => { const e = document.querySelector(s), id = e.getAttribute('aria-describedby'); return { value: e.value, note: id ? document.getElementById(id).textContent : '', marked: e.getAttribute('aria-invalid') === 'true' }; }, sel);
+  const line = (f, sel) => f.evaluate(s => { const e = document.querySelector(s); return e && e.checkVisibility() ? e.textContent : ''; }, sel);
+  const after = (f, sel) => f.evaluate(s => getComputedStyle(document.querySelector(s), '::after').content, sel);
+
+  // ---- the same texts as the server ----
+  const TEXTS = require('../server/offices/tests/amounts.json');
+  let p = await open(); await p.tab('lease');
+  const said = await p.evaluate(TEXTS => {
+    const wrong = [], box = document.getElementById('inMonthlyRent'), pct = document.getElementById('inEscalation');
+    const use = (e, t) => { e.focus(); e.select(); document.execCommand('insertText', false, t); return e.value; };
+    for (const [t, n] of Object.entries({ ...TEXTS.read, ...TEXTS.sheet_only })) if (use(box, t) === '' || Number(box.value) !== n) wrong.push([t, box.value]);
+    for (const t of [...TEXTS.refused, ...Object.keys(TEXTS.percent_only)]) if (use(box, t) !== '?' + t) wrong.push([t, box.value]);
+    for (const [t, n] of Object.entries(TEXTS.percent_only)) if (Number(use(pct, t)) !== n) wrong.push([t, pct.value]);
+    return wrong;
+  }, TEXTS);
+  ok('the sheet reads and refuses the same texts as the server', !said.length, said);
+  await p.tab('calc'); for (const [t, n] of Object.entries(TEXTS.read)) { await p.fill('#ccExpr', t); const res = await p.textContent('#ccRes'); ok(`calculator, as on the server: ${t}`, Number(res.replace(/[=,\s]/g, '').replace('−', '-')) === n, res); }
+
+  // ---- every box ----
+  p = await open(); await p.tab('heir'); await p.tab('target'); await p.click('#targetLockToggleBtn'); await p.evaluate(() => document.getElementById('dailyViewMonthBtn').click());
+  let f = await p.inspection();
+  const every = f => f.evaluate(([READ, REFUSED]) => {
+    // Boxes that are put away are shown first, so that each can be typed into.
+    const show = () => { document.querySelectorAll('[hidden]').forEach(x => { x.hidden = false; }); document.querySelectorAll('[style*="none"]').forEach(x => { x.style.display = 'block'; }); };
+    show(); document.querySelectorAll('#docCheck,#lease,#heir,#target,.subtabpanel,.dc-sub').forEach(x => { x.style.setProperty('display', 'block', 'important'); });
+    // Not amounts: a document number, a page of the Act, and the calculator, which has its own tests below.
+    const other = ['f_doc', 'actPg', 'ccExpr'];
+    const lost = [...document.querySelectorAll('input')].filter(e => (e.type === 'number' || /decimal|numeric/.test(e.inputMode)) && !e.hasAttribute('data-num') && !other.includes(e.id)).map(e => e.id || e.outerHTML);
+    const boxes = [...document.querySelectorAll('input[data-num]')].filter(e => !e.readOnly).sort((a, b) => !!b.dataset.h - !!a.dataset.h), wrong = [], count = {};
+    const reveal = e => { for (; e; e = e.parentElement) { e.hidden = false; if (e.style.display === 'none') e.style.display = 'block'; } }; // a figure can put a box away again
+    // The browser's own text entry, but not for the hundreds of cells of the Target tab: they are all made alike.
+    const put = (e, t) => { if (e.closest('#target')) { e.value = t; e.dispatchEvent(new Event('input', { bubbles: true })); return; } document.activeElement.blur(); reveal(e); e.focus(); e.select(); document.execCommand('insertText', false, t); };
+    for (const e of boxes) {
+      if (!e.isConnected) continue;
+      const where = e.id || e.getAttribute('aria-label') || e.dataset.name, at = e.closest('.tabpanel,.tabpane').id; count[at] = (count[at] || 0) + 1; if (at !== 'target') show();
+      // A hundred thousand heirs would be drawn one by one.
+      const texts = /^heir(Sons|Daughters)$/.test(e.id) || e.dataset.h ? { 'Rs. 3/-': '3', '₹ 2': '2' } : READ;
+      const few = at === 'target' ? 2 : 99; // hundreds of cells, all made by the same line
+      for (const t of Object.keys(texts).slice(-few)) { put(e, t); if (Number(e.value) !== Number(texts[t])) wrong.push([where, t, e.value]); }
+      for (const t of REFUSED.slice(0, few)) { put(e, t); if (e.value !== '?' + t) wrong.push([where, t, e.value]); }
+      window.__num.mark(); reveal(e); const note = document.getElementById(e.getAttribute('aria-describedby')); if (e.getAttribute('aria-invalid') !== 'true' || !note || !note.checkVisibility()) wrong.push([where, 'not marked']);
+      put(e, '1'); window.__num.mark(); if (e.hasAttribute('aria-invalid')) wrong.push([where, 'still marked']);
+    }
+    return { lost, wrong: wrong.slice(0, 8), count };
+  }, [READ, REFUSED]);
+  let r = await every(p), c = r.count; ok('sheet: every box reads the usual ways of writing and marks the others', !r.wrong.length, r.wrong); ok('sheet: no number box is without the rule', !r.lost.length, r.lost);
+  ok('sheet: boxes of all tabs were tried', c.docCheck === 6 && c.lease === 13 && c.heir === 15 && c.target > 300, c); console.log('     boxes tried:', JSON.stringify(c));
+  r = await every(f); c = r.count; ok('inspection and Check: the same', !r.wrong.length, r.wrong); ok('inspection: no number box is without the rule', !r.lost.length, r.lost);
+  ok('inspection: boxes of both tabs were tried', c['tab-inspection'] === 10 && c['tab-check'] === 6, c); console.log('     boxes tried:', JSON.stringify(c));
+
+  // ---- lease, by the keyboard ----
+  p = await open(); await p.tab('lease'); const rent = () => p.evaluate(() => document.getElementById('rentYearsBody').rows[0].cells[2].textContent);
+  for (const t in READ) { await p.type(p, '#inMonthlyRent', t); await p.keyboard.press('Tab'); const want = { '1,00,000.50': '₹ 1,00,001', '2500.5': '₹ 2,501' }[t] || '₹ 1,00,000'; ok(`rent typed as ${t}`, await rent() === want && !(await look(p, '#inMonthlyRent')).marked, [await rent(), await look(p, '#inMonthlyRent')]); }
+  await p.fill('#inStartDate', '2026-04-01'); await p.fill('#inEndDate', '2029-03-31');
+  await p.type(p, '#inMonthlyRent', '1,00,00'); await wait(200); ok('no mark while an amount is being typed', !(await look(p, '#inMonthlyRent')).marked); await p.keyboard.type('0'); await wait(800); ok('and none after it', !(await look(p, '#inMonthlyRent')).marked);
+  await p.type(p, '#inMonthlyRent', '1.00.000'); await p.keyboard.press('Tab'); await wait(50); let s = await look(p, '#inMonthlyRent'); ok('the box says it cannot be read', s.marked && s.note === SAY, s);
+  for (const t of ['lease', 'stampSlab']) { await p.tab(t); const l = await line(p, `#${t} .numLine`); ok(`${t}: the box is named above the figures`, l === 'The figures are not complete. Cannot be read as a number and not counted: Monthly Rent “1.00.000”.', l); }
+  ok('the totals are not shown as complete', /not complete/.test(await after(p, '#lease .stat .label')) && /not complete/.test(await after(p, '#lease .total-row td')) && /not complete/.test(await after(p, '#stampSlab .stat .label')));
+  await p.tab('lease'); let w = await p.word(p, '#lrGo');
+  ok('lease report: it is a point to check', /Points to check[^]*Cannot be read as a number and not counted: Monthly Rent “1\.00\.000”\./.test(w), w.slice(0, 900)); ok('lease report: the details show what was typed', /Monthly rent\nNot read: “1\.00\.000”/.test(w)); ok('lease report: not called empty', !/monthly rent is not entered/i.test(w));
+  ok('lease report: every total is named as not complete', /Grand Total \(not complete\)/.test(w) && /Total Payable[^\n]*\(not complete\)/.test(w) && !/\nGrand Total\n/.test(w));
+  await wait(600); await p.reload(); await p.tab('lease'); await wait(200); s = await look(p, '#inMonthlyRent'); ok('it is kept, and marked again after a reload', s.value === '?1.00.000' && s.marked && await p.evaluate(() => { const e = document.getElementById('inMonthlyRent'); e.select(); return getSelection().toString(); }) === '1.00.000', s);
+  await p.type(p, '#inMonthlyRent', '1,00,000/-'); await p.keyboard.press('Tab'); await wait(100); w = await p.word(p, '#lrGo'); ok('corrected: every mark is gone', !(await look(p, '#inMonthlyRent')).marked && !await line(p, '#lease .numLine') && await after(p, '#lease .stat .label') === 'none' && !/not complete|Cannot be read/.test(w));
+  await wait(600); ok('it is saved as the plain number', await p.evaluate(() => JSON.parse(localStorage['sheetSave.lease']).d.f.inMonthlyRent) === '100000');
+  await p.selectOption('#inMaintMode', 'fixed'); await p.type(p, '#inMaintFixed', '1,5'); await p.keyboard.press('Tab'); await wait(50); ok('a box in use is named', /Fixed/.test(await line(p, '#lease .numLine')), await line(p, '#lease .numLine'));
+  await p.selectOption('#inMaintMode', 'extent'); await wait(100); ok('a box that is not used is not named', !await line(p, '#lease .numLine'), await line(p, '#lease .numLine'));
+  const before = await p.locator('#paymentsBody tr').count(); await p.type(p, '#inPaymentAmount', '1,5'); await p.click('#btnAddPayment'); await wait(20); ok('a payment that cannot be read is not added, and says so', (await look(p, '#inPaymentAmount')).marked && await p.locator('#paymentsBody tr').count() === before);
+  await p.type(p, '#inPaymentAmount', '₹ 5,00,000/-'); await p.click('#btnAddPayment'); ok('a payment as the office writes it is added', /₹ 5,00,000/.test(await p.textContent('#paymentsBody')));
+  await p.paste(p, '#inMonthlyRent', '100\n200'); s = await look(p, '#inMonthlyRent'); ok('two pasted lines are not joined to one number', s.value === '?100 | 200', s);
+  await p.paste(p, '#inMonthlyRent', ' 1,00,000/-\r\n'); s = await look(p, '#inMonthlyRent'); ok('a line break at the end does no harm', s.value === '100000', s);
+  await p.type(p, '#inCarCount', '2'); for (const k of ['ArrowUp', 'ArrowUp', 'ArrowDown']) await p.keyboard.press(k); ok('the arrow keys go one up or down', (await look(p, '#inCarCount')).value === '3'); await p.type(p, '#inCarCount', '0'); await p.keyboard.press('ArrowDown'); ok('and not below the lowest', (await look(p, '#inCarCount')).value === '0');
+
+  // ---- heirs ----
+  p = await open(); await p.tab('heir'); const sons = () => p.evaluate(() => sonHeirs.map(x => x.name).join()), family = await sons();
+  await p.type(p, '#heirSons', '1.5.1'); await p.keyboard.press('Tab'); await p.fill('#heirPurchaserName', 'Test Person'); await wait(100); ok('a number of sons that cannot be read removes no son', await sons() === family && /Sons[^“]* “1\.5\.1”/.test(await line(p, '#heir .numLine')), [await sons(), await line(p, '#heir .numLine')]);
+  await p.type(p, '#heirSons', '2'); await p.type(p, '#heirPropVal', '₹ 10,00,000/-'); ok('the property value is read', /₹ /.test(await p.textContent('#heirLawOut')));
+  await p.locator('.gender-icon.is-dead').first().dblclick(); await p.type(p, '.chain-container:not([hidden]) [data-h=sons]', '1,5'); await p.keyboard.press('Tab'); await wait(700); let l = await line(p, '#heir .numLine'); ok('an heir of a later generation is named with the person', /Son 1: Sons “1,5”/.test(l), l);
+  await p.reload(); await p.tab('heir'); await wait(200); l = await line(p, '#heir .numLine'); ok('it is kept after a reload', /Son 1: Sons “1,5”/.test(l), l);
+  w = await p.word(p, '#hrGo'); ok('heir report: named among the points, the total is not complete', /Points to check[^]*not counted: Son 1: Sons “1,5”/.test(w) && /Total \(not complete\)/.test(w), w.slice(0, 700));
+
+  // ---- target and daily feed ----
+  p = await open(); await p.tab('target'); await p.click('#targetLockToggleBtn'); await p.type(p, '#targetStampBody input[data-num]', '1.00.000'); await p.keyboard.press('Tab'); await wait(700); l = await line(p, '#target .numLine'); ok('target: named with its row and column', /not counted: .+, சென்ற மாதம் முடிய “1\.00\.000”\./.test(l), l);
+  await p.click('#targetLockToggleBtn'); ok('target: kept when the table is drawn again', (await look(p, '#targetStampBody input[data-num]')).value === '?1.00.000'); await wait(600); await p.reload(); await p.tab('target'); await wait(100); ok('target: kept after a reload', (await look(p, '#targetStampBody input[data-num]')).value === '?1.00.000');
+  w = await p.word(p, '#trGo'); ok('target report: named, and shown as typed', /Points to check[^]*“1\.00\.000”\.[^]*1\. Revenue[^]*“1\.00\.000”/.test(w) && /கூடுதல் \(not complete\)/.test(w), w.slice(0, 900));
+  await p.locator('.subtab-btn').nth(1).click(); await p.click('#startNewMonthBtn').catch(async () => { await p.locator('.subtab-btn').first().click(); await p.click('#startNewMonthBtn'); await p.locator('.subtab-btn').nth(1).click(); });
+  s = await p.textContent('#startNewMonthNote'); ok('the month is not closed with it', /The month was not closed\. Cannot be read/.test(s) && !p.said.length, [s, p.said]);
+  await p.type(p, '#dayViewStampBody input', '1,5'); await wait(100); await p.click('#pushToTargetBtn'); s = await p.textContent('#pushToTargetNote'); ok('nothing is pushed with it', /Nothing was pushed\. Cannot be read.*“1,5”/.test(s), s);
+  w = await p.word(p, '#dfGo'); ok('daily report: named, and shown as typed', /Points to check[^]*“1,5”\.[^]*2\. Stamp duty[^]*“1,5”[^]*Day Total \(not complete\)/.test(w), w.slice(0, 900));
+
+  // ---- New Entry: fees and loan ----
+  p = await open(); await p.tab('docCheck'); await p.evaluate(() => { for (const x of ['Sale Deed', 'Receipt']) { const o = document.createElement('option'); o.value = o.textContent = x; pvNature.append(o); } pvNature.value = 'Sale Deed'; pvNature.dispatchEvent(new Event('change')); });
+  await p.fill('#pvTp', 'TP/1/2026'); const fee = () => p.textContent('#feOut'); await p.type(p, '#feVal', 'Rs. 10,00,000/-'); ok('fees: the value is read', /Value₹ 10,00,000/.test(await fee()), await fee());
+  await p.type(p, '#feSp', '7%'); ok('fees: a % sign is read', /Stamp duty @ 7%₹ 70,000/.test(await fee()), await fee());
+  await p.type(p, '#feVal', '10.00.000'); s = await p.textContent('#feCross'); ok('fees: nothing is worked out from what cannot be read', !await fee() && /Cannot be read.*“10\.00\.000”.*not worked out/.test(s), s);
+  await p.evaluate(() => window.__ptSet([['1', 'Test']])); await p.click('#pvSave'); s = await p.textContent('#pvStatus'); ok('the entry is not saved with it', /^Not saved\. Cannot be read.*“10\.00\.000”/.test(s) && !await p.evaluate(() => localStorage.villivakkamSavedEntries), s);
+  await wait(600); await p.reload(); await p.tab('docCheck'); await wait(300); s = await look(p, '#feVal'); ok('fees: kept after a reload', s.value === '?10.00.000' && s.marked, s);
+  await p.evaluate(() => { const o = document.createElement('option'); o.value = o.textContent = 'Receipt'; pvNature.append(o); pvNature.value = 'Receipt'; pvNature.dispatchEvent(new Event('change')); window.__lnParse('1,00,000'); });
+  await p.type(p, '#lnAmt', '1,00,000.00'); s = await p.textContent('#lnCheck'); ok('loan: paise are not read as rupees', await p.evaluate(() => window.__lnGet().amt) === '100000' && !/does not match/.test(s), s);
+  await p.type(p, '#lnAmt', '1.00.000'); s = await p.textContent('#lnCheck'); ok('loan: what cannot be read is not compared', /cannot be read/.test(s) && await p.isDisabled('#lnGo'), s);
+
+  // ---- calculator ----
+  await p.tab('calc'); const calc = async t => { await p.type(p, '#ccExpr', t); return p.textContent('#ccRes'); };
+  for (const [t, want] of [['1,00,000/-', '= 1,00,000'], ['Rs. 1,00,000', '= 1,00,000'], ['₹ 1,00,000', '= 1,00,000'], ['1 00 000', '= 1,00,000'], ['30L', '= 30,00,000'], ['100/-5', '= -20'], ['2,90,27,000*7%', '= 20,31,890'], ['1,5', 'Not counted: “1,5”'], ['12abc', 'Not counted: “12abc”'], ['1.00.000', 'Not counted: “1.00.000”']]) { const seen = await calc(t); ok(`calculator: ${t}`, seen === want, seen); }
+  await calc('5'); await p.keyboard.press('Enter'); s = await calc('1,5'); ok('calculator: a total says what it leaves out', s === 'Total = 5. Not counted: “1,5”', s);
+  await p.paste(p, '#ccExpr', '100\n200'); s = await p.textContent('#ccRes'); ok('calculator: two pasted lines are not joined', /Not counted/.test(s), s);
+
+  // ---- inspection ----
+  p = await open(); f = await p.inspection(); const shown = () => f.evaluate(() => __num.raw(document.getElementById('f_dland')));
+  await p.type(f, '#f_dland', '-5'); ok('a minus in a money box is marked, not dropped', (await look(f, '#f_dland')).value === '?-5'); await p.type(f, '#f_dland', '1000000'); ok('commas are put in while typing', await shown() === '10,00,000', await shown());
+  await p.type(f, '#f_dland', '1000'); for (const k of ['ArrowLeft', 'ArrowLeft', '5', '6']) await p.keyboard.press(k); ok('also in the middle of a number', await shown() === '1,05,600', await shown());
+  await p.type(f, '#f_doc', '7'); await p.type(f, '#f_gv', '7,100/-'); await p.type(f, '#f_extent', '1,200'); await p.type(f, '#f_dland', '₹ 85,20,000/-'); await p.type(f, '#items [data-f=area]', '1,000'); await p.type(f, '#items [data-f=age]', '0'); await p.type(f, '#f_dbldg', '90,00,000');
+  const deficit = () => f.textContent('#deficit'); ok('inspection: all of it is read', await f.textContent('#t_land') === '₹ 85,20,000' && /Calculation is correct/.test(await deficit()), [await f.textContent('#t_land'), await deficit()]);
+  for (const [sel, name] of [['#f_extent', 'Extent \\(sq\\.ft\\)'], ['#f_gv', 'Guideline value[^“]*'], ['#items [data-f=area]', 'Component 1, Area \\(sq\\.ft\\)'], ['#items [data-f=age]', 'Component 1, Age \\(years\\)'], ['#f_dland', 'As per document land value \\(₹\\)']]) {
+    const was = (await look(f, sel)).value; await p.type(f, sel, '1.00.000'); await wait(20); const t = await line(f, '#tab-inspection .num-line');
+    ok(`inspection: ${sel} is named and nothing is called correct`, new RegExp(`not counted: ${name} “1\\.00\\.000”`).test(t) && !/correct|Compounding/.test(await deficit()) && /not complete/.test(await after(f, '#t_words')), [t, await deficit()]);
+    if (sel === '#f_extent') ok('inspection: its copy in Land details shows what was typed', (await look(f, '#o_extent')).value === '1.00.000');
+    await f.click('#saveBtn'); s = await f.textContent('#saveMsg'); ok(`inspection: ${sel} is not saved`, /^Nothing was saved\. Cannot be read/.test(s) && !await f.evaluate(() => entries.length), s); await p.type(f, sel, was);
+  }
+  await p.type(f, '#items [data-f=area]', '1"><img src=x onerror=alert(1)>'); await wait(600); w = await p.word(f, '#wordBtn'); ok('inspection report: named among the points', /Points to check[^]*Component 1, Area \(sq\.ft\) “1"/.test(w) && /Not complete: /.test(w) && !/area is not entered/.test(w), w.slice(0, 900));
+  await f.evaluate(() => { buildReport(); render(); }); ok('typed text never becomes page code', !await f.evaluate(() => document.querySelector('#items img,#report img')) && /Not complete/.test(await f.textContent('#report .warnbox')));
+  await p.type(f, '#items [data-f=area]', '1.00.000'); await wait(600); await p.reload(); f = await p.inspection(); await wait(150); s = await look(f, '#items [data-f=area]'); ok('inspection: kept and marked after a reload', s.value === '?1.00.000' && s.marked, s);
+  await f.click('.tab[data-tab=check]'); await p.type(f, '#ck_gv', 'Rs. 7,100'); await p.type(f, '#ck_ext', '1,200/-'); await p.type(f, '#ck_dland', '85,20,000'); await p.type(f, '#ck_doc', '1'); ok('Check: read', await f.textContent('#ck_land') === '₹ 85,20,000' && /correct/.test(await f.textContent('#ck_cmp')), await f.textContent('#ck_land'));
+  await p.type(f, '#ck_ext', '1.2.0'); await wait(20); s = await line(f, '#tab-check .num-line'); ok('Check: named, and nothing is called correct', /Extent \(sq\.ft\) “1\.2\.0”/.test(s) && !/correct/.test(await f.textContent('#ck_cmp')), s);
+
+  ok('no script errors', !errors.length, errors); await b.close(); console.log(`${n - bad} passed, ${bad} failed`); process.exitCode = bad ? 1 : 0;
+})().catch(e => { console.log('FAIL', e.message); process.exit(1); });
