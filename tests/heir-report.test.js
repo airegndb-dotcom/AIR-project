@@ -259,7 +259,7 @@ const dmy = iso => iso.split('-').reverse().join('/');
 
   // Odd numbers: a report is refused, or it has none of these words.
   const refusals = [], refused = 'The report could not be created: a figure is too large or cannot be worked out. Check the numbers entered.';
-  for (const heirLaw in LAWS) for (const f of [{ heirPropVal: '1e300' }, { heirPropVal: '-1e300' }, { heirPropVal: '1e-9' }, { heirBros: '1e200' }, { heirWives: '1e300' }, { alone: 1, heirBros: '1e200', heirSis: '1e200' }]) {
+  for (const heirLaw in LAWS) for (const f of [{ heirPropVal: '1e300' }, { heirPropVal: '-1e300' }, { heirPropVal: '1e-9' }, { heirBros: '9'.repeat(60) }, { heirWives: '9'.repeat(60) }, { alone: 1, heirBros: '9'.repeat(60), heirSis: '9'.repeat(60) }]) {
     const { alone: noChild, ...typed } = f;
     await set({ f: { ...FULL, heirLaw, ...typed }, sons: [], daughters: noChild ? [] : [['Priya']], solo: { wife: ['Lakshmi'] } });
     let saved = null; const seen = d => { saved = d; };

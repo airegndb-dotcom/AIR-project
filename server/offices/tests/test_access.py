@@ -667,6 +667,8 @@ class CaseTests(Base):
         ):
             text = "\n".join(self.report(self.make(**changes))[0])
             self.assertIn("Points to check before using this report\n" + said, text)
+            page = self.client.post(reverse("preview"), FORM | changes)
+            self.assertContains(page, said)
         text, _ = self.report(self.make(esc_interval="24", esc_unit="month"))
         self.assertNotIn("Points to check before using this report", text)
 
