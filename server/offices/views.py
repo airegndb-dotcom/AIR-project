@@ -43,7 +43,7 @@ from .forms import (
     changes,
     to_json,
 )
-from .lease import PAYMENT_TYPES, calculate, inr
+from .lease import PAYMENT_TYPES, calculate, inr, term
 from .models import HistoryEntry, LeaseCase, Office, RateSchedule, User, record
 
 # ---- Who may open what ----
@@ -640,16 +640,29 @@ def back_to_records(request):
     return redirect(reverse("records") + ("?" + urlencode(kept) if kept else ""))
 
 
+NOT_FOLLOWED = "The figures do not follow the dates."
+
+
 def dates_note(data):
     """Without two dates in the right order, the sheet goes on with an earlier term."""
     fields = json.loads(data["text"])["d"].get("f")
     fields = fields if isinstance(fields, dict) else {}
     start, end = (str(fields.get(n) or "") for n in ("inStartDate", "inEndDate"))
-    if start and end and end < start:
-        return "The end date is before the start date, so the figures are wrong."
     if bool(start) != bool(end):
         missing = "end" if start else "start"
         return f"The {missing} date is missing, so the figures do not follow the dates."
+    # The limits of the sheet: yearFits() and MAX_TERM. A year can have five digits.
+    for name, day in (("start", start), ("end", end)):
+        if day and not "1900" <= day[:-6] <= "9999" or len(day) > 10:
+            return f"The year of the {name} date cannot be right. " + NOT_FOLLOWED
+    if end < start:
+        return "The end date is before the start date, so the figures are wrong."
+    try:
+        years = term(date.fromisoformat(start), date.fromisoformat(end))[0]
+    except (ValueError, OverflowError):  # no dates, or the last day of 9999
+        return ""
+    if years > 999:
+        return "The dates give a term of more than 999 years. " + NOT_FOLLOWED
     return ""
 
 

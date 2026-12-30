@@ -41,6 +41,14 @@ for (const heirLaw of LAWS) {
     base({ ...f, heirBros: '7', heirSis: '500', heirWife: 'No' }), { ...base(f, many(3), many(1)), count: ['2.5', '0.5'] }, { ...base(f), count: ['-2', ''] }, { ...base(f, many(20)), count: ['2e1', '0'] },
     ...['-5', '-0.1', '0.5', '1.5', '3', '1e21', '123456789012345678901234', '9007199254740993', '1e-9'].map(heirPropVal => base({ ...f, heirPropVal }, many(1), many(1))));
 }
+// Example entries, dates that cannot be right, and a later generation without a date of death.
+const died = (name, ...dods) => ({ name, gens: dods.map(dod => ({ dod, heirs: { wife: 1, sons: 2 } })) });
+for (const heirLaw of LAWS) {
+  const f = { heirLaw, heirWife: 'Yes', heirPurchaserName: 'Test Owner', heirPurchaserDod: '2024-05-10' };
+  cases.push(base(f, [alive('Sample Son')], [alive('Sample Daughter')], { wife: alive('Sample Spouse') }), base({ ...f, heirQ1: 'Wife', heirQ2: 'Rough' }, [died('A', '2021-01-01')], [], { wife: alive('Sample Spouse') }),
+    ...['2099-05-10', '20240-05-10', '1700-01-01', '1800-01-01'].map(d => base({ ...f, heirPurchaserDod: d }, [died('A', d)], [died('B', '2015-03-04', d), alive('C')])),
+    base(f, [died('A', '2015-03-04', ''), alive('B')]), base(f, [died('A', '2015-03-04', '')], [died('B', '2015-03-04', '')]), base({ ...f, heirWives: '3', heirBros: '1', heirSis: '1', heirMother: 'Yes' }), base({ ...f, heirWife: 'No', heirSis: '1' }));
+}
 cases.push(base({ heirLaw: 'muslim', heirQ1: 'Mother', heirWife: 'Yes', heirSis: '2', heirMother: 'Yes' }), base({ heirLaw: 'muslim', heirWife: 'Yes', heirWives: '500', heirMother: 'Yes', heirFather: 'Yes' }, [], many(3)));
 
 (async () => {
@@ -108,6 +116,8 @@ cases.push(base({ heirLaw: 'muslim', heirQ1: 'Mother', heirWife: 'Yes', heirSis:
   for (const c of out) {
     c.law = text(c.law); c.stage = text(c.stage); c.notes = c.notes.map(text); c.points = c.points.map(text);
     for (const r of c.rows) r[2] = text(r[2]);
+    for (const r of c.family) r[1] = text(r[1]);
+    c.count = parseInt(c.count, 10) || 0; // the number at the start of "5 legal heirs (…)"
     for (const x of [...c.d.sons, ...c.d.daughters]) x.chain = x.chain.map(g => number(gens, JSON.stringify(g)));
     for (const k of ['wife', 'mother', 'father']) c.d[k] = c.d[k].map(g => number(gens, JSON.stringify(g)));
   }

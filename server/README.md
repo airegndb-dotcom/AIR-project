@@ -53,7 +53,10 @@ Running `create_admin admin` again resets a forgotten administrator password.
 
 Office logins also get a **Full sheet** page, which shows the original one-file
 sheet. It opens first after signing in. **Overview** in the menu shows what is open.
-`create_demo` adds the sample version. Two kinds of files can stand in `server/private/`, which Git ignores:
+`create_demo` adds the sample version. **After a change in `src/`** your demo site keeps the
+old sheet until you run `manage.py create_demo --new-sheet`. It replaces both files of the
+demo office with a new build. Two kinds of files can stand in `server/private/`, which Git
+ignores:
 
 - `sheet.html`: the general sheet, for every office. Build it from this repository. It
   must hold no real data. Its sample rows are not used, and the office's name is put in.
@@ -178,6 +181,7 @@ A new icon is added to `vendor/tabler-icons/icons.svg` as a `<symbol>`.
 | `APP_SECRET_KEY` | Long random text, kept private. Required |
 | `APP_HOSTS` | Address of the site, for example `lease.example.in` |
 | `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD`, `APP_DB_HOST`, `APP_DB_PORT` | PostgreSQL database |
+| `APP_SHEETS` | Folder of the sheets, if it is not `server/private/`. The browser journey uses it |
 | `APP_BEHIND_PROXY=1` | Only without Waitress `--trusted-proxy`, when a web server in front handles HTTPS and always sets `X-Forwarded-Proto` itself. Not needed with [HOSTING.md](../docs/HOSTING.md) |
 
 Leave `APP_DEV` unset. [docs/HOSTING.md](../docs/HOSTING.md) has every step for a real
@@ -204,12 +208,11 @@ The browser journey uses the whole application with four logins, a running serve
 temporary database. Run it in the main folder:
 
 ```bash
-npm run build && mkdir -p server/private && cp dist/Lease_Calculation_Sheet.html server/private/sheet.html
 npm run test:server
 ```
 
-The first line matters after every change in `src/`. With an older `private/sheet.html` the
-journey stops and says so. It needs `npm install` and `npx playwright install chromium` once.
+It builds the sheet from `src/` into its own temporary folder, so nothing has to be copied
+before. It needs `npm install` and `npx playwright install chromium` once.
 
 `offices/tests/lease_cases.json` holds results taken from the sheet
 (`node tests/make-lease-cases.js`), for `offices/lease.py`.

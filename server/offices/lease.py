@@ -56,8 +56,10 @@ def quantity(n):
 
 
 def percent(rate):
-    n = rate * 100
-    return fixed(n, 0 if n % 1 == 0 else 1)
+    """Up to 2 decimals and no needless zeros: 5, 2.25, 12.5."""
+    whole, _, part = fixed(rate * 100, 2).partition(".")
+    part = part.rstrip("0")
+    return whole + ("." + part if part else "")
 
 
 def add_months(start, months):
@@ -207,7 +209,7 @@ def calculate(data):
             row("Maintenance", maintenance),
             row("Parking (Car + Two-Wheeler)", car + bike),
             row(
-                f"Service Tax ({fixed(tax_rate * 100, 1).removesuffix('.0')}%)",
+                f"Service Tax ({percent(tax_rate)}%)",
                 service_tax,
             ),
             row("Deposits & Other Payments (Lessee → Lessor)", deposits),
