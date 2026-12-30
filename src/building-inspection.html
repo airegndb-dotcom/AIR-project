@@ -27,11 +27,12 @@ textarea{resize:vertical;min-height:38px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--ink2);outline-offset:1px}
 .tbl-wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%}
-#items th,#ckItems th{font-size:12.5px;text-align:left;color:var(--ink2);font-weight:600;background:var(--steel);padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+#items th,#ckItems th{font-size:12.5px;text-align:left;color:var(--ink2);font-weight:600;background:var(--steel);padding:8px;border-bottom:1px solid var(--line);vertical-align:bottom}
 #items td,#ckItems td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
 #items td.num,#ckItems td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#items .num .sub,#ckItems .num .sub{white-space:normal}
 #items input,#items select,#ckItems input,#ckItems select{padding:6px 7px;font-size:13.5px}
-.w-desc{min-width:110px}.w-type{min-width:150px}.w-cls{min-width:150px}.w-area{min-width:90px}.w-age{width:64px}
+.w-desc{min-width:110px}.w-type{min-width:150px}.w-cls{min-width:150px}.w-area{min-width:90px}.w-age{width:64px;min-width:64px}
 .sub{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
 .warn{color:var(--red)}
 .value{font-weight:600}
@@ -137,14 +138,25 @@ input.ro{background:#f3f5f8;color:#1a2b49;font-weight:700}
 .num-note{color:var(--red);font-size:12px;line-height:1.35;white-space:normal}input[data-num][aria-invalid]{border-color:var(--red)}.num-line{color:var(--red);font-weight:600;margin:0 0 10px}
 .num-bad .total .grand.k::after,.num-bad .words:not(:empty)::after,.num-bad .outs span::after{content:" (not complete)";color:var(--red)}
 input.gv-locked{background:#eef1f5;color:#1a2b49;font-weight:700;cursor:not-allowed}
-@media (min-width:1100px){
-.wrap{max-width:none;padding-left:24px;padding-right:24px}
-#tab-inspection:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:20px;align-items:start}
+/* The tables of components need up to 780 px with a wide font and amounts in crores. Where that
+   leaves too little room beside them, the summary stands below. The widths are of this page's frame. */
+@media (min-width:900px){
+#items th,#items td,#ckItems th,#ckItems td{padding:6px 4px}
+#items td.num,#ckItems td.num{font-size:13.5px}
+.w-desc{min-width:62px}.w-type,.w-cls{min-width:104px}.w-area{min-width:76px}.w-age{width:56px;min-width:56px}
+}
+@media (min-width:1100px){.wrap{max-width:none;padding-left:24px;padding-right:24px}}
+@media (min-width:1220px){
+#tab-inspection:not([hidden]),#tab-check:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 340px;column-gap:20px;align-items:start}
+#tab-inspection:not([hidden]){grid-template-rows:auto auto 1fr} /* a long summary leaves no gap between the cards */
 #tab-inspection>section{grid-column:1}
 #tab-inspection>section:nth-of-type(4){grid-column:2;grid-row:1 / span 3;position:sticky;top:10px}
 #tab-inspection>details{grid-column:1}
-#items th,#items td{padding-left:4px;padding-right:4px}#items .w-desc{min-width:72px}#items .w-type,#items .w-cls{min-width:122px}#items .w-area{min-width:84px}
+#tab-check>section:nth-of-type(1){grid-column:1}
+#tab-check>section:nth-of-type(2){grid-column:2;grid-row:1;position:sticky;top:10px}
 }
+@media screen and (max-width:640px),screen and (min-width:1220px) and (max-width:1309.9px){.cmp{font-size:12.5px}.cmp th,.cmp td{padding:7px 3px;overflow-wrap:normal}.cmp th{font-size:12px}}
+@media (min-width:1310px){#tab-inspection:not([hidden]),#tab-check:not([hidden]){grid-template-columns:minmax(0,1fr) 400px}}
 @media (min-width:1800px){
 #tab-inspection:not([hidden]){grid-template-columns:minmax(0,1fr) 480px;column-gap:28px}
 .grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
@@ -162,12 +174,6 @@ body.bi-locked #biLogin{display:flex}
 #biBar button{border:1px solid #cfd5dd;background:#f3f5f8;border-radius:10px;padding:2px 10px;font-size:12px;cursor:pointer}
 #biBar[hidden]{display:none}
 @media print{#biBar{display:none}}
-@media (min-width:1100px){
-#tab-check:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:20px;align-items:start}
-#tab-check>section:nth-of-type(1){grid-column:1}
-#tab-check>section:nth-of-type(2){grid-column:2;grid-row:1;position:sticky;top:10px}
-#ckItems .w-desc{min-width:90px}#ckItems .w-type{min-width:140px}#ckItems .w-cls{min-width:150px}#ckItems .w-area{min-width:90px}#ckItems .w-age{width:64px}#ckItems th,#ckItems td{padding:6px 5px}
-}
 .hrow{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:6px}
 .hrow h2{margin:0}
 .hrow .hloc{min-width:260px}
@@ -181,7 +187,8 @@ body.bi-locked #biLogin{display:flex}
   body{font-family:var(--font)}
   .wrap h1,.v.grand{font-family:var(--font)}
   .wrap h1{font-size:22px;text-wrap:balance}
-  .v.grand{font-size:22px}
+  .v.grand{font-size:22px;white-space:nowrap}
+  @media (max-width:640px),(min-width:1220px) and (max-width:1309.9px){.v.grand{font-size:18px}}
   input,select,textarea{border-color:var(--edge);min-height:38px}
   input[type=checkbox]{min-height:0;width:18px!important;height:18px}
   :focus-visible{outline:3px solid #2f74d0!important;outline-offset:1px}

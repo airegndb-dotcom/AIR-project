@@ -97,6 +97,11 @@ def cases_for(user):
     return LeaseCase.objects.filter(office_id=user.office_id)
 
 
+def typed_text(sent, name):
+    """What somebody typed in a search box or a reason, as the database can take it."""
+    return sheetstore.storable(sent.get(name, "")).strip()
+
+
 def page(request, items, size=25):
     return Paginator(items, size).get_page(request.GET.get("page"))
 
@@ -199,7 +204,7 @@ def with_status(request, items):
 
 @member
 def case_list(request):
-    query = request.GET.get("q", "").strip()
+    query = typed_text(request.GET, "q")
     cases = cases_for(request.user).select_related("created_by")
     if query:
         cases = cases.filter(
@@ -369,7 +374,7 @@ def case_status(request, pk):
         case.approved_by, case.approved_at = request.user, timezone.now()
         action, detail = "Approved", f"Payable {total(case)}"
     else:
-        detail = request.POST.get("reason", "").strip()[:500]
+        detail = typed_text(request.POST, "reason")[:500]
         if not detail:
             messages.error(request, "Give a reason for reopening.")
             return redirect("case_detail", pk=pk)
@@ -405,7 +410,7 @@ def case_report(request, pk):
 def history(request):
     entries = HistoryEntry.objects.filter(office_id=request.user.office_id)
     actions = entries.order_by("action").values_list("action", flat=True).distinct()
-    query = request.GET.get("q", "").replace("\0", "").strip()
+    query = typed_text(request.GET, "q")
     if query:
         entries = entries.filter(
             Q(who__icontains=query)
@@ -413,7 +418,7 @@ def history(request):
             | Q(detail__icontains=query)
             | Q(case__number__icontains=query)
         )
-    action = request.GET.get("action", "").replace("\0", "")
+    action = typed_text(request.GET, "action")
     if action == "work":
         entries = entries.exclude(action="Signed in")
     elif action:
@@ -564,7 +569,7 @@ def sheet_store(request):
 @member
 def records(request):
     """Everything the office has saved in the sheet, except the work list."""
-    query = request.GET.get("q", "").replace("\0", "").strip()
+    query = typed_text(request.GET, "q")
     kind = request.GET.get("kind", "")
     items = sheetstore.visible(request.user).filter(
         area__in=sheetstore.LISTS, deleted=False
@@ -757,7 +762,7 @@ def record_status(request, pk):
         item.approved_by, item.approved_at = request.user, timezone.now()
         action, detail = "Approved", name
     else:
-        reason = request.POST.get("reason", "").replace("\0", "").strip()[:500]
+        reason = typed_text(request.POST, "reason")[:500]
         if not reason:
             messages.error(request, "Give a reason for reopening.")
             return back_to_records(request)
@@ -787,11 +792,10 @@ def sheet_read(request):
             raise reader.ReadError("Choose a file first.")
         if file.size > reader.MAX_BYTES:
             raise reader.ReadError("This file is larger than 15 MB.")
-        text, notes = reader.read_text(file.name, file.read())
+        text, notes, fields = reader.read(file.name, file.read())
     except reader.ReadError as error:
         return JsonResponse({"error": str(error)}, status=400)
-    fields, more = reader.find_details(text)
-    return JsonResponse({"fields": fields, "notes": notes + more, "text": text[:50000]})
+    return JsonResponse({"fields": fields, "notes": notes, "text": text[:50000]})
 
 
 # ---- Admin portal: offices and logins ----

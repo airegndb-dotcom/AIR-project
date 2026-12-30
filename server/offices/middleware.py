@@ -8,6 +8,19 @@ CSP = (
 )
 
 
+class PlainTextMiddleware:
+    """PostgreSQL refuses some text, and people would see an error page."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        # A request can name other letters, and some of those can write half an emoji.
+        request.encoding = "utf-8"
+        request.COOKIES = {k: v for k, v in request.COOKIES.items() if "\0" not in v}
+        return self.get_response(request)
+
+
 class OfficeAccessMiddleware:
     """Blocks closed offices and makes people replace a temporary password."""
 
