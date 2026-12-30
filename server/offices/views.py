@@ -45,7 +45,15 @@ from .forms import (
     to_know,
 )
 from .lease import PAYMENT_TYPES, calculate, inr, term
-from .models import HistoryEntry, LeaseCase, Office, RateSchedule, User, record
+from .models import (
+    DataMark,
+    HistoryEntry,
+    LeaseCase,
+    Office,
+    RateSchedule,
+    User,
+    record,
+)
 
 # ---- Who may open what ----
 
@@ -74,14 +82,17 @@ def same_person(view):
 
     Signing in again in another tab lets an open sheet carry on saving. Without this
     check, its rows could then be saved for the wrong person, or the wrong office.
+    A page that was open while a backup was restored is refused too, see DataMark.
     """
 
     @wraps(view)
     def checked(request, *args, **kwargs):
-        if request.headers.get("X-Sheet-User", str(request.user.pk)) != str(
-            request.user.pk
-        ):
+        if request.method != "POST":
+            return view(request, *args, **kwargs)
+        if request.headers.get("X-Sheet-User") != str(request.user.pk):
             return JsonResponse({"error": SIGNED_IN_AS_OTHER}, status=403)
+        if request.headers.get("X-Sheet-Mark") != DataMark.current():
+            return JsonResponse({"error": RESTORED}, status=412)
         return view(request, *args, **kwargs)
 
     return checked
@@ -91,6 +102,36 @@ SIGNED_IN_AS_OTHER = (
     "Someone else has signed in on this browser since this page was opened. "
     "Sign in again with the login that opened it."
 )
+
+
+RESTORED = "The data was restored from a backup. Open the sheet again."
+
+
+def from_before_restore(request):
+    """Whether this form was opened before a backup was restored. See DataMark."""
+    if request.method != "POST" or "mark" not in request.POST:
+        return False
+    return request.POST["mark"] != DataMark.current()
+
+
+def same_data(back):
+    """Refuses such a form and goes back to a list. For forms where nothing is typed."""
+
+    def decorate(view):
+        @wraps(view)
+        def checked(request, *args, **kwargs):
+            if from_before_restore(request):
+                messages.error(
+                    request,
+                    "The data was restored from a backup since you opened the page. "
+                    "Nothing was changed. Please check it again.",
+                )
+                return redirect(back)
+            return view(request, *args, **kwargs)
+
+        return checked
+
+    return decorate
 
 
 def cases_for(user):
@@ -257,6 +298,10 @@ def other_tab(words, rate=None):
 
 @editor
 def case_edit(request, pk=None):
+    # After a restore, this number can belong to another calculation, or to none.
+    restored = pk is not None and from_before_restore(request)
+    if restored:
+        pk = None
     if pk is None:
         case = LeaseCase(office=request.user.office, created_by=request.user)
         initial = {}
@@ -279,6 +324,13 @@ def case_edit(request, pk=None):
         valid = case_form.is_valid() & inputs.is_valid()
         if opened_by != str(request.user.pk):
             case_form.add_error(None, SIGNED_IN_AS_OTHER)
+        elif restored:
+            case_form.add_error(
+                None,
+                "The data was restored from a backup while you were editing, so nothing "
+                "was saved. Copy what you typed. Then open the calculation again from the "
+                "Lease register and enter it there.",
+            )
         elif valid and pk and old == typed(case_form, inputs):
             messages.success(request, f"{case.number} saved.")  # sent twice, or no change
             return redirect("case_detail", pk=pk)
@@ -417,6 +469,7 @@ def case_detail(request, pk):
 
 @officer
 @require_POST
+@same_data("case_list")
 def case_status(request, pk):
     case = get_object_or_404(cases_for(request.user).select_for_update(), pk=pk)
     if request.POST.get("version") != str(case.version):
@@ -554,14 +607,15 @@ def sheet_file(request):
     # The file stays as it is; the saved rows and our script are added on the way out.
     with file:
         page = file.read()
-    page, saving = worklist.fill(page, request.user)
+    page, problem = worklist.fill(page, request.user)
     store = format_html(
         '<link rel="stylesheet" id="srvLook" href="{}"><script src="{}" defer></script>'
-        '<script src="{}" data-url="{}" data-token="{}"></script>',
+        '<script src="{}" data-url="{}" data-check="{}" data-token="{}"></script>',
         static("sheet-look.css"),
         static("sheet-look.js"),
         static("sheet-store.js"),
         reverse("sheet_store"),
+        "/health/",
         get_token(request),
     )
     page = sheetstore.fill(page, request.user, store, wanted_item(request))
@@ -569,12 +623,14 @@ def sheet_file(request):
         start, end, rest = page.rpartition(b"</body>")
         script = format_html(
             '<script src="{}" data-url="{}" data-save="{}" data-token="{}" '
-            'data-user="{}"></script>',
+            'data-user="{}" data-mark="{}" data-problem="{}"></script>',
             static("doc-reader.js"),
             reverse("sheet_read"),
-            reverse("work_list_save") if saving else "",
+            "" if problem else reverse("work_list_save"),
             get_token(request),
             request.user.pk,
+            DataMark.current(),
+            problem,
         )
         page = start + script.encode() + end + rest
     response = HttpResponse(page)
@@ -769,6 +825,7 @@ def record_heirs(request, pk):
 
 @officer
 @require_POST
+@same_data("records")
 def record_status(request, pk):
     items = sheetstore.visible(request.user).filter(
         area__in=sheetstore.LISTS, deleted=False
@@ -956,6 +1013,7 @@ def rate_new(request):
 
 @admin
 @require_POST
+@same_data("rate_list")
 def rate_discard(request, pk):
     draft = get_object_or_404(RateSchedule.objects.select_for_update(), pk=pk)
     if draft.withdrawn_at and not draft.published_at:
@@ -980,8 +1038,13 @@ def rate_detail(request, pk=None):
             "rate_detail.html",
             {"s": inspection.BUILT_IN, "types": rates.table(inspection.BUILT_IN.rates)},
         )
-    s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)
-    closed = s.published_at or s.withdrawn_at
+    # After a restore, this number can belong to other rates, or to none.
+    restored = from_before_restore(request)
+    closed = restored
+    if not restored:
+        items = RateSchedule.objects.select_for_update(of=("self",))
+        s = get_object_or_404(items, pk=pk)
+        closed = s.published_at or s.withdrawn_at
     if closed and request.method != "POST":
         before = rates.previous(s)
         types = rates.table(s.rates, before.rates)
@@ -994,7 +1057,9 @@ def rate_detail(request, pk=None):
     if closed:
         # Someone was still typing. That is shown again, and can become a new draft.
         lost = "Someone else discarded this draft."
-        if s.published_at:
+        if restored:
+            lost = "The data was restored from a backup while you were typing."
+        elif s.published_at:
             lost = "This draft was published already."
         s = rates.unsaved_draft(request.user)
     version = request.POST.get("version", str(s.version))
@@ -1081,6 +1146,7 @@ def rate_detail(request, pk=None):
 
 
 @admin
+@same_data("rate_list")
 def rate_publish(request, pk):
     """Shows what will change, and publishes the draft after a confirmation."""
     # Locked, so nobody can change, discard or publish it at the same moment.
@@ -1134,6 +1200,7 @@ def record_everywhere(user, action, detail):
 
 
 @admin
+@same_data("rate_list")
 def rate_withdraw(request, pk):
     """Takes published rates out of use, after a reason and a confirmation."""
     s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)

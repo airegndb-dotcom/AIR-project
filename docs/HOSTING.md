@@ -216,6 +216,12 @@ runs. Only when that is complete does it stop the service for a few seconds, ren
 live database to `airoffice_old_DATE_TIME`, put the new one in its place and start again.
 If anything fails, it puts everything back and says so.
 
+**Sheets and forms that are open during the restore cannot save any more**, because they
+could overwrite newer work without noticing. They say that the data was restored from a
+backup and keep what was typed on the screen, so that it can be copied. Ask everybody to
+open the sheet again. The script does this by itself; if you ever put a backup in place
+another way, run `sudo deploy/manage.sh mark_restored` before the site starts.
+
 **If the server itself goes down in the middle**, start it again and look at the list of
 databases with `sudo -u postgres psql -l`. `airoffice` is always a complete database,
 because the renaming happens in one step.

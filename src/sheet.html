@@ -3180,10 +3180,11 @@
   // by hand from the lock badge next to it.
   var targetPeriodLocked = true;
 
+  var indianNumber = new Intl.NumberFormat('en-IN', {maximumFractionDigits:2}); // one for all: making it is slow
   function numFmt(n){
     if (n === null || n === undefined || isNaN(n)) return '';
     var rounded = Math.round(n * 100) / 100;
-    return rounded.toLocaleString('en-IN', {maximumFractionDigits:2});
+    return indianNumber.format(rounded);
   }
 
   // Renders one section's rows as editable Category/Previous/This Period

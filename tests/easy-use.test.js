@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':'  '+JSON.stringify(x).slice(0,400)));};
 const TABS=['docCheck','buildInsp','lease','stampSlab','heir','target','guideline','acts','calc'];
 (async()=>{
- const b=await chromium.launch(),open=async w=>{const c=await b.newContext({viewport:{width:w,height:800}});await c.route(u=>u.protocol.startsWith('http'),r=>r.abort());const p=await c.newPage();p.setDefaultTimeout(6000);p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(SHEET);return p;};
+ const b=await chromium.launch(),open=async w=>{const c=await b.newContext({viewport:{width:w,height:800}});await c.route(u=>u.protocol.startsWith('http'),r=>r.abort());const p=await c.newPage();require('./waits.js')(p);p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(SHEET);return p;};
  const tab=(p,t)=>p.click(`.tab-btn[data-tab="${t}"]`),wait=p=>p.waitForTimeout(250);
  const note=(p,t)=>p.evaluate(t=>{const n=document.querySelector(`#${t} .exampleNote`);return n&&n.checkVisibility()?n.textContent.trim():'';},t);
  let p=await open(1366);

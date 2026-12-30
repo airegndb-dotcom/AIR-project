@@ -1,7 +1,7 @@
 const path=require('path'),SHEET='file://'+path.join(__dirname,'../dist/Lease_Calculation_Sheet.html'),OUT=path.join(__dirname,'../dist/test-output')+path.sep;
 const {chromium}=require('playwright'),fs=require('fs');const U=SHEET;
 const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(c?'':' '+JSON.stringify(x)));
-(async()=>{const b=await chromium.launch();const mk=async()=>{const p=await(await b.newContext({acceptDownloads:true})).newPage();p.setDefaultTimeout(6000);p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(U);return p;};
+(async()=>{const b=await chromium.launch();const mk=async()=>{const p=await(await b.newContext({acceptDownloads:true})).newPage();require('./waits.js')(p);p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(U);return p;};
 const p=await mk();const tab=(q,t)=>q.click(`.tab-btn[data-tab="${t}"]`);
 await p.click('.dc-sub-btn[data-dcsub="dcPattaPanel"]');await p.fill('#pvTp','TP/77/2026');await p.selectOption('#pvNature',{index:1});await p.evaluate(()=>__ptSet([['1','Test Person','40','Male','Individual','000']]));
 await p.waitForTimeout(500);ok('draft stored before save',await p.evaluate(()=>!!localStorage['sheetSave.entry']));
