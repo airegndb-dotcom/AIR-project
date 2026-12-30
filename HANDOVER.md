@@ -35,7 +35,7 @@ Never commit the office version, a backup file or a real report.
 | `.claude/` | The agent team and its front-end guides, see below |
 
 The sheet is plain JavaScript with no libraries. It makes no web requests on
-load; Google Translate loads on click, and the inspection page loads Google Fonts. The
+load; Google Translate loads on click. The
 office server uses its own copies of its fonts.
 
 ## What was added to the original sheet
@@ -54,6 +54,19 @@ office server uses its own copies of its fonts.
   the office server (`window.__rateHistory`).
 
 The reports copy what is on screen and calculate nothing themselves.
+
+Corrected on purpose, so different from the original:
+
+- **New Entry:** the table with old survey numbers stayed on screen after **Save entry** and
+  **Clear**, and was then saved with the next document. It now follows the other fields. It also
+  counts as something to save, and it is in the printed page and the copied text.
+- **New Entry:** the stamp duty and fee percentages of the last entry stayed for a nature that
+  has no standard rate. A percentage typed by hand was lost when a saved entry was opened.
+- **New Entry:** the authority stood twice in the copied text.
+- **Building Inspection, Check:** its "Location of property" also changed the real inspection. It
+  now starts with the place of the inspection and is separate after that. **Clear all** in the
+  inspection no longer empties the boxes of Check.
+- **Lease Calculation:** "Reset to original values" also empties the names for the report.
 
 ## Saving
 
