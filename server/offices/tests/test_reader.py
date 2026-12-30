@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import time
@@ -63,7 +64,10 @@ def saved(image, kind):
 
 def text_pdf(pages=1):
     drawn = "".join(f"({line}) Tj 0 -20 Td " for line in LINES)
-    stream = f"BT /F1 12 Tf 50 750 Td {drawn}ET"
+    return pdf(f"BT /F1 12 Tf 50 750 Td {drawn}ET", pages)
+
+
+def pdf(stream, pages=1):
     objects = [
         "<</Type/Catalog/Pages 2 0 R>>",
         f"<</Type/Pages/Kids[{'3 0 R ' * pages}]/Count {pages}>>",
@@ -120,8 +124,7 @@ class ReaderTests(SimpleTestCase):
             ("photo.png", saved(picture(), "PNG"), True),
         ]:
             with self.subTest(name=name):
-                text, notes = read_text(name, data)
-                fields, _ = find_details(text)
+                text, notes, fields = reader.read(name, data)
                 self.assertEqual({k: fields.get(k) for k in EXPECTED}, EXPECTED)
                 self.assertTrue(fields["extent"].startswith("1,200"))
                 self.assertTrue(fields["built"].startswith("850"))
@@ -343,7 +346,9 @@ class TamilTests(SimpleTestCase):
     @skipUnless("tamil" in reader.load_engines(), "needs manage.py get_reader")
     def test_scan(self):
         image = Path(__file__).with_name("tamil_sample.png").read_bytes()
-        self.check(read_text("scan.png", image)[0])
+        text, _, fields = reader.read("scan.png", image)
+        self.check(text)
+        self.assertEqual(fields["village"], TAMIL_EXPECTED["village"])
 
     def test_english_scans_work_without_the_tamil_reader(self):
         only = {"english": reader.load_engines()["english"]}
@@ -379,18 +384,14 @@ class MissingTamilReaderTests(SimpleTestCase):
             self.addCleanup(change.stop)
 
     def test_english_scans_are_still_read(self):
-        with self.assertLogs("offices.reader", "WARNING"):
-            for _ in range(2):
-                text, notes = read_text("a.png", saved(picture(), "PNG"))
-                self.assertIn("SALE", text)
-                self.assertIn("not installed", notes[-1])
+        for _ in range(2):
+            text, notes = read_text("a.png", saved(picture(), "PNG"))
+            self.assertIn("SALE", text)
+            self.assertIn("not installed", notes[-1])
         self.assertEqual(self.tries, 1)  # not a slow download for every scan
 
     def test_the_command_does_not_claim_success(self):
-        with (
-            self.assertLogs("offices.reader", "WARNING"),
-            self.assertRaisesMessage(CommandError, "could not be downloaded"),
-        ):
+        with self.assertRaisesMessage(CommandError, "OSError: no internet"):
             call_command("get_reader")
 
 
@@ -422,7 +423,7 @@ class UploadTests(Base):
 
     def test_a_file_that_is_too_large_is_not_even_opened(self):
         self.sign_in("staff")
-        with patch.object(reader, "MAX_BYTES", 5), patch.object(reader, "read_text") as r:
+        with patch.object(reader, "MAX_BYTES", 5), patch.object(reader, "read") as r:
             answer = self.upload("a.txt", b"123456")
         self.assertContains(answer, "larger than 15 MB", status_code=400)
         r.assert_not_called()
@@ -543,5 +544,78 @@ class HostileFileTests(SimpleTestCase):
 
     def test_nobody_waits_for_a_long_time(self):
         with reader._lock, self.assertRaisesMessage(ReadError, "Another file"):
-            read_text("a.txt", b"x")
-        self.assertEqual(read_text("a.txt", b"x")[0], "x")  # and it is free again
+            reader.read("a.txt", b"x")
+        self.assertEqual(reader.read("a.txt", b"x")[0], "x")  # and it is free again
+
+
+# Shows the picture of a page for ever, as far as anybody can tell.
+ENDLESS = "0 0 1 rg " + "0 0 m 600 0 l 600 700 l 0 0 l f " * 300_000
+
+
+class ProcessTests(SimpleTestCase):
+    """Each document is read by a program of its own, which can be stopped."""
+
+    def setUp(self):
+        self.started = []
+        start = subprocess.Popen
+
+        def remember(*args, **kwargs):
+            self.started.append(start(*args, **kwargs))
+            self.sent = args[0], kwargs
+            return self.started[-1]
+
+        change = patch.object(subprocess, "Popen", remember)
+        change.start()
+        self.addCleanup(change.stop)
+
+    def refused(self, words, name, data):
+        with self.assertRaisesMessage(ReadError, words):
+            reader.read(name, data)
+        self.assertIsNotNone(self.started[-1].returncode)  # it has ended
+        self.assertEqual(reader.read("a.txt", b"x")[0], "x")  # the next one is read
+
+    def test_it_is_stopped_when_it_takes_too_long(self):
+        start = time.monotonic()
+        with patch.object(reader, "KILL_SECONDS", 1):
+            with self.assertRaisesMessage(ReadError, "took too long"):
+                reader.read("a.pdf", pdf(ENDLESS))
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertIsNotNone(self.started[-1].returncode)
+        self.assertEqual(reader.read("a.txt", b"x")[0], "x")
+
+    @skipUnless(sys.platform == "linux", "Windows has no such limit")
+    def test_it_cannot_use_up_the_memory(self):
+        with patch.object(reader, "MAX_MEMORY", 100_000_000):
+            with self.assertLogs("offices.reader", "WARNING") as log:
+                self.refused("too large", "a.pdf", pdf(ENDLESS))
+        self.assertNotIn("a.pdf", str(log.output))
+
+    def test_it_ends_when_nobody_waits_for_it(self):
+        waiting = subprocess.Popen(
+            [sys.executable, "-P", reader.__file__, ".txt", "1", "1000000000", "0"],
+            stdin=subprocess.PIPE,  # and it never gets its document
+            stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(waiting.stdin.close)
+        self.assertNotEqual(waiting.wait(timeout=20), 0)
+
+    def test_it_gets_no_name_no_text_and_no_password(self):
+        with patch.dict(os.environ, APP_DB_PASSWORD="hidden"):
+            reader.read("Private name.txt", b"Private text")
+        command, more = self.sent
+        self.assertNotIn("Private", str(command))
+        self.assertNotIn("APP_DB_PASSWORD", more["env"])
+        self.assertIn("PATH", more["env"])
+
+    def test_a_missing_tamil_reader_is_not_looked_for_each_time(self):
+        said = {"error": "", "text": "x", "notes": [], "fields": {}, "problem": "no way"}
+        done = subprocess.CompletedProcess([], 0, json.dumps(said).encode())
+        with (
+            patch.object(reader, "_retry_at", 0),
+            patch.object(subprocess, "run", return_value=done) as run,
+        ):
+            with self.assertLogs("offices.reader", "WARNING") as log:
+                reader.read("a.png", b"x")
+            reader.read("a.png", b"x")
+        self.assertIn("no way", log.output[0])
+        self.assertEqual([call.args[0][-1] for call in run.call_args_list], ["1", "0"])
