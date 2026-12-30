@@ -9,7 +9,7 @@ const ok = (name, good, seen) => console.log((good ? 'PASS ' : 'FAIL ') + name +
 (async () => {
   const browser = await chromium.launch(), c = await browser.newContext({ viewport: { width: 1366, height: 768 } }), p = await c.newPage(), errors = [];
   let asked = [];
-  p.setDefaultTimeout(6000); p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => { asked.push(d.message()); d.accept(); });
+  require('./waits.js')(p); p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => { asked.push(d.message()); d.accept(); });
   await c.route(/^https?:/, r => r.abort());
   await p.goto(SHEET); await p.waitForTimeout(800);
   const tab = t => p.evaluate(t => document.querySelector(`.tab-btn[data-tab="${t}"]`).click(), t), text = id => p.textContent('#' + id);
