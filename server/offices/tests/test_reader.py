@@ -213,7 +213,7 @@ class DeedTests(SimpleTestCase):
             "SALE DEED\nSCHEDULE\nLand of 5 cents\nWest : Home Street\nEast : Survey No. 7",
             "SALE DEED\nSCHEDULE\nLand of 5 cents abutting Home Road, near Home Village\n",
             "SALE DEED\nSCHEDULE\nLand of 5 cents.\nThe Vendor resides at Home Street.\n",
-            f"SALE DEED\n{home} sells 5 cents\n",
+            "SALE DEED\nMrs. B, 5, Home Street, Home Nagar, Home Village sells 5 cents\n",
             "SALE DEED\nVillage: Home\nVillage: Other\nSurvey No. 1/2, Third Village",
         ]:
             with self.subTest(text=text):
