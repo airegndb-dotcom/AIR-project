@@ -79,21 +79,35 @@ def sheet_path(office):
     return own if own.is_file() else settings.SHEET_FILE
 
 
+def _as_text(value):
+    """A list copied from a spreadsheet can hold numbers."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value) if type(value) in (int, float) else value
+
+
 def _import(user, rows):
     """The first time an office opens the sheet, its rows move to the database."""
     # Locking the office stops two people from importing the rows twice.
     office = Office.objects.select_for_update().get(pk=user.office_id)
     if not rows or WorkItem.objects.filter(office=office).exists():
         return
-    WorkItem.objects.bulk_create(
-        WorkItem(office=office, key=uuid.uuid4(), data=_clean(row), updated_by=user)
-        for row in rows
-    )
+    items = []
+    for number, row in enumerate(rows, 1):
+        if isinstance(row, dict):
+            row = {name: _as_text(value) for name, value in row.items()}
+        try:
+            data = _clean(row)
+        except ValueError as error:
+            name = f" ({_number(row)})" if isinstance(row, dict) else ""
+            raise ValueError(f"Row {number}{name}: {error}") from None
+        items.append(WorkItem(office=office, key=uuid.uuid4(), data=data, updated_by=user))
+    WorkItem.objects.bulk_create(items)
     record(user, "Imported work list", detail=f"{len(rows)} rows from the sheet")
 
 
 def fill(page, user):
-    """Puts the office's saved rows into the page. Also returns whether it could."""
+    """Puts the office's saved rows into the page. Also returns why it could not, or ""."""
     text = page.decode("utf-8")
     own = sheet_path(user.office) != settings.SHEET_FILE
     if not own:
@@ -105,14 +119,17 @@ def fill(page, user):
     try:
         rows, end = json.JSONDecoder().raw_decode(text, start.end())
         if not text[end:].lstrip().startswith(";"):
-            return text.encode(), False
+            raise AttributeError
         items = WorkItem.objects.filter(office_id=user.office_id)
         if not own:
             rows = []  # sample rows, which are nobody's work
         elif user.can_edit and not items.exists():
             _import(user, rows)
-    except (AttributeError, ValueError):
-        return text.encode(), False  # a sheet without a work list we know: leave it alone
+    except (AttributeError, json.JSONDecodeError):
+        # Leave it alone. doc-reader.js only says this if the page has a work list.
+        return text.encode(), "This version of the sheet is not known."
+    except ValueError as error:
+        return text.encode(), str(error)
     if items.exists():
         rows = [
             _clean(i.data) | {"_key": str(i.key), "_version": i.version}
@@ -120,7 +137,7 @@ def fill(page, user):
         ]
     # "<" could otherwise end the script early.
     saved = json.dumps(rows).replace("<", "\\u003c")
-    return (text[: start.end()] + saved + FORGET + text[end:]).encode(), True
+    return (text[: start.end()] + saved + FORGET + text[end:]).encode(), ""
 
 
 def parse(body):
@@ -135,7 +152,7 @@ def parse(body):
 
 
 def _number(data):
-    return data["tp"].strip()[:200] or "No number"
+    return str(data.get("tp") or "").strip()[:200] or "No number"
 
 
 def _log(user, item, action, before=None):
