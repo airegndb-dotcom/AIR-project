@@ -5,11 +5,13 @@ import secrets
 import subprocess
 import sys
 import tempfile
+from datetime import timedelta
 from importlib import import_module
 from io import BytesIO, StringIO
 from pathlib import Path
 from urllib.parse import urlencode
 
+from axes.models import AccessAttempt
 from django.apps import apps
 from django.conf import settings
 from django.contrib.sessions.backends.db import SessionStore
@@ -94,8 +96,31 @@ class AccessTests(Base):
                 continue
             with self.subTest(page=page.name):
                 url = reverse(page.name, args=[case.pk] if "<" in str(page.pattern) else [])
-                for response in (self.client.get(url), self.client.post(url)):
-                    self.assertRedirects(response, f"{reverse('login')}?next={url}")
+                self.assertRedirects(
+                    self.client.get(url), f"{reverse('login')}?next={url}"
+                )
+                self.assertRedirects(self.client.post(url), reverse("login"))
+
+    def test_a_button_pressed_after_the_time_is_up(self):
+        """Signing in must not lead to a page that only a button can open."""
+        said = "You were signed out. Nothing was changed."
+        login = {"username": "officer", "password": PASSWORD}
+        for page in urlpatterns:
+            if page.name == "login":
+                continue
+            with self.subTest(page=page.name):
+                self.client = Client()
+                url = reverse(page.name, args=[1] if "<" in str(page.pattern) else [])
+                form = self.client.post(url, follow=True)
+                self.assertContains(form, said, count=1)
+                there = {"next": form.context["next"]}
+                answer = self.client.post(reverse("login"), login | there, follow=True)
+                self.assertEqual(answer.status_code, 200)
+                self.assertNotContains(answer, said)
+
+    def test_the_sheet_saving_by_itself_leaves_no_message(self):
+        self.client.post(reverse("sheet_store"), headers={"X-Sheet-User": "1"})
+        self.assertNotContains(self.client.get(reverse("login")), "signed out")
 
     def test_another_office_cannot_reach_a_case(self):
         case = self.make()
@@ -221,6 +246,19 @@ class AccessTests(Base):
         )
 
 
+    def test_trying_again_does_not_make_the_lock_longer(self):
+        def minutes_later(minutes):
+            for attempt in AccessAttempt.objects.all():
+                attempt.attempt_time -= timedelta(minutes=minutes)
+                attempt.save()
+
+        for _ in range(5):
+            self.sign_in("staff", "wrong")
+        minutes_later(10)
+        self.assertEqual(self.sign_in("staff", "wrong").status_code, 429)
+        minutes_later(6)
+        self.assertEqual(self.sign_in("staff").status_code, 302)
+
     def test_a_username_can_be_typed_in_any_way(self):
         for name in ("STAFF", " Staff ", "ｓtaff"):  # the last has a wide letter
             self.assertEqual(self.sign_in(name).status_code, 302, name)
@@ -290,6 +328,42 @@ class AdminPortalTests(Base):
         new = data | {"new_password1": PASSWORD, "new_password2": PASSWORD}
         self.client.post(change, new)
         self.assertEqual(self.client.get(reverse("case_list")).status_code, 200)
+
+    def test_the_history_shows_what_the_administrator_did(self):
+        def newest():
+            entry = HistoryEntry.objects.order_by("-pk")[0]
+            return entry.who, entry.action, entry.detail, entry.office
+
+        self.sign_in("boss")
+        boss = "boss (boss)"
+        self.client.post(reverse("admin_home"), {"name": "Office C"})
+        office = Office.objects.get(name="Office C")
+        self.assertEqual(newest(), (boss, "Office created", "", office))
+        new = {"first_name": "New Person", "username": "newuser", "role": "staff"}
+        reply = self.client.post(reverse("admin_office", args=[office.pk]), new)
+        self.assertEqual(newest(), (boss, "Login created", "newuser, staff", office))
+        person = reverse("admin_user", args=[User.objects.get(username="newuser").pk])
+        for action, said in [
+            ("disable", "Login disabled"),
+            ("enable", "Login enabled"),
+            ("password", "Password reset"),
+        ]:
+            reply = self.client.post(person, {"action": action})
+            self.assertEqual(newest(), (boss, said, "newuser", office))
+        for active, said in [("0", "Office closed"), ("1", "Office opened")]:
+            url = reverse("admin_office_status", args=[office.pk])
+            self.client.post(url, {"active": active})
+            self.assertEqual(newest(), (boss, said, "", office))
+        self.assertEqual(HistoryEntry.objects.count(), 7)
+
+        password = reply.context["password"]
+        self.sign_in("newuser", password)
+        new = {"new_password1": PASSWORD, "new_password2": PASSWORD}
+        self.client.post(reverse("password_change"), {"old_password": password} | new)
+        who = "New Person (newuser)"
+        self.assertEqual(newest(), (who, "Changed own password", "", office))
+        # No password is written down.
+        self.assertNotIn(password, str(HistoryEntry.objects.values_list()))
 
     def test_admin_role_cannot_be_given_to_an_office_login(self):
         self.sign_in("boss")
