@@ -1,7 +1,9 @@
+import contextlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import tracemalloc
 import zipfile
@@ -241,6 +243,28 @@ class DeedTests(SimpleTestCase):
             "Hectares 0-12-50",
             "2½ grounds",
             "1/2 acre",
+            "Acre 1.52 cents",
+            "Acres 2.40 cents",
+            "Ac. 0.47 cents",
+            "Ac. 3-25 cents",
+            "Acre 3 cents 25",
+            "Acre 0.52",
+            "2 Ac 14 cents",
+            "ஏக்கர் 1.52 சென்ட்",
+            "ஏக்கர் 1 சென்ட் 52",
+            "1 ஏக்கர் 52 செண்டு",
+            "ஏக்கர் 0.47",
+            "ஹெக்டேர் 0.40.5 ஏர்ஸ்",
+            "Hec. 0.20.50 Ares",
+            "0 Hectare 20.5 Ares",
+            "0.20.50 Ares",
+            "H.0.20.50",
+            "2 Grounds and400 Sq.ft",
+            "3 grounds 5 kuzhi",
+            "1200 S.Ft",
+            "200 sq.yards",
+            "2400 சதுரடி",
+            "2400 ச.அடி",
         ]:
             with self.subTest(written=written):
                 fields, _ = find_details(f"Extent: {written}, land")
@@ -249,6 +273,91 @@ class DeedTests(SimpleTestCase):
         fields, notes = find_details("SCHEDULE\nExtent 200 sq. yards (1800 sq.ft)")
         self.assertEqual(fields["extent"], "200 sq. yards")
         self.assertEqual(notes, [])
+
+    def test_a_part_of_an_extent_is_never_the_extent(self):
+        for written in [
+            "1 , 350 sq.ft",
+            "1, 350 sq.ft",
+            "1 350 sq.ft",
+            "l,200 sq.ft",
+            "one acre 52 cents",
+            "two grounds and 400 sq.ft",
+            "1200 sq.ft 5 cents",
+            "1.10.5 acre 20 cents",
+            "1 , 200 சதுர அடி",
+        ]:
+            with self.subTest(written=written):
+                text = f"SCHEDULE\nBar Village, extent {written}\n"
+                fields, notes = find_details(text)
+                self.assertNotIn("extent", fields)
+                self.assertIn(f"extent {written}", notes[-1])
+        # These are whole.
+        for written in ["Plot No. 7, 600 sq.ft", "Door No. 12, 1200 sq.ft", "S.No. 5/2, 5 cents"]:
+            fields, _ = find_details(f"SCHEDULE\n{written}\n")
+            self.assertEqual(fields["extent"], written.split(", ")[1])
+
+    def test_figures_that_are_not_the_extent(self):
+        for text, extent in [
+            ("built up area of 3,400 sq.ft along with car parking of 500 sq.ft", None),
+            ("Rs. 4,500 per 1 sq.ft", None),
+            ("the total extent of 2,400 sq.ft in all; out of the total extent of 9 cents", "2,400 sq.ft"),
+            ("land, out of a total extent of 9,600 sq.ft, 480 sq.ft", "480 sq.ft"),
+            ("1.10 acres and 0.75 acre, total 1.85 acres", "1.85 acres"),
+        ]:
+            with self.subTest(text=text):
+                fields, _ = find_details(f"SCHEDULE\n{text}\n")
+                self.assertEqual(fields.get("extent"), extent)
+
+    def test_a_schedule_that_was_wrong_is_not_read(self):
+        wrong = "Survey No. 9/1, Home Village, extent 900 sq.ft"
+        right = "Survey No. 9/7, Other Village, extent 990 sq.ft"
+        for word in ("wrong", "incorrect", "original", "earlier"):
+            with self.subTest(word=word):
+                fields, notes = find_details(
+                    f"SCHEDULE OF PROPERTY (as in the {word} deed)\n{wrong}\n"
+                    f"CORRECT SCHEDULE OF PROPERTY\n{right}\n"
+                )
+                self.assertEqual(fields["sno"], "9/7")
+                self.assertEqual(fields["village"], "Other")
+                self.assertEqual(notes, [])
+
+    def test_every_property_of_a_schedule(self):
+        beside = "Bounded on the North by S.No. 7/1, South by S.No. 7/2, West by S.No. 7/3"
+        for first, second in [
+            ("Item No. 1\nIn", "Item No. 2\nIn"),
+            ("Item 1:", "Item 2:"),
+            ("1. In", "2. In"),
+            ("In", "In"),
+        ]:
+            with self.subTest(first=first):
+                fields, notes = find_details(
+                    f"SCHEDULE OF PROPERTY\n{first} Bar Village, Survey No. 45/2, 5 cents\n"
+                    f"{beside}\n{second} Foo Village, Survey No. 51/4, 6 cents\n{beside}\n"
+                )
+                self.assertEqual(fields["sno"], "45/2")
+                for words in ["Bar, Foo.", "45/2, 51/4.", "5 cents, 6 cents."]:
+                    self.assertIn(words, " ".join(notes))
+                self.assertIn("more than one property", notes[0])
+        _, notes = find_details(
+            "சொத்து விவரம்\nஇனம் 1\nசர்வே எண் 1/2\nவடக்கு: சர்வே எண் 7/1\n"
+            "இனம் 2\nசர்வே எண் 3/4\nவடக்கு: சர்வே எண் 7/2\n"
+        )
+        self.assertIn("1/2, 3/4.", " ".join(notes))
+        # The total is the land of all the numbers.
+        fields, _ = find_details(
+            "SCHEDULE\nS.No. 5/1 - 2 cents\nS.No. 5/2 - 3 cents\nTotal extent 5 cents\n"
+        )
+        self.assertEqual((fields["sno"], fields["extent"]), ("5/1, 5/2", "5 cents"))
+
+    def test_other_ways_to_name_an_earlier_deed(self):
+        for text in [
+            "Sale Deed No. 3902/2016",
+            "Partition Deed No. 3902/2016",
+            "document 3902 of 2016",
+            "3902/2016 ஆவண எண்",
+            "2016 ஆம் ஆண்டு 3902 ஆம் எண்",
+        ]:
+            self.assertEqual(find_details(text)[0].get("pr"), "3902/2016", text)
 
     def test_the_title_decides_what_kind_of_deed_it_is(self):
         for title, nature in [
@@ -293,7 +402,8 @@ class TurnedPageTests(SimpleTestCase):
             with self.subTest(turn=turn):
                 page = saved(picture().rotate(turn, expand=True), "PNG")
                 text, notes = read_text("a.png", page)
-                self.assertIn("SCHEDULE OF PROPERTY", text)
+                fields, _ = find_details(text)
+                self.assertEqual({k: fields.get(k) for k in EXPECTED}, EXPECTED)
                 self.assertNotIn("hardly", " ".join(notes))
 
     def test_a_page_that_cannot_be_read_says_so(self):
@@ -624,6 +734,8 @@ class UploadTests(Base):
 SLOW = [
     *["1", "1,", "1.1", "1/", "A", "a", "A'", "அ", "ட", "\n", " \t", "-", ","],
     *["Survey No 1,", "T.S. No. 1 & ", "RFL/ a", "TP/ 1", "A Village ", "1st ", "A. "],
+    *["Acre 1 ", "Ac. 1-", "Item 1 ", "1. ", "1 , ", "ஏக்கர் 1 சென்ட் ", "Hec. 0.1.", "l,"],
+    *["\nA Village ", "2016 ஆம் ஆண்டு 1", "one and "],
     *["North by ", "bounded ", "SCHEDULE\n", "1 ground ", "A Street ", "க்கு ", "Old "],
     *["SCHEDULE: a.\nWest : b\n\n", "Doc No 1/2010, 1/2010 and ", "A. SALE DEED ", "- 1 "],
     *["கட்டி 1 ஏக்கர் ", "built up 1,", "அ, ", "அ\n", "S.No. 1/a", "Doc No 1 of ", '" '],
@@ -791,6 +903,11 @@ class ProcessTests(SimpleTestCase):
         )
         self.addCleanup(waiting.stdin.close)
         self.assertNotEqual(waiting.wait(timeout=20), 0)
+
+    def test_it_starts_from_any_folder(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            Path(folder, "offices.py").write_text("raise SystemExit(1)")
+            self.assertEqual(reader.read("a.txt", b"x")[0], "x")
 
     def test_it_gets_no_name_no_text_and_no_password(self):
         with patch.dict(os.environ, APP_DB_PASSWORD="hidden"):

@@ -10,7 +10,7 @@ from axes.utils import reset
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
-from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView
 from django.contrib.sessions.models import Session
 from django.core.exceptions import (
     PermissionDenied,
@@ -160,6 +160,14 @@ class SignIn(LoginView):
         if form.get_user().office:
             record(form.get_user(), "Signed in")
         return response
+
+
+class SignOut(LogoutView):
+    http_method_names = ["get", "post"]
+
+    def get(self, request):
+        """Typed, or kept by the browser. Only the button signs out."""
+        return redirect("home")
 
 
 class ChangePassword(PasswordChangeView):

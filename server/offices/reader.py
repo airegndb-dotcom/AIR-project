@@ -200,11 +200,12 @@ def _recognise(image):
     image.thumbnail((MAX_SIDE, MAX_SIDE))
     # The next page mostly lies in the same direction as the one before.
     text, sure, sideways = _look(image, _turned["by"])
-    if text and sure < CLEAR:
+    # A page on its side can be read well, line by line, and still be in a wrong order.
+    if text and (sure < CLEAR or sideways):
         turns = (90, 270) if sideways else (180,)
         others = [(*_look(image, _turned["by"] + turn), turn) for turn in turns]
-        best = max(others, key=lambda other: other[1])
-        if best[1] > sure + 0.1:
+        best = max(others, key=lambda other: other[1] - 0.2 * other[2])
+        if best[1] - 0.2 * best[2] > sure - 0.2 * sideways + 0.1:
             text, sure, _, turn = best
             _turned["by"] += turn
     if text and sure < CLEAR:

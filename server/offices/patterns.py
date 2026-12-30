@@ -15,7 +15,7 @@ SHORT = str.maketrans("ேோ", "ெொ")
 # Scans can lose the spaces between words, so spaces are optional here.
 NATURES = [
     (r"(?:memorandum\s*of\s*)?deposit\s*of\s*title\s*deeds?", "Deposit Of Title Deeds"),
-    (r"(?:deed\s*of\s*(?:absolute\s*)?sale|(?:absolute\s*)?sale\s*deed)", "Sale"),
+    (r"(?:deed\s*of\s*(?:absolute\s*)?sale|(?:absolute\s*)?sale\s*deed(?:\s*of\s*(?:vacant\s*)?(?:land|site|house|flat|plot))?)", "Sale"),
     (r"(?:gift\s*deed|deed\s*of\s*gift)", "Gift"),
     (r"(?:settlement\s*deed|deed\s*of\s*settlement)", "Settlement"),
     (r"(?:(?:simple\s*)?mortgage\s*deed|deed\s*of\s*(?:simple\s*)?mortgage)", "Mortgage"),
@@ -51,30 +51,55 @@ TA_NATURES = [
     (r"ரசீது", "Receipt"),
 ]
 
-NO = r"(?:\s*(?:nos?|numbers?)\b\.?)"
+NO = r"(?:\s*(?:n[o0]s?|numbers?)\b\.?)"  # a scan can have a zero in it
 TA_NO = r"\s*(?:எண்கள்|எண்|நெ|நம்பர்)\s*\.?"
+ACRE = r"(?:acres?\b|ac\b\.?|ஏக்கர்)"
+CENT = r"(?:cents?\b|cts?\b\.?|செ?[னண]்ட[்ு])"
+ARE = r"(?:ares\b|ஏர்(?:ஸ்|கள்)?)"
 SMALL_UNIT = (
-    r"(?:sq\.?\s*(?:ft|feet|yards?|yds?|mts?|m|met(?:re|er)s?)\b\.?|sft\b"
-    r"|square\s+(?:feet|yards?|met(?:re|er)s?)|cents?\b|grounds?\b|ares\b"
-    r"|சதுர\s*(?:அடி|மீட்டர்)|செ?ன்ட்|செண்ட்|கிரவுண்டு?)"
+    r"(?:sq\.?\s*(?:ft|feet|yards?|yds?|mts?|m|met(?:re|er)s?)\b\.?|sft\b|s\.\s?ft\b\.?"
+    r"|square\s+(?:feet|yards?|met(?:re|er)s?)|grounds?\b(?!\s*floor)|kuzhis?\b|குழி"
+    rf"|சதுர\s*(?:அடி|மீட்டர்)|சதுரடி|ச\.\s?(?:அடி|மீ)\.?|கிரவுண்டு?|{CENT}|{ARE})"
 )
-HECTARE = r"(?:hectares?\b|hect?\b\.?|ha\b|ஹெக்டெர்)"
-UNIT = rf"(?:{SMALL_UNIT}|acres?\b|{HECTARE}|ஏக்கர்)"
-# Not from the middle of a longer number, which would be another figure.
+HECTARE = r"(?:hectares?\b|hect?\b\.?|ha\b|h\.\s?a\b\.?|ஹெக்டெ?ர்)"
+UNIT = rf"(?:{SMALL_UNIT}|{ACRE}|{HECTARE})"
+NOT_INSIDE = r"(?<![\d/])(?<!\d[,.\-])"  # a longer number, which would be another figure
 FIGURE = (
-    r"(?<![\d/])(?<!\d[,.\-])"
-    r"(?:\d{1,3}\s\d/\d|\d/\d|\d[\d,]{0,15}(?:\.\d+)?(?:\s?[½¼¾])?)"
+    NOT_INSIDE + r"(?:\d{1,3}\s\d/\d|\d/\d|\d[\d,]{0,15}(?:\.\d+)?(?:\s?[½¼¾])?)"
 )
 # "0-12-50" is hectares, ares and square metres.
 HECTARES = r"\d{1,4}[-.:]\d{1,2}[-.:]\d{1,2}(?:\.\d{1,3})?"
-AREA = (  # "2 grounds and 1200 sq.ft" is one extent
-    rf"(?:(?<![\d/])(?<!\d[,.\-]){HECTARES}\s*{HECTARE}|\b{HECTARE}\s*{HECTARES}\b"
-    rf"|{FIGURE}\s*{UNIT}(?:(?<!ft)(?<!ft\.)(?<!feet)(?<!அடி)"
-    rf"\s*(?:,|&|\band\b|மற்றும்)?\s*{FIGURE}\s*{SMALL_UNIT}){{0,2}})"
+# Farm land has the unit first: "Acre 1.52 cents" is 1 acre and 52 cents.
+END_OF_FIGURE = r"(?!\d|[,./]\d)"
+UNIT_FIRST = (
+    rf"(?<![^\W\d])(?:{ACRE}\s*[.:\-]?\s*(?:\d{{1,5}}\s*(?:and|&|,)?\s*\d{{1,2}}\s*{CENT}"
+    rf"|\d{{1,5}}\s*{CENT}\s*\d{{1,2}}{END_OF_FIGURE}(?!\s*{SMALL_UNIT})"
+    rf"|\d{{1,5}}(?:[.\-]\d{{1,3}})?{END_OF_FIGURE}(?:\s*{CENT})?)"
+    rf"|(?:{HECTARE}\s*[.:\-]?\s*(?:{HECTARES}|\d{{1,4}}(?:\.\d{{1,3}})?)|h\.\s?{HECTARES})"
+    rf"{END_OF_FIGURE}(?:\s*{ARE})?)"
 )
-NOT_AN_AREA = rf"(?!\.\d)(?!,\d{{3}}\s*{UNIT})(?!\s*{UNIT})"
+AREA = (  # "2 grounds and 1200 sq.ft" is one extent
+    rf"(?:{NOT_INSIDE}{HECTARES}\s*(?:{HECTARE}|{ARE})|{UNIT_FIRST}"
+    rf"|{FIGURE}\s*{UNIT}(?:(?<!ft)(?<!ft\.)(?<!feet)(?<!அடி)"
+    rf"\s*(?:,|&|and|மற்றும்)?\s*{FIGURE}\s*{SMALL_UNIT}){{0,2}})"
+)
+# Beside an extent, these show that only a part of it was understood.
+NUMBER_WORD = (
+    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|hundred|thousand"
+    r"|point|அரை|கால்|ஒரு|இரண்டு|மூன்று)"
+)
+MORE_BEFORE = re.compile(
+    rf"(?i)(?:(?<![^\W\d]){UNIT}|\b{NUMBER_WORD})[ ]*[.:\-]?[ ]*(?:and|&|மற்றும்)?[ ]*$"
+    r"|(?<![\w/])(?<!no )(?<!no\.)(?<!no\. )(?<!nos )(?<!எண் )[\dlio|][\d,lio|]{0,7}[ ]*[.\-]?[ ]*$"
+)
+# "1 , 350" from a scan is 1,350 and not 350.
+BROKEN_NUMBER = re.compile(
+    r"(?i)(?<![\w/])(?<!no )(?<!no\.)(?<!no\. )(?<!எண் )[\dlio|][\d,lio|]{0,7}[ ]*,[ ]*$"
+)
+MORE_AFTER = re.compile(rf"(?i)[ ]*-?[ ]*(?:{UNIT}|\d)")
+NOT_AN_AREA = rf"(?!\.\d)(?!,\d{{3}}\s*{UNIT})(?!\s*{UNIT}(?!\s*[.:]?\s*\d))"
 PART = (  # one survey number with a subdivision, as in "45/2A" or "45/2 A1"
-    r"\d+\s?/\s?[^\W_]+(?:-[A-Z]\w?\b)?(?:\s[A-Z]\d{1,2}\b)?(?![\d/])" + NOT_AN_AREA
+    r"\d+(?:\s?/\s?[^\W_]+){1,3}(?:-[A-Z]\w?\b)?(?:\s[A-Z]\d{1,2}\b)?(?![\d/])" + NOT_AN_AREA
 )
 ONE = rf"(?:{PART}|\d+\b(?!/)" + NOT_AN_AREA + ")"
 # After a comma, a number alone can be a door number: "Survey No. 45, 12, Main Road".
@@ -92,10 +117,12 @@ BEFORE_A_NAME = set(
     .split()
 )
 NOT_A_VILLAGE = {"this", "said", "same", "revenue", "registration", "guideline", "old"}
+NOT_A_VILLAGE |= {"மெற்படி", "மெலெ", "அதெ", "இந்த", "பதிவு", "வருவாய்"}
 LABELS = (
     r"(?:(?:registration|revenue|guideline)\s+)?village(?:\s+name)?|street(?:\s+name)?"
     r"|nature(?:\s+of\s+(?:the\s+)?document)?|extent|built[- ]?up(?:\s+area)?|floor"
     r"|status|date|(?:apartment|building|project)(?:\s+name)?|taluk|district"
+    r"|(?:t\.?\s?s\.?|s\.?|survey)\s*no\.?"
     r"|tp\s*no\.?|remarks?|door\s*no\.?|flat\s*no\.?"
 )
 TA_NAME = r"[^\s,.:;\d][^,.:;\n\d]{0,40}?"
@@ -105,7 +132,7 @@ TA_NAME = r"[^\s,.:;\d][^,.:;\n\d]{0,40}?"
 HEADING = re.compile(
     r"(?:the|first|second|third|property|correct(?:ed)?|item)*schedule(?:of|the|property"
     r"|properties|premises|land|details|description|described|mentioned|referred|to|above"
-    r"|hereunder|hereby|sold|mortgaged|leased|settled|correct(?:ed)?|no|item|first|second|third)*"
+    r"|hereunder|hereby|sold|mortgaged|leased|settled|conveyed|transferred|gifted|released|correct(?:ed)?|no|item|first|second|third)*"
     r"|(?:the|short)*(?:description|details|particulars)of(?:the)?(?:scheduled?)?"
     r"(?:property|properties|premises|land)|property(?:details|description|particulars)"
     r"|(?=.*(?:விவர|விபர|ஷெட்யூல்|அட்டவணை|தபசில்))"
@@ -126,6 +153,13 @@ NOT_THIS = re.compile(
     r"|\bresid(?:ing|ent|es)\b|எல்லை(?!யம்)|கெல்லை|நாற்புற"
     rf"|{TA_SIDE}(?:கு[ ]*[:\-–\t]|கில்|கெ\s)|(?:வட|தென்|கீழ்|மெல்)\s?புற"
     rf"|[^,.;:\n]{{0,60}}க்கு(?:ம்)?\s+{TA_SIDE}கு"
+)
+# Where the next property of the same schedule begins.
+ITEM = re.compile(
+    rf"(?im)\bitem\s*{NO}?\s*[:\-]?\s*(?:\d{{1,2}}|[ivx]{{1,4}})\b|^[ \t]*(?:இனம்|ஐட்டம்)"
+    rf"|^[ \t]*\(?\d{{1,2}}[.)](?!\d)(?!\s*(?:on\s+the\s+)?{SIDE})(?!\s*{TA_SIDE}கு)"
+    r"|(?<! in\n)(?<! of\n)(?<! at\n)^[ \t]*(?:in\s+)?[^\W\d]{3,30}\s+village\b"
+    r"(?=[^\n]{0,60}(?:survey|\b[srt]\.))"
 )
 # And where it can go on with this property.
 AGAIN = re.compile(

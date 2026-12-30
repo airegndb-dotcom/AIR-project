@@ -89,7 +89,7 @@ Signature of the Settlor
         "nature": "Settlement",
         "pr": "45/1988",
         "village": "Modelpakkam",
-        "street": "Vinayaga Colony",
+        "street2": "Vinayaga Colony",
         "sno": "112/3A2",
         "extent": "2 grounds and 1200 sq.ft",
     },
