@@ -87,6 +87,24 @@ class LeaseAmountTests(Base):
             self.assertContains(page, words)
         self.assertNotContains(self.client.post(reverse("preview"), FORM), "not used")
 
+    def test_a_rent_of_nothing_and_too_much_stamp_paid_are_named(self):
+        self.sign_in("staff")
+        zero, over = "Monthly rent is 0.", "is more than the stamp duty ₹"
+        page = self.client.post(reverse("preview"), FORM)
+        self.assertNotContains(page, zero)
+        self.assertNotContains(page, over)
+        self.assertContains(
+            self.client.post(reverse("preview"), FORM | {"monthly_rent": "0"}), zero
+        )
+        page = self.client.post(reverse("preview"), FORM | {"stamp_paid": "9,00,000"})
+        self.assertContains(page, f"Stamp already paid ₹ 9,00,000 {over}")
+        self.assertContains(page, "so the total payable is below zero. Check the amount.")
+        duty = page.context["r"]["duty"][1]["value"]
+        for paid, count in ((duty, 0), (duty + 1, 1)):
+            page = self.client.post(reverse("preview"), FORM | {"stamp_paid": str(paid)})
+            self.assertContains(page, over, count=count)
+            self.assertNotContains(page, "below zero")
+
     def test_an_increase_in_part_of_a_year_is_explained(self):
         self.sign_in("staff")
         for months, words in (("6", "every year."), ("18", "every 2 years.")):

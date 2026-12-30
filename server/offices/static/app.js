@@ -15,6 +15,16 @@ document.addEventListener('keydown', e => {
 });
 
 // ---- Every page ----
+// Back and Forward show a page as the server has it now, never as this browser kept it: another
+// person may have signed in or saved since, and a form half filled again gives wrong figures.
+// autocomplete="off" asks the browser not to fill the forms, and the reset does not rely on it.
+let refilled = false, touched = false;
+// A form that was refused is not sent again by Reload or Back: its address is opened instead.
+history.replaceState(null, '', location.href);
+document.addEventListener('input', () => { touched = true; }, true);
+window.addEventListener('pageshow', e => {
+  if (e.persisted) { refilled = true; location.reload(); } else if (!touched) document.querySelectorAll('form[autocomplete=off]').forEach(x => x.reset());
+});
 document.querySelector('.errors, .field.bad :is(input, select, textarea)')?.focus();
 // A table that is wider than the screen can also be scrolled with the keyboard.
 const reach = () => document.querySelectorAll('.scroll').forEach(x => {
@@ -92,8 +102,6 @@ function keepTyped(form) {
     if (!problem) { checked = true; form.requestSubmit(e.submitter); }
   });
   form.addEventListener('input', e => { if (e.target.name) form.dataset.unsaved = ''; }); // not "Only changed rates"
-  // Back and Forward can bring typed text back into a fresh form.
-  addEventListener('pageshow', () => { if ([...form.elements].some(x => x.name && x.type !== 'hidden' && 'defaultValue' in x && x.value !== x.defaultValue)) form.dataset.unsaved = ''; });
   // On the window, so that it runs after the questions above: this one is really sent.
   addEventListener('submit', e => { leaving = !e.defaultPrevented && (e.target === form || e.target.matches('.discard')); });
   // A link in this window asks in our own words. For reload, close and Back only the browser can ask.
@@ -105,7 +113,7 @@ function keepTyped(form) {
     ask(link, () => { leaving = true; location.href = link.href; });
   });
   // Only for this one step: if the page stays after all, the next step asks again.
-  addEventListener('beforeunload', e => { if ('unsaved' in form.dataset && !leaving) e.preventDefault(); leaving = false; });
+  addEventListener('beforeunload', e => { if ('unsaved' in form.dataset && !leaving && !refilled) e.preventDefault(); leaving = false; });
 }
 
 // ---- Passwords ----
@@ -192,6 +200,7 @@ if (form) {
   const later = () => { show(); clearTimeout(timer); timer = setTimeout(refresh, 300); };
   keepTyped(form);
   form.addEventListener('input', later);
+  form.addEventListener('reset', later); // also when the page has opened
   form.addEventListener('click', e => {
     const payments = document.getElementById('payments'), add = e.target.closest('#add-pay');
     if (add) {
@@ -209,7 +218,6 @@ if (form) {
   for (const type of ['focusin', 'click']) form.addEventListener(type, e => { if (e.target.inputMode === 'decimal' && e.target.value === '0') e.target.select(); });
   show();
   total();
-  refresh();
 }
 
 // Building rates: shows each change while typing. The server works it out again (rates.py, note).
