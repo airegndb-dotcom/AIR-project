@@ -139,6 +139,12 @@ saved automatically and is there after a refresh, for everyone in the office. If
 two people change one row, the second is asked which version to keep. Deleted rows
 are hidden, not erased. The line at the top of the sheet says **Saved** only when the
 work list is saved too. A row that the server refuses is named, and the others still go.
+What could not be saved is tried again every 30 seconds.
+
+If a row of an office's own sheet cannot be moved (more than 5000 characters in one box,
+for example), nothing is moved and nothing in the work list is saved. The line at the top
+says so, and the Work List tab names the row. Correct it in the office's file and open the
+sheet again. Numbers in place of text are fine.
 
 The list always comes from the server. The sheet's own **Restore backup**, **Undo** and
 **Clear this tab** buttons therefore do not change the work list here.
