@@ -2,10 +2,9 @@
 // server with a new, temporary database. Run from the main folder: npm run test:server
 // create_demo builds the sheet from src/ into the same temporary folder, so server/private/ is not used.
 // JOURNEY_DB names an empty PostgreSQL database to use instead of SQLite.
-const { chromium } = require('playwright'), { spawn, execFileSync } = require('child_process');
+const { chromium } = require('playwright'), { spawn, execFileSync } = require('child_process'), { python } = require('../../tests/python.js');
 const fs = require('fs'), os = require('os'), path = require('path');
 const server = path.join(__dirname, '..'), port = 8100 + process.pid % 800, site = `http://localhost:${port}`;
-const python = process.env.PYTHON || [path.join(server, '.venv/bin/python')].find(fs.existsSync) || 'python3';
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-'));
 const env = { ...process.env, APP_DEV: '1', APP_DB_NAME: process.env.JOURNEY_DB || '', APP_DB_FILE: path.join(folder, 'test.sqlite3'), APP_SHEETS: path.join(folder, 'sheets'), PYTHONUNBUFFERED: '1' };
 const manage = (...args) => execFileSync(python, ['manage.py', ...args], { cwd: server, env, encoding: 'utf8' });
@@ -28,6 +27,15 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       page.on('dialog', d => { me.asked.push(d.message()); return d.type() === 'prompt' ? d.accept(me.answers.shift() ?? '') : d.accept(); });
       // The browser only asks Google for fonts and translation, which these checks do not need.
       await context.route(u => u.hostname !== 'localhost', r => r.abort());
+      // Every answer renews the login, so one that comes late would sign in again. Forms ask 0.3 s after typing.
+      const asking = new Set();
+      // What a page still sends while it is left never ends here, so a new page starts the list again.
+      context.on('request', r => { if (r.isNavigationRequest()) asking.clear(); asking.add(r); });
+      for (const end of ['requestfinished', 'requestfailed']) context.on(end, r => { asking.delete(r); });
+      me.signOut = async () => {
+        for (let quiet = 0; quiet < 6; quiet = asking.size ? 0 : quiet + 1) await new Promise(r => setTimeout(r, 100));
+        await context.clearCookies();
+      };
       await page.goto(site + '/login/');
       await page.fill('[name=username]', name); await page.fill('[name=password]', 'demo-' + name);
       await page.click('main button');
@@ -291,7 +299,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await page.click('.savebar .leave');
     ok('Cancel asks first', /Leave without saving/.test(await dialog.textContent()));
     await dialog.locator('text="Keep editing"').click();
-    await staff.context.clearCookies(); await page.click('text="Save calculation"');
+    await staff.signOut(); await page.click('text="Save calculation"');
     await page.waitForSelector('#not-sent:not([hidden])');
     ok('signed out: the form says so and keeps the text', /You were signed out/.test(await page.textContent('#not-sent')) && await page.inputValue('[name=lessor]') === 'Typed before signing out');
     const again = await staff.context.newPage(); await again.goto(site + '/login/');
@@ -348,12 +356,12 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('notes beside the rates stay whole at every width', !broken.length, broken.slice(0, 12));
 
     // Signed out while typing.
-    await admin.context.clearCookies(); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('#not-sent:not([hidden])');
+    await admin.signOut(); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('#not-sent:not([hidden])');
     ok('signed out: the rates stay on the page, and it says so', /You were signed out/.test(await admin.page.textContent('#not-sent')) && (await values()).join() === was.join());
     const back = await admin.context.newPage(), signIn = async who => { await back.goto(site + '/login/'); await back.fill('[name=username]', who); await back.fill('[name=password]', 'demo-' + who); await back.click('main button'); await back.waitForURL(u => !/login/.test(u.pathname)); };
     await signIn('viewer'); await admin.page.click('text="Save draft"'); await admin.page.waitForFunction(() => /Someone else has signed in/.test(document.getElementById('not-sent').textContent));
     ok('another login in this browser: nothing is lost either', (await values()).join() === was.join());
-    await admin.context.clearCookies(); await signIn('admin'); await back.close();
+    await admin.signOut(); await signIn('admin'); await back.close();
     await admin.page.click('text="Save draft"');
     await admin.page.waitForSelector('text="Draft saved. It is not used until published."');
     ok('the server works out the same change', await boxes.nth(0).locator('..').locator('small').first().textContent() === typing);
@@ -441,7 +449,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
   } catch (error) {
     bad++; console.log('FAIL the journey stopped: ' + error.stack + '\n' + log.slice(-1500));
   } finally {
-    await browser.close(); app.kill(); fs.rmSync(folder, { recursive: true, force: true });
+    await browser.close(); app.kill(); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }); // Windows keeps files of a closing program
   }
   process.exit(bad ? 1 : 0);
 })();
