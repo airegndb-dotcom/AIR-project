@@ -812,7 +812,10 @@ def sheet_read(request):
             raise reader.ReadError("Choose a file first.")
         if file.size > reader.MAX_BYTES:
             raise reader.ReadError("This file is larger than 15 MB.")
-        text, notes, fields = reader.read(file.name, file.read())
+        who = request.user.office_id, request.user.pk
+        text, notes, fields = reader.read(file.name, file.read(), who)
+    except reader.Busy as error:
+        return JsonResponse({"error": str(error)}, status=503)
     except reader.ReadError as error:
         return JsonResponse({"error": str(error)}, status=400)
     return JsonResponse({"fields": fields, "notes": notes, "text": text[:50000]})

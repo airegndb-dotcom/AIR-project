@@ -1,4 +1,6 @@
+from django.contrib import messages
 from django.contrib.auth import logout
+from django.contrib.auth.middleware import LoginRequiredMiddleware
 from django.shortcuts import redirect
 
 # Everything comes from this server: no outside scripts, styles or images.
@@ -19,6 +21,18 @@ class PlainTextMiddleware:
         request.encoding = "utf-8"
         request.COOKIES = {k: v for k, v in request.COOKIES.items() if "\0" not in v}
         return self.get_response(request)
+
+
+class SignInFirstMiddleware(LoginRequiredMiddleware):
+    """After signing in, people get the page they asked for, but no button is repeated."""
+
+    def handle_no_permission(self, request, view_func):
+        if request.method in ("GET", "HEAD"):
+            return super().handle_no_permission(request, view_func)
+        # The full sheet saves by itself, and says so on its own page.
+        if "X-Sheet-User" not in request.headers:
+            messages.error(request, "You were signed out. Nothing was changed.")
+        return redirect("login")
 
 
 class OfficeAccessMiddleware:
