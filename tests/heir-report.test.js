@@ -1,5 +1,5 @@
 // The Word report of the Legal Heir tab against the lists on the screen, and its points to check.
-const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), { execFileSync } = require('child_process');
+const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), python = require('./python.js');
 const SHEET = 'file://' + path.join(__dirname, '../dist/Lease_Calculation_Sheet.html');
 const OUT = path.join(__dirname, '../dist/test-output') + path.sep;
 let bad = 0;
@@ -7,7 +7,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Every table (cells, column widths, width of each row) and every paragraph outside the tables.
-const read = file => JSON.parse(execFileSync('python3', ['-I', '-c', `import zipfile,sys,json
+const read = file => JSON.parse(python.read(`import zipfile,sys,json
 import xml.etree.ElementTree as E
 z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None
 d={n:E.fromstring(z.read(n)) for n in z.namelist()}['word/document.xml']
@@ -19,8 +19,7 @@ def table(b):
       'columns':[int(c.get(W+'w')) for c in b.find(W+'tblGrid')],
       'widths':[sum(int(c.find(W+'tcPr/'+W+'tcW').get(W+'w')) for c in r.findall(W+'tc')) for r in rows]}
 body=d.find(W+'body')
-print(json.dumps({'tables':[table(b) for b in body.findall(W+'tbl')],'text':[t(p) for p in body.findall(W+'p')]}))`, file],
-{ env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }).toString());
+print(json.dumps({'tables':[table(b) for b in body.findall(W+'tbl')],'text':[t(p) for p in body.findall(W+'p')]}))`, file));
 
 const LAWS = {
   hindu: 'Hindu / Buddhist / Jain / Sikh — Hindu Succession Act, 1956',
