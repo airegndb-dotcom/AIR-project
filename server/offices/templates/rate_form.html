@@ -2,7 +2,7 @@
 {% block content %}<p class="back"><a href="{% url 'rate_list' %}">{% icon "arrow-left" %}Building rates</a></p>
 <h1>New building rates <span class="tag">Draft</span></h1>
 {% include "_errors.html" %}
-<form method="post" id="rates" data-session="{% url 'rate_list' %}">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">{% if lost %}<input type="hidden" name="again" value="1">{% endif %}
+<form method="post" id="rates" data-session="{% url 'rate_list' %}"{% if request.method == "POST" %} data-unsaved{% endif %}>{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">{% if lost %}<input type="hidden" name="again" value="1">{% endif %}
 <section class="card"><div class="grid">{% for field in form %}{% include "_field.html" %}{% endfor %}</div>
 <p class="hint">Rates are in ₹ per sq.ft. Each starts as the rate for {{ before|period }}. Type the new rate over it. <b>Enter</b> and the arrow keys go to the box below or above, and a block copied from Excel can be pasted into its first box.</p></section>
 {% include "_rates.html" with edit=True %}
