@@ -62,6 +62,13 @@ Corrected on purpose, so different from the original:
   counts as something to save, and it is in the printed page and the copied text.
 - **New Entry:** the stamp duty and fee percentages of the last entry stayed for a nature that
   has no standard rate. A percentage typed by hand was lost when a saved entry was opened.
+- **New Entry:** fees marked "Verified" for one document stayed so for the next with the same amounts.
+- **New Entry:** opening a saved entry kept the text of the paste box and the chosen party. **Save
+  entry** now stops while the paste box holds text that was not added.
+- **New Entry:** boundaries alone could not be saved.
+- **Today Token:** a second **Edit**, or a search, dropped what was typed in the row being edited.
+  Every row now stays open until Save or Cancel. When the page closes, the typed text is kept.
+- **Calculator:** the Sale Deed result stayed on screen after its sum was gone.
 - **New Entry:** the authority stood twice in the copied text.
 - **Building Inspection, Check:** its "Location of property" also changed the real inspection. It
   now starts with the place of the inspection and is separate after that. **Clear all** in the

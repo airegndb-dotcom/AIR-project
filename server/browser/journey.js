@@ -145,6 +145,15 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await Promise.all([staff.saved(), officer.saved()]); await staff.sheet();
     ok('tokens added by two people at once are both kept', /\(4\)/.test(await staff.frame.textContent('#dcTokenBtn')), await staff.frame.textContent('#dcTokenBtn'));
 
+    // The page opens again for a colleague's figures while a token is being edited.
+    await officer.sheet(); await officer.type('targetRefNo', 'REF-token-1'); await officer.saved(); await staff.type('targetRefNo', 'REF-token-2');
+    await staff.frame.waitForFunction(() => /also changed/.test(document.getElementById('srvState').textContent));
+    await staff.tab('docCheck'); await staff.frame.click('#dcTokenBtn'); if (!await staff.frame.isVisible('[data-tkedit="0"]')) await staff.frame.click('#tkAll');
+    await staff.frame.click('[data-tkedit="0"]'); await staff.frame.fill('[data-of="0"][data-ed="remark"]', 'Typed meanwhile');
+    await Promise.all([staff.page.waitForEvent('framenavigated'), staff.frame.click('#srvState button:has-text("Use theirs")')]); await staff.page.waitForTimeout(1500); await staff.sheet();
+    const meanwhile = await staff.frame.evaluate(() => JSON.parse(localStorage.getItem('todayTokens')).filter(x => x.remark === 'Typed meanwhile').length);
+    ok('text typed in a token is kept when a colleague’s figures are taken', meanwhile === 1, meanwhile);
+
     // ---- The Work List, with two people ----
     const work = async me => { await me.tab('docCheck'); await me.frame.click('[data-dcsub="dcWorkPanel"]'); };
     const openRow = (me, tp) => me.frame.click(`#dcBody tr:has-text("${tp}") .dc-open`);
@@ -250,7 +259,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await bi.fill('#f_extent', '4321'); await officer.saved(); officer.asked = [];
     await officer.page.goto(site + '/records/?kind=building-inspection-entries'); await officer.page.click(`table a:text-is("${number}")`);
     await officer.page.waitForTimeout(2500);
-    ok('an unfinished inspection is not replaced without asking', officer.asked.some(x => /It replaces the inspection form/.test(x)), officer.asked);
+    ok('an unfinished inspection is not replaced without asking', officer.asked.some(x => /It replaces the inspection form/.test(x) && /press Cancel and use Save & Print first/.test(x)), officer.asked);
 
     // ---- A viewer ----
     await viewer.sheet();
