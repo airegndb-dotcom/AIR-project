@@ -130,7 +130,7 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
     const stays = (box, cell) => q.evaluate(([box, cell]) => { const b = [...document.querySelectorAll(box)].find(x => x.checkVisibility()); b.scrollLeft = 9999; const c = [...b.querySelectorAll(cell)].find(x => x.checkVisibility()), r = c.getBoundingClientRect(), o = b.getBoundingClientRect(); return { moved: b.scrollLeft, from: Math.round(r.left - o.left), to: Math.round(o.right - r.right) }; }, [box, cell]);
     const good = r => r.moved > 0 && r.from >= -1 && r.to >= -1;
     await q.part('dcSavedPanel'); let r = await stays('#dcSavedPanel .dc-tw', '#seBody td:nth-child(2)'); ok(at('Saved Entries keep the TP No. in sight'), good(r), r);
-    await q.tab('heir'); await q.fill('#heirPurchaserName', NAME + ' ' + NAME); await q.waitForTimeout(100);
+    await q.tab('heir'); await q.fill('#heirPurchaserName', 'S. ' + 'Samplelongname'.repeat(5)); await q.waitForTimeout(100);
     r = await q.evaluate(() => { const t = document.querySelector('.flow-tree'), b = document.querySelector('.flow-root'); t.scrollLeft = 0; const x = b.getBoundingClientRect(), o = t.getBoundingClientRect(); return { left: x.left - o.left, right: o.right - x.right, cut: b.scrollWidth - b.clientWidth }; });
     ok(at('a long name in the heir chart can be read'), r.left >= -1 && r.cut <= 0, r);
     await q.fill('#heirSons', '6'); await q.dispatchEvent('#heirSons', 'change');
