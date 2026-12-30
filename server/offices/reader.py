@@ -2,12 +2,21 @@
 
 Everything happens on this server: no outside service sees the document, and it is
 not kept. The rules only report what is written; they never guess a value.
+
+read() is what the page uses. It starts this same file as a program for each document,
+so that a slow, very large or broken one can be stopped and never takes the server along.
 """
 
+import faulthandler
+import json
 import logging
+import os
 import re
+import subprocess
+import sys
 import time
 import zipfile
+from contextlib import suppress
 from io import BytesIO
 from threading import Lock
 from xml.etree.ElementTree import XMLParser
@@ -17,17 +26,19 @@ MAX_PAGES = 30
 MAX_PIXELS = 60_000_000  # a larger picture can use up the memory
 MAX_XML = 10 * 1024 * 1024  # the text of a Word file; 100 full pages need about 2 MB
 MAX_TEXT = 200_000  # characters
-MAX_SECONDS = 90  # one file must not keep the server busy for longer
+MAX_SECONDS = 90  # after this no further page is read
+KILL_SECONDS = 120  # and after this the reading is stopped
+MAX_MEMORY = 2560 * 1024 * 1024  # the largest picture needs about 1500 MB
 MAX_SIDE = 2400  # pixels: enough to read small print, small enough to stay quick
 IMAGES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")
 TYPES = (".pdf", ".docx", ".txt", *IMAGES)
 # What a picture may really be, whatever its name says.
 FORMATS = ("JPEG", "PNG", "TIFF", "BMP", "WEBP")
 
-# PDFium and the text recogniser are not safe to use from two requests at once.
 logger = logging.getLogger(__name__)
-_lock = Lock()
+_lock = Lock()  # one document at a time, because a scan uses the whole processor
 _engines = {}
+_problem = ""  # why the Tamil reader is missing
 _retry_at = 0  # when a missing Tamil reader may be looked for again
 RETRY_AFTER = 600  # seconds, so a server without internet stays quick
 TAMIL = re.compile(r"[\u0b80-\u0bff]")
@@ -37,6 +48,81 @@ class ReadError(Exception):
     """The message is shown to the person who uploaded the file."""
 
 
+TOO_MUCH = "This file is too large or too complicated to read."
+
+# ---- A process for each document ----
+
+
+def read(name, data):
+    """Returns the text, the notes for the person and the work list fields."""
+    global _retry_at
+    kind = _kind(name, data)
+    # Waiting for long would use up the server's few workers, and nobody could sign in.
+    if not _lock.acquire(timeout=3):
+        raise ReadError("Another file is being read. Try again in a minute.")
+    try:
+        look = time.monotonic() >= _retry_at  # for the Tamil reader, if it is missing
+        limits = [str(n) for n in (KILL_SECONDS + 5, MAX_MEMORY, int(look))]
+        done = subprocess.run(
+            [sys.executable, "-P", __file__, kind, *limits],
+            input=data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,  # it could quote the document
+            timeout=KILL_SECONDS,
+            # It needs no password or key.
+            env={k: v for k, v in os.environ.items() if not k.startswith("APP_")},
+        )
+    except subprocess.TimeoutExpired:
+        raise ReadError(
+            "Reading this file took too long. Upload fewer pages at a time."
+        ) from None
+    finally:
+        _lock.release()
+    if done.returncode:
+        logger.warning("The document reader stopped with code %s.", done.returncode)
+        raise ReadError(TOO_MUCH)
+    answer = json.loads(done.stdout)
+    if answer["problem"]:
+        _retry_at = time.monotonic() + RETRY_AFTER
+        logger.warning("The Tamil text reader is not available: %s", answer["problem"])
+    if answer["error"]:
+        raise ReadError(answer["error"])
+    return answer["text"], answer["notes"], answer["fields"]
+
+
+def _main(kind, seconds, memory, look):
+    """The program that read() starts. The document comes in, and the answer goes out."""
+    global _retry_at
+    # Stops by itself too, in case the server was stopped and no longer waits.
+    faulthandler.dump_traceback_later(int(seconds), exit=True)
+    if sys.platform == "linux":
+        import resource
+
+        # Not the address space: the libraries reserve much more of it than they use.
+        most = resource.getrlimit(resource.RLIMIT_DATA)[1]  # -1 is no limit
+        limit = int(memory) if most < 0 else min(int(memory), most)
+        resource.setrlimit(resource.RLIMIT_DATA, (limit, limit))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))  # it would hold the document
+        # If the computer has no memory left, this program ends and not the server.
+        with suppress(OSError), open("/proc/self/oom_score_adj", "w") as file:
+            file.write("1000")
+    # A library that prints something must not get into the answer.
+    with os.fdopen(os.dup(1), "wb") as out:
+        os.dup2(2, 1)
+        if look == "0":
+            _retry_at = float("inf")
+        answer = {"error": "", "text": "", "notes": [], "fields": {}}
+        try:
+            text, notes = read_text("x" + kind, sys.stdin.buffer.read())
+            fields, more = find_details(text)
+            answer |= {"text": text, "notes": notes + more, "fields": fields}
+        except ReadError as error:
+            full = isinstance(error.__cause__, MemoryError)
+            answer["error"] = TOO_MUCH if full else str(error)
+        answer["problem"] = _problem
+        out.write(json.dumps(answer).encode())
+
+
 # ---- File to text ----
 
 
@@ -44,7 +130,7 @@ def load_engines():
     """An English and a Tamil recogniser. The Tamil one is downloaded only once."""
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
-    global _retry_at
+    global _problem, _retry_at
 
     def ready(params):
         # The library loads (and downloads) its files on first use. Doing it here
@@ -66,9 +152,9 @@ def load_engines():
         }
         try:
             _engines["tamil"] = ready(common | tamil)
-        except Exception:  # no internet: English still works, and it tries again
+        except Exception as error:  # no internet: English still works, for now
             _retry_at = time.monotonic() + RETRY_AFTER
-            logger.warning("The Tamil text reader is not available.", exc_info=True)
+            _problem = f"{type(error).__name__}: {error}"
     return _engines
 
 
@@ -234,30 +320,29 @@ def _docx(data):
     return "".join(found.parts)
 
 
-def read_text(name, data):
-    """Returns the text and a list of notes for the person."""
+def _kind(name, data):
     kind = "." + name.lower().rsplit(".", 1)[-1]
     if kind not in TYPES:
         raise ReadError("Upload a PDF, photo (JPG or PNG), Word (.docx) or text file.")
     if len(data) > MAX_BYTES:
         raise ReadError("This file is larger than 15 MB.")
+    return kind
+
+
+def read_text(name, data):
+    """Returns the text and a list of notes for the person."""
+    kind = _kind(name, data)
     scanned = cut = False
-    # Waiting for long would use up the server's few workers, and nobody could sign in.
-    if not _lock.acquire(timeout=3):
-        raise ReadError("Another file is being read. Try again in a minute.")
     try:
-        try:
-            if kind == ".pdf":
-                text, scanned, cut = _pdf(data)
-            elif kind == ".docx":
-                text = _docx(data)
-            elif kind == ".txt":
-                text = data.decode("utf-8-sig", errors="replace")
-            else:
-                text, cut = _picture(data)
-                scanned = True
-        finally:
-            _lock.release()
+        if kind == ".pdf":
+            text, scanned, cut = _pdf(data)
+        elif kind == ".docx":
+            text = _docx(data)
+        elif kind == ".txt":
+            text = data.decode("utf-8-sig", errors="replace")
+        else:
+            text, cut = _picture(data)
+            scanned = True
     except ReadError:
         raise
     except Exception as error:  # a damaged file can fail in many ways
@@ -282,8 +367,7 @@ def read_text(name, data):
 
 # ---- Text to details ----
 
-# Python cannot do anything else while it looks for one pattern, so a slow pattern
-# stops the server for everyone. Two rules keep the time in step with the length of the
+# A slow pattern would keep everybody else waiting for their document. Two rules keep the time in step with the length of the
 # text: long gaps are shortened first, and a number or a name starts at one place and
 # has a longest length. HostileFileTests tries this.
 GAP = re.compile(r"\s{9,}")
@@ -564,3 +648,7 @@ def find_details(text):
     if TAMIL.search(text):
         out = _find_tamil(text) | out
     return out, notes
+
+
+if __name__ == "__main__":
+    _main(*sys.argv[1:])
