@@ -2,7 +2,7 @@
   "name": "lease-calculation-sheet",
   "private": true,
   "scripts": {
-    "build": "python3 build.py",
+    "build": "node tests/python.js build.py",
     "test": "node tests/run.js",
     "test:cases": "node tests/check-cases.js",
     "test:server": "node server/browser/journey.js"

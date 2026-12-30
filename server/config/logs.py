@@ -1,5 +1,8 @@
 import logging
+import sys
 import traceback
+
+from django.db import Error
 
 
 class PrivateFormatter(logging.Formatter):
@@ -18,3 +21,17 @@ class PrivateFormatter(logging.Formatter):
             if error:
                 lines.append("\nCaused by:\n")
         return "".join(lines).rstrip()
+
+
+def show_error(kind, error, trace):
+    """Prints an error that stops manage.py. Someone may send that text to a helper."""
+    seen = error
+    while seen and not isinstance(seen, Error):
+        seen = seen.__cause__ or seen.__context__
+    if not seen:
+        return sys.__excepthook__(kind, error, trace)
+    print(PrivateFormatter().formatException((kind, error, trace)), file=sys.stderr)
+    print(
+        "The message of the database is left out, because it can quote a record.",
+        file=sys.stderr,
+    )

@@ -68,7 +68,8 @@ history.
 ## Build and run it
 
 ```bash
-npm install && npx playwright install chromium
+npm install
+npx playwright install chromium
 npm run build                    # makes dist/Lease_Calculation_Sheet.html
 
 cd server
@@ -83,16 +84,16 @@ export APP_DEV=1
 Optional: `.venv/bin/python manage.py get_reader` once, for Tamil scans. If it fails, scans
 are read in English only.
 
-On Windows, use `py` for `python3`, `py build.py` for `npm run build`, `set APP_DEV=1` for
-`export APP_DEV=1`, and `.venv\Scripts\python` for `.venv/bin/python`.
+In the Windows Command Prompt, use `py` for `python3`, `set APP_DEV=1` for `export APP_DEV=1`,
+and `.venv\Scripts\python` for `.venv/bin/python`.
 
 ## Making a change
 
 1. Branch, then write a test that fails.
 2. Change the code until these pass: `npm run build && npm test`, `npm run test:cases`
-   (the sheet still gives the results the server is tested with), in `server/`
-   `APP_DEV=1 .venv/bin/python manage.py test offices`, and `npm run test:server`.
-   They all test the sheet in `src/`: the last one builds it itself. Your own demo site
+   (the sheet still gives the results the server is tested with) and `npm run test:server`,
+   and in `server/` `APP_DEV=1 .venv/bin/python manage.py test offices`.
+   They all test the sheet in `src/`: `test:server` builds it itself. Your own demo site
    shows the change after `manage.py create_demo --new-sheet`.
 3. Open a pull request. GitHub runs the same tests, the server ones with both
    SQLite and PostgreSQL.

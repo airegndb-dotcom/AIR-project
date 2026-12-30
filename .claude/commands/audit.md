@@ -37,9 +37,9 @@ Add any part that is missing.
 ## 2. Scoring
 
 Give each part to an `air-reviewer` that did not build it, several at the same time. It scores
-out of 10: correct, safe, no work lost, tested, easy to use, looks professional, simple for the
-next developer. The part's score is the LOWEST of these. It lists everything that took points
-off, however small, with the place, the steps and the change that would bring them back.
+the seven things in `.claude/agents/air-reviewer.md` out of 10. The part's score is the LOWEST
+of those that apply. It lists everything that took points off, however small, with the place,
+the steps and the change that would bring them back.
 
 ## 3. Repeat
 

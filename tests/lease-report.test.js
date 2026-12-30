@@ -1,10 +1,10 @@
 // The Word report of the Lease tab against the figures on the screen, and its points to check.
-const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), { execFileSync } = require('child_process');
+const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), python = require('./python.js');
 const SHEET = 'file://' + path.join(__dirname, '../dist/Lease_Calculation_Sheet.html'), OUT = path.join(__dirname, '../dist/test-output') + path.sep;
 let bad = 0; const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen))); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Reads every part with a real XML parser, which throws if one is not well formed.
-const read = f => JSON.parse(execFileSync('python3', ['-I', '-c', `import zipfile,sys,json
+const read = f => JSON.parse(python.read(`import zipfile,sys,json
 import xml.etree.ElementTree as E
 z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None
 d={n:E.fromstring(z.read(n)) for n in z.namelist()}['word/document.xml']
@@ -12,7 +12,7 @@ W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 t=lambda e:''.join(x.text or '' for x in e.iter(W+'t'))
 T=[[[t(c) for c in r.findall(W+'tc')] for r in b.findall(W+'tr')] for b in d.iter(W+'tbl')]
 S=[len({sum(int(c.find(W+'tcPr/'+W+'tcW').get(W+'w')) for c in r.findall(W+'tc')) for r in b.findall(W+'tr')}) for b in d.iter(W+'tbl')]
-print(json.dumps({'tables':T,'widths':S,'text':[t(p) for p in d.find(W+'body').findall(W+'p')]}))`, f], { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }).toString());
+print(json.dumps({'tables':T,'widths':S,'text':[t(p) for p in d.find(W+'body').findall(W+'p')]}))`, f));
 const dmy = s => (s ? s.split('-').reverse().join('-') : 'Not entered');
 const NAMES = { lrRef: 'TP/12/2026', lrLessor: 'திரு. மாதிரி <b>One</b> & "Co"', lrLessee: "Sample 'Two' > 1", lrProp: 'மனை 4, Test <Street> & Lane' };
 const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent: '100', inMonthlyRent: '10000', inEscalation: '5', inEscInterval: '1', inEscUnit: 'year', inCarCount: '2', inCarRate: '1000', inBikeCount: '3', inBikeRate: '500',
