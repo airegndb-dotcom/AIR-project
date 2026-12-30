@@ -21,14 +21,14 @@ from unittest import mock, skipIf, skipUnless
 
 from django.conf import settings
 from django.core.management import CommandError, call_command
-from django.db import DatabaseError, connection, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from waitress import wasyncore
 from waitress.adjustments import Adjustments
 from waitress.server import create_server
 
-from config.logs import PrivateFormatter
+from config.logs import PrivateFormatter, show_error
 from offices import reader
 from offices.management.commands import backup, restore_check
 from offices.models import HistoryEntry, Office, User
@@ -322,6 +322,22 @@ class LogTests(SimpleTestCase):
         self.assertNotIn("KeyError", text(hide=True))
         self.assertNotIn(SECRET, text(hide=False))
 
+    def test_manage_does_not_print_the_message_of_a_database_error(self):
+        def printed(error, cause=None):
+            with contextlib.redirect_stderr(io.StringIO()) as out:
+                try:
+                    raise error from cause
+                except type(error):
+                    show_error(*sys.exc_info())
+            return out.getvalue()
+
+        row = IntegrityError(f"null value\nDETAIL:  Failing row contains ({SECRET}).")
+        for text in (printed(row), printed(RuntimeError(f"no {SECRET}"), row)):
+            self.assertIn("django.db.utils.IntegrityError", text)
+            self.assertIn("test_ops.py", text)
+            self.assertNotIn(SECRET, text)
+        self.assertIn("no such folder", printed(OSError("no such folder")))
+
     def test_production_settings(self):
         code = (
             "import django; django.setup(); import logging, os\n"
@@ -436,3 +452,15 @@ class ProxyTests(SimpleTestCase):
         self.assertEqual(seen["REMOTE_ADDR"], "127.0.0.1")
         self.assertEqual(seen["wsgi.url_scheme"], "http")
         self.assertNotIn("HTTP_X_FORWARDED_PROTO", seen)
+
+
+class GuideTests(SimpleTestCase):
+    def test_every_block_says_where_it_starts(self):
+        guide = (settings.BASE_DIR.parent / "docs/HOSTING.md").read_text("utf-8")
+        blocks = re.findall(r"```bash\n(.*?)```", guide, re.S)
+        self.assertGreater(len(blocks), 15)
+        for block in blocks:
+            start = block.find("cd /opt/airoffice/app/server\n")
+            before = block if start < 0 else block[:start]
+            with self.subTest(block=block[:80]):
+                self.assertNotRegex(before, r"(?m)(^|\s)(\.\./|deploy/|private/|manage\.py)")

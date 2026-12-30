@@ -1,4 +1,5 @@
 {% load money ui %}{% if r %}
+{% for u in to_know %}<p class="msg warn">{% icon "alert-triangle" %}<span>{{ u }}</span></p>{% endfor %}
 <div class="stats">
   <div class="main"><span>Total payable</span><b>{{ r.total_payable|inr }}</b></div>
   <div><span>Grand total</span><b>{{ r.grand_total|inr }}</b></div>
@@ -21,6 +22,7 @@
 <div class="scroll"><table class="list ledger">{% for x in r.charges %}<tr><td class="lead">{{ x.label }}</td><td class="num" data-label="Quantity × rate">{% if x.extent is None %}—{% else %}{{ x.extent|quantity }}{% endif %} × {{ x.rate|inr_rate }}</td><td class="num" data-label="Amount">{{ x.amount|inr }}</td></tr>{% endfor %}</table></div>
 {% if r.payments %}<h2>Deposits and other payments</h2>
 <table class="ledger">{% for x in r.payments %}<tr><td>{{ x.label }}</td><td class="num">{{ x.amount|inr }}</td></tr>{% endfor %}{% for label, amount in how.totals %}<tr{% if forloop.first %} class="total"{% endif %}><td>{{ label }}</td><td class="num">{{ amount|inr }}</td></tr>{% endfor %}</table>{% endif %}
-{% else %}<div class="empty">{% icon "file-text" %}<p>Enter the start date, end date and rent to see the figures.</p></div>
-{% if form %}{% for f in form %}{% for e in f.errors %}<p class="err">{% problem f e %}</p>{% endfor %}{% endfor %}
-{% for e in form.non_field_errors %}<p class="err">{{ e }}</p>{% endfor %}{% endif %}{% endif %}
+{% elif not form %}<div class="empty">{% icon "file-text" %}<p>Enter the start date, end date and rent to see the figures.</p></div>
+{% else %}<div class="empty">{% icon "alert-triangle" %}<p>The figures appear when this is right:</p></div>
+{% for f in form %}{% for e in f.errors %}<p class="err"><a href="#{{ f.id_for_label }}">{% problem f e %}</a></p>{% endfor %}{% endfor %}
+{% for e in form.non_field_errors %}<p class="err">{{ e }}</p>{% endfor %}{% endif %}

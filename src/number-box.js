@@ -1,5 +1,6 @@
 /* Number boxes: one rule for every input with data-num, in the sheet and in the inspection page. build.py puts this
    file into both. The office pages read numbers in the same way: server/offices/amounts.py.
+   server/offices/tests/amounts.json lists texts that both are tested with.
    1,00,000/- and ₹ 1,00,000 and Rs. 1,00,000 and 1 00 000 are read as 100000. 1,5 or 1.00.000 or 12abc is never guessed:
    the box is marked, the text stays in it, and .value gives "?" and the text. That counts as no number wherever the
    value is used, is saved with the entries, and is the same marked text again when the entry is opened. */
@@ -11,9 +12,9 @@ window.__num=(function(){
   var own=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value'),seen=0,due=0,at=0,typed=0;
   /* the plain number as text, "" for an empty box, null when it is not clear what is meant */
   function read(t){
-    t=String(t).trim();
+    t=String(t).trim();if(t.length>60)return null;
     if(t&&!PLAIN.test(t)){
-      var m=t.length<61&&WRITTEN.exec(t);if(!m)return null;
+      var m=WRITTEN.exec(t);if(!m)return null;
       t=(m[1]&&'-')+m[2].replace(/[^0-9]/g,'')+(m[3]||'');
     }
     return isFinite(t)?t:null;

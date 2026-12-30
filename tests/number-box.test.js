@@ -1,7 +1,7 @@
 // Every number box, in every tab: the usual ways of writing an amount are read, everything else is marked and named, and
 // nothing that was typed is dropped or changed in silence. The rule is in src/number-box.js.
 if (!process.env.SHEET) require('./built.js');
-const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), { execFileSync } = require('child_process');
+const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), python = require('./python.js');
 const SHEET = 'file://' + path.resolve(process.env.SHEET || path.join(__dirname, '../dist/Lease_Calculation_Sheet.html'));
 let bad = 0, n = 0; const ok = (name, good, seen) => { n++; if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good || seen === undefined ? '' : '  ' + JSON.stringify(seen).slice(0, 500))); };
 const SAY = 'This cannot be read as a number. Write it like 100000, 1,00,000 or 2500.50.';
@@ -27,7 +27,7 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
     p.word = async (f, button) => {
       await wait(120); const d = p.waitForEvent('download'); await f.click(button);
       const at = path.join(__dirname, '../dist/test-output/number-box.docx'); fs.mkdirSync(path.dirname(at), { recursive: true }); await (await d).saveAs(at);
-      return execFileSync('python3', ['-I', '-c', "import zipfile,re,sys,html\nx=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode()\nprint(html.unescape(re.sub('<[^>]+>','',re.sub('</w:p>',chr(10),x))))", at]).toString();
+      return python.read("import zipfile,re,sys,html\nx=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode()\nprint(html.unescape(re.sub('<[^>]+>','',re.sub('</w:p>',chr(10),x))))", at);
     };
     await p.goto(SHEET); return p;
   };
@@ -35,8 +35,22 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
   const line = (f, sel) => f.evaluate(s => { const e = document.querySelector(s); return e && e.checkVisibility() ? e.textContent : ''; }, sel);
   const after = (f, sel) => f.evaluate(s => getComputedStyle(document.querySelector(s), '::after').content, sel);
 
+  // ---- the same texts as the server ----
+  const TEXTS = require('../server/offices/tests/amounts.json');
+  let p = await open(); await p.tab('lease');
+  const said = await p.evaluate(TEXTS => {
+    const wrong = [], box = document.getElementById('inMonthlyRent'), pct = document.getElementById('inEscalation');
+    const use = (e, t) => { e.focus(); e.select(); document.execCommand('insertText', false, t); return e.value; };
+    for (const [t, n] of Object.entries({ ...TEXTS.read, ...TEXTS.sheet_only })) if (use(box, t) === '' || Number(box.value) !== n) wrong.push([t, box.value]);
+    for (const t of [...TEXTS.refused, ...Object.keys(TEXTS.percent_only)]) if (use(box, t) !== '?' + t) wrong.push([t, box.value]);
+    for (const [t, n] of Object.entries(TEXTS.percent_only)) if (Number(use(pct, t)) !== n) wrong.push([t, pct.value]);
+    return wrong;
+  }, TEXTS);
+  ok('the sheet reads and refuses the same texts as the server', !said.length, said);
+  await p.tab('calc'); for (const [t, n] of Object.entries(TEXTS.read)) { await p.fill('#ccExpr', t); const res = await p.textContent('#ccRes'); ok(`calculator, as on the server: ${t}`, Number(res.replace(/[=,\s]/g, '').replace('−', '-')) === n, res); }
+
   // ---- every box ----
-  let p = await open(); await p.tab('heir'); await p.tab('target'); await p.click('#targetLockToggleBtn'); await p.evaluate(() => document.getElementById('dailyViewMonthBtn').click());
+  p = await open(); await p.tab('heir'); await p.tab('target'); await p.click('#targetLockToggleBtn'); await p.evaluate(() => document.getElementById('dailyViewMonthBtn').click());
   let f = await p.inspection();
   const every = f => f.evaluate(([READ, REFUSED]) => {
     // Boxes that are put away are shown first, so that each can be typed into.
@@ -124,7 +138,7 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
 
   // ---- inspection ----
   p = await open(); f = await p.inspection(); const shown = () => f.evaluate(() => __num.raw(document.getElementById('f_dland')));
-  await p.type(f, '#f_dland', '1000000'); ok('commas are put in while typing', await shown() === '10,00,000', await shown());
+  await p.type(f, '#f_dland', '-5'); ok('a minus in a money box is marked, not dropped', (await look(f, '#f_dland')).value === '?-5'); await p.type(f, '#f_dland', '1000000'); ok('commas are put in while typing', await shown() === '10,00,000', await shown());
   await p.type(f, '#f_dland', '1000'); for (const k of ['ArrowLeft', 'ArrowLeft', '5', '6']) await p.keyboard.press(k); ok('also in the middle of a number', await shown() === '1,05,600', await shown());
   await p.type(f, '#f_doc', '7'); await p.type(f, '#f_gv', '7,100/-'); await p.type(f, '#f_extent', '1,200'); await p.type(f, '#f_dland', '₹ 85,20,000/-'); await p.type(f, '#items [data-f=area]', '1,000'); await p.type(f, '#items [data-f=age]', '0'); await p.type(f, '#f_dbldg', '90,00,000');
   const deficit = () => f.textContent('#deficit'); ok('inspection: all of it is read', await f.textContent('#t_land') === '₹ 85,20,000' && /Calculation is correct/.test(await deficit()), [await f.textContent('#t_land'), await deficit()]);

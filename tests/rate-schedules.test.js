@@ -1,10 +1,10 @@
 // The inspection page with a second rate schedule, as the office server gives it. All its rates are invented.
-const path = require('path'), { chromium } = require('playwright'), { execFileSync } = require('child_process');
+const path = require('path'), { chromium } = require('playwright'), python = require('./python.js');
 const SHEET = 'file://' + path.join(__dirname, '../dist/Lease_Calculation_Sheet.html'), OUT = path.join(__dirname, '../dist/test-output/rate-schedules.docx');
 let bad = 0; const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen))); };
-const text = f => execFileSync('python3', ['-I', '-c', `import zipfile,re,sys,html
+const text = f => python.read(`import zipfile,re,sys,html
 x=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode()
-print(html.unescape(re.sub('<[^>]+>','',x)))`, f]).toString();
+print(html.unescape(re.sub('<[^>]+>','',x)))`, f);
 const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 'Proc. No. TEST/1/2026 <b>dated</b> 01.08.2026';
 
 (async () => {

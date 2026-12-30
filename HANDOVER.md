@@ -148,18 +148,20 @@ guides copied from elsewhere (`SOURCES.md`).
 
    ```bash
    git clone --branch feature/all-tabs-on-server https://github.com/airegndb-dotcom/AIR-project
+   cd AIR-project
    ```
 
 2. Follow [server/README.md](server/README.md) to run it with the demo logins.
 3. Run the tests. In the main folder, with Node.js:
 
    ```bash
-   npm install && npx playwright install chromium && npm run build && npm test
+   npm install
+   npx playwright install chromium
+   npm run build
+   npm test
    ```
 
-   Where `python3` is missing, as on Windows, run `py build.py` instead of
-   `npm run build`. Then run the server tests as in [server/README.md](server/README.md).
-   The Tamil ones are skipped until `manage.py get_reader` has worked once.
+   Then run the server tests as in [server/README.md](server/README.md). The Tamil ones are skipped until `manage.py get_reader` has worked once.
 4. Read [docs/WORKFLOW.md](docs/WORKFLOW.md) for how the parts fit together.
 5. Review and merge the work. `feature/all-tabs-on-server` already contains the branches of
    pull requests 1, 3 and 4, but not 2. Start with 1:

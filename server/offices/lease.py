@@ -93,6 +93,8 @@ def term(start, end):
 def explain(data, result):
     """The words beside the figures: what was typed, how the sums work, what to check.
 
+    to_know() in forms.py names the figures that do not count or count differently.
+
     The same as in the Word report of the sheet: points() and body() in src/sheet.html.
     """
     every = f"{quantity(data['esc_interval'])} {data['esc_unit']}(s)"
@@ -104,12 +106,6 @@ def explain(data, result):
     points = []
     if not data["monthly_rent"]:
         points.append("The monthly rent is 0.")
-    whole = 12 if data["esc_unit"] == "month" else 1
-    if data["escalation"] and data["esc_interval"] % whole:
-        points.append(
-            f"The rent goes up only after whole years. “Increase every {every}” is "
-            "rounded, as the rent table shows."
-        )
     if any(x["label"].startswith("Net Stamp") and x["value"] < 0 for x in result["duty"]):
         points.append(
             "The net stamp duty is below zero, and this lowers the total payable."
@@ -141,6 +137,14 @@ def row(label, value, total=False):
     return {"label": label, "value": value, "total": total}
 
 
+def every_years(data):
+    """After how many years the rent goes up."""
+    every = max(1, round_half_up(data["esc_interval"]))
+    if data["esc_unit"] == "month":
+        every = max(1, round_half_up(every / 12))
+    return every
+
+
 def calculate(data):
     years, months, days = term(data["start_date"], data["end_date"])
     periods = [(12, 0)] * years
@@ -148,9 +152,7 @@ def calculate(data):
         periods.append((months, days))
     period_months = years * 12 + months
 
-    every = max(1, round_half_up(data["esc_interval"]))
-    if data["esc_unit"] == "month":
-        every = max(1, round_half_up(every / 12))
+    every = every_years(data)
     escalation = data["escalation"] / 100
 
     monthly = data["monthly_rent"]

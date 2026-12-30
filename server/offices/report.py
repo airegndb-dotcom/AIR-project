@@ -10,6 +10,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
+from .forms import to_know
 from .lease import explain, inr, inr_rate, quantity
 
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
@@ -89,9 +90,10 @@ def build(case):
         p.add_run(f"{label}: ").bold = True
         p.add_run(value)
 
-    if how["points"]:
+    points = to_know(case.inputs) + how["points"]
+    if points:
         doc.add_heading("Points to check before using this report", 1)
-        for point in how["points"]:
+        for point in points:
             doc.add_paragraph(point, style="List Bullet")
 
     doc.add_heading("Stamp duty and registration fee", 1)

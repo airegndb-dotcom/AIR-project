@@ -1,5 +1,5 @@
 // The Word report of the Legal Heir tab against the lists on the screen, and its points to check.
-const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), { execFileSync } = require('child_process');
+const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), python = require('./python.js');
 const SHEET = 'file://' + path.join(__dirname, '../dist/Lease_Calculation_Sheet.html');
 const OUT = path.join(__dirname, '../dist/test-output') + path.sep;
 let bad = 0;
@@ -7,7 +7,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Every table (cells, column widths, width of each row) and every paragraph outside the tables.
-const read = file => JSON.parse(execFileSync('python3', ['-I', '-c', `import zipfile,sys,json
+const read = file => JSON.parse(python.read(`import zipfile,sys,json
 import xml.etree.ElementTree as E
 z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None
 d={n:E.fromstring(z.read(n)) for n in z.namelist()}['word/document.xml']
@@ -19,8 +19,7 @@ def table(b):
       'columns':[int(c.get(W+'w')) for c in b.find(W+'tblGrid')],
       'widths':[sum(int(c.find(W+'tcPr/'+W+'tcW').get(W+'w')) for c in r.findall(W+'tc')) for r in rows]}
 body=d.find(W+'body')
-print(json.dumps({'tables':[table(b) for b in body.findall(W+'tbl')],'text':[t(p) for p in body.findall(W+'p')]}))`, file],
-{ env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }).toString());
+print(json.dumps({'tables':[table(b) for b in body.findall(W+'tbl')],'text':[t(p) for p in body.findall(W+'p')]}))`, file));
 
 const LAWS = {
   hindu: 'Hindu / Buddhist / Jain / Sikh — Hindu Succession Act, 1956',
@@ -260,7 +259,7 @@ const dmy = iso => iso.split('-').reverse().join('/');
 
   // Odd numbers: a report is refused, or it has none of these words.
   const refusals = [], refused = 'The report could not be created: a figure is too large or cannot be worked out. Check the numbers entered.';
-  for (const heirLaw in LAWS) for (const f of [{ heirPropVal: '1e300' }, { heirPropVal: '-1e300' }, { heirPropVal: '1e-9' }, { heirBros: '9'.repeat(200) }, { heirWives: '9'.repeat(300) }, { alone: 1, heirBros: '9'.repeat(200), heirSis: '9'.repeat(200) }]) {
+  for (const heirLaw in LAWS) for (const f of [{ heirPropVal: '1e300' }, { heirPropVal: '-1e300' }, { heirPropVal: '1e-9' }, { heirBros: '1e200' }, { heirWives: '1e300' }, { alone: 1, heirBros: '1e200', heirSis: '1e200' }]) {
     const { alone: noChild, ...typed } = f;
     await set({ f: { ...FULL, heirLaw, ...typed }, sons: [], daughters: noChild ? [] : [['Priya']], solo: { wife: ['Lakshmi'] } });
     let saved = null; const seen = d => { saved = d; };

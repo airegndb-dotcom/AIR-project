@@ -1,8 +1,8 @@
 const path=require('path'),SHEET='file://'+path.join(__dirname,'../dist/Lease_Calculation_Sheet.html'),OUT=path.join(__dirname,'../dist/test-output')+path.sep;
-const {chromium}=require('playwright'),{execFileSync}=require('child_process');let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c?'':' '+JSON.stringify(x)))};
-const text=f=>execFileSync('python3',['-I','-c',`import zipfile,re,sys,html
+const {chromium}=require('playwright'),python=require('./python.js');let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c?'':' '+JSON.stringify(x)))};
+const text=f=>python.read(`import zipfile,re,sys,html
 x=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode()
-print('\\n'.join(html.unescape(''.join(re.findall(r'<w:t[^>]*>([^<]*)',p))) for p in x.split('</w:p>')))`,f]).toString();
+print('\\n'.join(html.unescape(''.join(re.findall(r'<w:t[^>]*>([^<]*)',p))) for p in x.split('</w:p>')))`, f);
 const U=()=>SHEET;
 (async()=>{const b=await chromium.launch();const p=await(await b.newContext({acceptDownloads:true,viewport:{width:1300,height:1000}})).newPage();p.setDefaultTimeout(6000);const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const dl=async(l,n)=>{const [d]=await Promise.all([p.waitForEvent('download'),l.click()]);await d.saveAs(OUT+'inspection-report_'+n+'.docx');return d.suggestedFilename();};
@@ -23,10 +23,10 @@ await set({doc:'7415',f:{...base,dland:'80,00,000',dbldg:'5,00,000'},cls:'Reside
 ok('file name',r.fn==='Building_Inspection_Report_7415_2026.docx',r.fn);ok('shortfall: fee shown, no points to check',/Compounding fee/.test(r.t)&&!/Points to check/.test(r.t),r.m);ok('nothing saved by Word button',await f.evaluate(()=>entries.length===0));
 await set({doc:'1',f:{...base,dland:'99,00,00,000',dbldg:'99,00,00,000'},rows:R});r=await run('b_ok');ok('correct document says return it',/Calculation is correct\. Return/.test(r.t));
 // Every paragraph from the depreciation line to the signature is kept with the next one, so the signature is never alone on a page.
-const last=execFileSync('python3',['-I','-c',`import zipfile,re,sys
+const last=python.read(`import zipfile,re,sys
 x=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode();x=x[x.rindex('</w:tbl>'):]
 p=x.split('</w:p>');i=next(i for i,a in enumerate(p) if 'Depreciated rate' in a);j=max(k for k,a in enumerate(p) if '<w:t' in a and re.search('<w:t[^>]*>[^<]',a))
-print(j-i,all('<w:keepNext/>' in a for a in p[i:j]))`,OUT+'inspection-report_b_ok.docx']).toString().trim();ok('the signature is kept with the lines above it',/^[4-9] True$/.test(last),last);
+print(j-i,all('<w:keepNext/>' in a for a in p[i:j]))`,OUT+'inspection-report_b_ok.docx').trim();ok('the signature is kept with the lines above it',/^[4-9] True$/.test(last),last);
 await set({doc:'2',f:{...base,sn:'2',sd:'6',btype:'apartment',nature:'setfam',dland:'100'},share:1,rows:[{type:'lig',desc:'2',area:'1400',basis:'carpet',age:'3'},{type:'hig',desc:'3',area:'900',age:''}]});r=await run('b_share');
 ok('share, LIG, age and missing building value flagged',/LIG type above/.test(r.t)&&/Component 2 .*age is not entered/.test(r.t)&&/building value is not entered/.test(r.t),r.t.slice(0,1500));
 await set({doc:'3',f:{...base,sn:'7',sd:'6'},share:1,rows:R});r=await run('b_badshare');ok('bad share flagged',/fraction is missing or not valid/.test(r.t));ok('no document values: said so',/valuation check is not included/.test(r.t));
