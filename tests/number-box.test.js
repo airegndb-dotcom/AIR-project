@@ -12,7 +12,7 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
   const b = await chromium.launch(), errors = [], wait = ms => new Promise(r => setTimeout(r, ms));
   const open = async () => {
     const c = await b.newContext({ acceptDownloads: true, viewport: { width: 1366, height: 900 } }); await c.route(/^https?:/, r => r.abort());
-    const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.message)); p.said = []; p.on('dialog', d => { p.said.push(d.message()); d.accept(); });
+    const p = await c.newPage(); require('./waits.js')(p); p.on('pageerror', e => errors.push(e.message)); p.said = []; p.on('dialog', d => { p.said.push(d.message()); d.accept(); });
     p.tab = t => p.click(`.tab-btn[data-tab="${t}"]`);
     p.inspection = async () => {
       await p.tab('buildInsp'); await p.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; });

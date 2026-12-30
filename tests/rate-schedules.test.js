@@ -12,7 +12,7 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
   const open = async schedules => {
     const c = await b.newContext({ acceptDownloads: true }); await c.route(/^https?:/, r => r.abort());
     if (schedules) await c.addInitScript(s => { window.__rateHistory = s; }, schedules);
-    const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.message));
+    const p = await c.newPage(); require('./waits.js')(p); p.on('pageerror', e => errors.push(e.message));
     const load = async () => {
       await p.goto(SHEET); await p.click('.tab-btn[data-tab="buildInsp"]');
       await p.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; });
@@ -81,7 +81,7 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
   }
 
   // ---- An entry left on screen, while schedules change and the sheet is opened again ----
-  const page = await b.newContext(), tab = await page.newPage(); tab.setDefaultTimeout(8000); tab.on('pageerror', e => errors.push(e.message));
+  const page = await b.newContext(), tab = await page.newPage(); require('./waits.js')(tab); tab.on('pageerror', e => errors.push(e.message));
   await page.route(/^https?:/, r => r.abort());
   // Playwright can only add scripts, so the newest one counts.
   const reopen = async sets => {

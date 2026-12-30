@@ -4,7 +4,7 @@ const text=f=>python.read(`import zipfile,re,sys,html
 x=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode()
 print('\\n'.join(html.unescape(''.join(re.findall(r'<w:t[^>]*>([^<]*)',p))) for p in x.split('</w:p>')))`, f);
 const U=()=>SHEET;
-(async()=>{const b=await chromium.launch();const p=await(await b.newContext({acceptDownloads:true,viewport:{width:1300,height:1000}})).newPage();p.setDefaultTimeout(6000);const errs=[];p.on('pageerror',e=>errs.push(e.message));
+(async()=>{const b=await chromium.launch();const p=await(await b.newContext({acceptDownloads:true,viewport:{width:1300,height:1000}})).newPage();require('./waits.js')(p);const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const dl=async(l,n)=>{const [d]=await Promise.all([p.waitForEvent('download'),l.click()]);await d.saveAs(OUT+'inspection-report_'+n+'.docx');return d.suggestedFilename();};
 await p.goto(U());
 await p.click('.tab-btn[data-tab="buildInsp"]');await p.waitForFunction(()=>{const w=document.getElementById('biFrame').contentWindow;return w&&w.__biSave&&w.document.readyState==='complete';});await p.waitForTimeout(1000);let f=p.frames()[1];await f.evaluate(()=>{document.getElementById('biLogin').remove()});

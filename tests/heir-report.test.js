@@ -40,7 +40,7 @@ const dmy = iso => iso.split('-').reverse().join('/');
   const c = await b.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 900 } });
   const p = await c.newPage(), errors = [];
   await c.route(/^https?:/, r => r.abort());
-  p.setDefaultTimeout(6000);
+  require('./waits.js')(p);
   p.on('pageerror', e => errors.push(e.message));
   await p.goto(SHEET);
   await p.click('.tab-btn[data-tab="heir"]');
