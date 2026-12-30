@@ -448,6 +448,11 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       await page.reload(); ok('after Reload the form is empty', same(await settled(), empty), await shown());
       await typeAll('25000'); await page.click('#menu a:has-text("Records")'); await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/);
       await page.goBack(); ok('after Discard and Back the form is empty', same(await settled(), empty), await shown());
+      // Typed on a slow line, before the script has come.
+      await page.route('**/app.js', async r => { await new Promise(d => setTimeout(d, 1500)); await r.continue(); });
+      page.goto(site + '/lease/new/', { waitUntil: 'commit' }); await page.waitForURL(/new/, { waitUntil: 'commit' }); await page.fill('[name=lessor]', 'Early'); await page.waitForLoadState(); await page.waitForTimeout(600); await page.unroute('**/app.js');
+      ok('text typed before the script is there is kept, and leaving asks', await page.inputValue('[name=lessor]') === 'Early' && (await shown()).unsaved, await shown());
+      await page.fill('[name=lessor]', '');
       // Refused once, then saved: Back must not end at the browser's "send again?" page.
       await typeAll('x'); await page.click('text="Save calculation"'); await page.waitForSelector('.errors'); await page.fill('[name=monthly_rent]', '25000');
       await page.click('text="Save calculation"'); await page.waitForURL(/lease\/\d+\/$/); const lease = page.url();

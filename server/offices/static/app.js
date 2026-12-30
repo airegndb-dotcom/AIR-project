@@ -23,7 +23,9 @@ let refilled = false, touched = false;
 history.replaceState(null, '', location.href);
 document.addEventListener('input', () => { touched = true; }, true);
 window.addEventListener('pageshow', e => {
-  if (e.persisted) { refilled = true; location.reload(); } else if (!touched) document.querySelectorAll('form[autocomplete=off]').forEach(x => x.reset());
+  if (e.persisted) { refilled = true; location.reload(); }
+  // Only then can a browser fill a form. On a page that was opened, someone may type before this runs.
+  else if (!touched && performance.getEntriesByType('navigation')[0]?.type !== 'navigate') document.querySelectorAll('form[autocomplete=off]').forEach(x => x.reset());
 });
 document.querySelector('.errors, .field.bad :is(input, select, textarea)')?.focus();
 // A table that is wider than the screen can also be scrolled with the keyboard.
@@ -102,6 +104,8 @@ function keepTyped(form) {
     if (!problem) { checked = true; form.requestSubmit(e.submitter); }
   });
   form.addEventListener('input', e => { if (e.target.name) form.dataset.unsaved = ''; }); // not "Only changed rates"
+  // What was typed before this script was there counts too.
+  addEventListener('pageshow', () => { if ([...form.elements].some(x => x.name && x.type !== 'hidden' && 'defaultValue' in x && x.value !== x.defaultValue)) form.dataset.unsaved = ''; });
   // On the window, so that it runs after the questions above: this one is really sent.
   addEventListener('submit', e => { leaving = !e.defaultPrevented && (e.target === form || e.target.matches('.discard')); });
   // A link in this window asks in our own words. For reload, close and Back only the browser can ask.
@@ -200,7 +204,7 @@ if (form) {
   const later = () => { show(); clearTimeout(timer); timer = setTimeout(refresh, 300); };
   keepTyped(form);
   form.addEventListener('input', later);
-  form.addEventListener('reset', later); // also when the page has opened
+  form.addEventListener('reset', later);
   form.addEventListener('click', e => {
     const payments = document.getElementById('payments'), add = e.target.closest('#add-pay');
     if (add) {
@@ -216,8 +220,8 @@ if (form) {
   });
   // A box that holds 0 is replaced by typing, wherever it is clicked: never 50000 for 5000.
   for (const type of ['focusin', 'click']) form.addEventListener(type, e => { if (e.target.inputMode === 'decimal' && e.target.value === '0') e.target.select(); });
-  show();
   total();
+  later();
 }
 
 // sheet-store.js sets aside what it could not save before the page was left. Only the same login gets it back.
