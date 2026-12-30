@@ -95,6 +95,16 @@ class PageTests(Base):
         self.assertEqual(shown(to=today - timedelta(days=1)), set())
         self.assertEqual(shown(**{"from": "31.12.2026", "to": "x\0"}), everything)
 
+    def test_history_without_a_match_offers_everything(self):
+        self.make()
+        self.sign_in("officer")
+        url, late = reverse("history"), timezone.localdate() + timedelta(days=1)
+        for wanted in ({"from": late}, {"to": "2001-01-01"}, {"action": "Nothing"}):
+            page = self.client.get(url, wanted)
+            self.assertContains(page, "Nothing matches this filter.")
+            self.assertContains(page, f'<a href="{url}">Show everything</a>')
+            self.assertNotContains(page, "Nothing yet")
+
     def test_approving_keeps_the_filter(self):
         self.sign_in("officer")
         for sent, back in (
@@ -114,7 +124,7 @@ class PageTests(Base):
         reply = self.sign_in("staff", "wrong")
         self.assertContains(reply, "ask your administrator")
         self.sign_in("staff")
-        reply = self.client.post(reverse("case_new"), FORM | {"monthly_rent": "9e15"})
+        reply = self.client.post(reverse("case_new"), FORM | {"monthly_rent": "9000000000000000"})
         self.assertContains(
             reply, "cannot be more than 10,00,00,00,00,000.", status_code=400
         )
