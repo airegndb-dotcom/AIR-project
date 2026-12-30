@@ -17,7 +17,7 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
   });
   const open = async (data = {}, width = 1366) => {
     const c = await browser.newContext({ viewport: { width, height: 768 } }), p = await c.newPage();
-    p.setDefaultTimeout(6000); p.asked = []; p.yes = true;
+    require('./waits.js')(p); p.asked = []; p.yes = true;
     p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => { p.asked.push(d.message()); return p.yes ? d.accept() : d.dismiss(); });
     await c.route(/^https?:/, r => { outside.push(r.request().url()); return r.abort(); });
     await p.addInitScript(d => { if (!sessionStorage.started) { sessionStorage.started = 1; for (const k in d) localStorage[k] = JSON.stringify(d[k]); } }, data);

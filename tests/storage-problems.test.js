@@ -4,7 +4,7 @@ const U=()=>SHEET;
 let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c||x===undefined?'':'  '+JSON.stringify(x).slice(0,300)));};
 const tab=(p,t)=>p.click(`.tab-btn[data-tab="${t}"]`);
 const W=p=>p.waitForTimeout(550);
-async function mk(b){const c=await b.newContext({acceptDownloads:true,viewport:{width:1300,height:900}});const p=await c.newPage();p.setDefaultTimeout(6000);p.errs=[];p.dlg=[];p.net=[];
+async function mk(b){const c=await b.newContext({acceptDownloads:true,viewport:{width:1300,height:900}});const p=await c.newPage();require('./waits.js')(p);p.errs=[];p.dlg=[];p.net=[];
  p.on('pageerror',e=>p.errs.push(e.message));p.on('request',r=>{if(/^http/.test(r.url())&&!/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(r.url()))p.net.push(r.url())});p.accept=true;
  p.on('dialog',d=>{p.dlg.push(d.message());p.accept?d.accept():d.dismiss()});return p;}
 const figs=p=>p.evaluate(()=>['rentYearsBody','chargesBody','paymentsBody','summaryBody','stampSummaryBody','statGrandTotal','statTotalPayable2','slabOut'].map(i=>document.getElementById(i).innerText));
