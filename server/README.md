@@ -117,10 +117,11 @@ The rules are in `offices/rates.py`. The offline sheet only has the first schedu
 ### Reading documents
 
 Officers and staff also see an **Upload file** column in Present less Document →
-Work List. It reads a PDF, photo, scan, Word or text file (15 MB, 30 pages) and
-fills in the empty fields of that row. A field that already has a different value
-is never changed without asking, and neither is a row with another TP No. **Upload to
-new row** adds a row only when something was found in the file.
+Work List. It reads a PDF, photo, scan, Word or text file (15 MB, 30 pages, 200,000
+letters; a note says when something was left out) and fills in the empty fields of that
+row. A field that already has a different value is never changed without asking, and
+neither is a row with another TP No. **Upload to new row** adds a row only when something
+was found in the file.
 
 The reading happens on this server with `pypdfium2` and `rapidocr`. No outside
 service sees the file and it is not kept. The rules are in `offices/reader.py`.
@@ -170,8 +171,9 @@ A new page extends `base.html` (blocks `title`, `width`, `content`) and uses the
 
 `data-confirm="Question?"` and `data-confirm-text="What happens"` on a submit button ask
 first. `data-copy="#id"` on a button copies that text, and `data-filter="#table"` on a
-search box finds rows in a list that is all on the page. A new icon is added to
-`vendor/tabler-icons/icons.svg` as a `<symbol>`.
+search box finds rows in a list that is all on the page. A long form with `data-session` asks
+before typed text is lost, and `data-unsaved` on it says that the text shown is not saved.
+A new icon is added to `vendor/tabler-icons/icons.svg` as a `<symbol>`.
 
 ## Settings for a real installation
 

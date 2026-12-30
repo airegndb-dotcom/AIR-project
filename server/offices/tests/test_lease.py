@@ -4,7 +4,7 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from offices.lease import calculate, inr, percent, quantity
+from offices.lease import calculate, inr, inr_rate, percent, quantity
 
 CASES = json.loads((Path(__file__).parent / "lease_cases.json").read_text("utf-8"))
 
@@ -33,7 +33,7 @@ def as_sheet(result):
             [
                 c["label"],
                 "—" if c["extent"] is None else quantity(c["extent"]),
-                inr(c["rate"]),
+                inr_rate(c["rate"]),
                 str(c["months"]),
                 inr(c["amount"]),
             ]
@@ -57,6 +57,12 @@ class SheetMatchTests(SimpleTestCase):
         }
         for n, shown in rates.items():
             self.assertEqual(percent(n / 100), shown)
+
+    def test_a_typed_rate_keeps_its_paise(self):
+        rates = {0: "₹ 0", 2.75: "₹ 2.75", 1000: "₹ 1,000", 99.5: "₹ 99.5"}
+        rates |= {1234567.05: "₹ 12,34,567.05", 0.999: "₹ 1", 2.754: "₹ 2.75"}
+        for n, shown in rates.items():
+            self.assertEqual(inr_rate(n), shown)
 
     def test_every_figure_matches_the_sheet(self):
         self.assertGreaterEqual(len(CASES), 300)

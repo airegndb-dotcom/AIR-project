@@ -3,6 +3,7 @@ from datetime import date
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 
 from . import rates
 from .lease import PAYMENT_TYPES, inr, quantity
@@ -18,6 +19,9 @@ class LoginForm(AuthenticationForm):
         "invalid_login": "This username and password do not match, or the login has "
         "been disabled. Check both, or ask your administrator."
     }
+
+    def clean_username(self):
+        return User.normalize_username(self.cleaned_data["username"])
 
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
@@ -42,6 +46,7 @@ class NewPasswordForm(PasswordChangeForm):
         super().__init__(*args, **kwargs)
         self.fields["old_password"].label = "Current password"
         self.fields["new_password2"].label = "New password again"
+        self.fields["new_password2"].help_text = "Type the new password again."
         ask(self, old_password="your current password", new_password1="a new password")
 
     def validate_password_for_user(self, user, password_field_name=None):
@@ -284,7 +289,7 @@ class NewUserForm(forms.ModelForm):
         model = User
         fields = ["first_name", "username", "role"]
         help_texts = {
-            "username": "Letters, numbers and . _ - only. Used to sign in.",
+            "username": "Letters a to z, numbers and . _ - only. Used to sign in.",
             "role": "An officer can do everything staff can, and also approves, "
             "reopens and sees the history.",
         }
@@ -292,6 +297,13 @@ class NewUserForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         ask(self, username="a username")
+        # Django's own rule also allows @ and +, and its message says so.
+        self.fields["username"].validators = [
+            RegexValidator(
+                r"^[A-Za-z0-9._-]+\Z",
+                "Use only letters a to z, numbers and . _ - without spaces.",
+            )
+        ]
         # Shorter than in the model, so that they are not cut off on a phone.
         self.fields["role"].choices = [
             (User.OFFICER, "Officer: approves"),
@@ -301,7 +313,7 @@ class NewUserForm(forms.ModelForm):
         self.fields["role"].initial = User.STAFF
 
     def clean_username(self):
-        name = self.cleaned_data["username"].lower()
+        name = User.normalize_username(self.cleaned_data["username"])
         if User.objects.filter(username__iexact=name).exists():
             raise ValidationError("This username is already taken.")
         return name

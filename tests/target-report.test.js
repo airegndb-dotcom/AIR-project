@@ -20,7 +20,7 @@ await p.goto(SHEET);await p.click('.tab-btn[data-tab="target"]');
 
 // ---- Target report, untouched sheet ----
 let r=await dl('#trGo','empty');ok('empty sheet: report is made and is well formed',r.parts===6&&r.tables.length===3,r.parts);
-ok('file name carries the month',r.f==='Target_Report_October_2026.docx',r.f);ok('message names the file',(await p.textContent('#trMsg'))==='Report created: '+r.f);
+ok('no target: no explanation',!r.text.some(x=>/crores/.test(x)));ok('file name carries the month',r.f==='Target_Report_October_2026.docx',r.f);ok('message names the file',(await p.textContent('#trMsg'))==='Report created: '+r.f);
 ok('making the report leaves the entry view open',await p.isVisible('#targetEditView')&&!await p.isVisible('#targetReportView'));
 
 // ---- Target report, invented figures typed on the screen ----
@@ -37,6 +37,10 @@ await p.click('#generateTargetReportBtn');const g=await grids();
 ok('every row and figure matches the Target report on screen',same(r.tables.slice(1),g),[r.tables.slice(1),g]);
 ok('grand total matches the entry screen',onEdit[2]==='1,48,91,978.75'&&r.tables[1].some(x=>/^I & II/.test(x[1])&&same(x.slice(2),onEdit)),onEdit);
 ok('target and entered percentage are copied',same(r.tables[1].filter(x=>['இலக்கு','சதவீதம்'].includes(x[1])).map(x=>x.slice(2)),[['10','2','12'],['11.5','12.5','13.5']]));
+const HOW='The target (இலக்கு) is in crores of rupees. The target and the row சதவீதம் are as typed. The last row is worked out: revenue ÷ target.';
+ok('the unit of the target and the two percentages are explained',r.text.includes(HOW)&&await p.textContent('#targetReportView .tr-note')===HOW,r.text);
+{const n=x=>Number(x.replace(/[,%]/g,'')),t=r.tables[1],row=w=>t.find(x=>x[1]&&x[1].startsWith(w)).slice(2).map(n),[money,target,done]=['I & II','இலக்கு','அடைந்த'].map(row);
+ok('the percentage can be worked out by hand',done.every((x,i)=>Math.abs(money[i]/1e7/target[i]*100-x)<0.0051)&&Math.abs(money[0]+money[1]-money[2])<0.001,[money,target,done]);}
 ok('rows of each table have one width',r.widths.every(w=>w===1),r.widths);
 ok('<, & and quotes kept in category name',r.tables[1].some(x=>x[1]===NAME&&x[4]==='46,200'));
 ok('<, & and quotes kept in office and reference',r.text.includes('சார்பதிவாளர் அலுவலகம், '+SRO+'.')&&r.text.includes('எண். 12/2026 <&">'));

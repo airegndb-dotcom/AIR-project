@@ -34,6 +34,11 @@ class User(AbstractUser):
             )
         ]
 
+    @classmethod
+    def normalize_username(cls, username):
+        """Names are stored, looked up and locked in this one form."""
+        return super().normalize_username(username).strip().lower()
+
     @property
     def is_admin(self):
         return self.role == self.ADMIN
@@ -169,6 +174,9 @@ class RateSchedule(models.Model):
     version = models.PositiveIntegerField(default=1)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    changed_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="+"
+    )
     published_by = models.ForeignKey(
         User, on_delete=models.PROTECT, null=True, related_name="+"
     )
