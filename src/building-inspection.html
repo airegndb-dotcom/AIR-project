@@ -691,6 +691,7 @@ function buildReport(){
     <tr><th>Extent (sq.ft)</th><th>Guideline value (₹/sq.ft)</th><th>Land value (₹)</th><th>Built-up area (sq.ft)</th><th>Building value (₹)</th><th>Total value (₹)</th></tr>
     <tr><td class="n">${ar(S.ext)}</td><td class="n">${inr(S.gv)}</td><td class="n">${inr(S.land,0)}</td><td class="n">${ar(S.area)}</td><td class="n">${inr(S.bldg,0)}</td><td class="n"><b>${inr(S.total,0)}</b></td></tr>
   </table>
+  ${shareInfo().f!==1?`<div class="formula valnote">The land, building and total values here are for the share of ${shareInfo().txt.replace(" share","")}. The full values are ₹ ${inr(S.landFull,0)} and ₹ ${inr(S.bldgFull,0)}.</div>`:""}
   <h3 class="rh">Building components</h3>
   <table>
     <colgroup><col style="width:4%"><col style="width:12%"><col style="width:16%"><col style="width:17%"><col style="width:9%"><col style="width:5%"><col style="width:9%"><col style="width:5%"><col style="width:10%"><col style="width:13%"></colgroup>
@@ -708,7 +709,7 @@ function buildReport(){
   <tr><td><b>Total</b></td><td class="n"><b>${inr(S.total,0)}</b></td><td class="n${lowFlags(S).tot?" low":""}"><b>${inr(S.doc,0)}</b></td></tr></table>
   ${S.short?`<table class="chk">${feeRows(S).map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join("")}
   <tr><td colspan="2">Rupees ${words(S.pay)} Only</td></tr></table>`:`<table class="chk"><tr><td><b>Calculation is correct. Return the document to the party.</b></td></tr></table>`}`:""}
-  <div class="formula">Depreciated rate = Rate × (1 − r/100)<sup>n</sup>, where n is the age of the building in years and r is the rate of depreciation in %.</div>
+  <div class="formula">Depreciated rate = Rate × (1 − r/100)<sup>n</sup>, where n is the age of the building in years and r is the rate of depreciation in %. Each value is worked out in full and rounded only when it is printed.</div>
   <div class="signed"><div><div class="line"></div>Signed by<br><b>${SIGNED.name}</b><br>${SIGNED.title}<br>${SIGNED.office}</div></div>`;
 }
 
@@ -1150,8 +1151,9 @@ document.addEventListener("wheel",e=>{
     const nm=(r,i)=>`${i+1}${r.desc?" ("+expandDesc(r.desc)+")":""}`,list=f=>rows.map((r,i)=>f(r)?nm(r,i):"").filter(Boolean).join(", ");
     if(!rows.length)p.push("No building component is entered.");
     const a=list(r=>!(parseFloat(r.area)>0)),g=list(r=>r.age===""),l=list(r=>r.type==="lig"&&calc(r).area>1500);
-    if(a)p.push(`Component ${a}: area is not entered, so the value is 0.`);
+    if(a)p.push(`Component ${a}: area is not entered or not above 0, so the value is 0.`);
     if(g)p.push(`Component ${g}: age is not entered, so no depreciation is applied.`);
+    const o=list(r=>parseFloat(r.age)<0);if(o)p.push(`Component ${o}: age is below zero and is counted as 0.`);
     if(l)p.push(`Component ${l}: LIG type above 1500 sq.ft. Consider HIG.`);
     if($("#f_share").checked&&(!shareInfo().ok||$("#f_sn").value===""||$("#f_sd").value===""))p.push("Share is ticked but the fraction is missing or not valid, so the full value is used.");
     const L=$("#f_dland").value!=="",B=$("#f_dbldg").value!=="";
@@ -1167,6 +1169,7 @@ document.addEventListener("wheel",e=>{
     b+=W.table(info,{w:[3000,6638],label:1});
     if(pts.length)b+=W.para("Points to check before using this report","Heading1")+pts.map(W.bullet).join("");
     b+=W.para("1. Valuation","Heading1")+W.table(grid(R.querySelector("table.val")),{w:[1300,1700,1700,1500,1700,1738],num:[1,2,3,4,5],head:1});
+    if(R.querySelector(".valnote"))b+=W.para("")+W.para(T(R.querySelector(".valnote")));
     const comp=[...R.querySelectorAll("table")].find(t=>t.tFoot),c=grid(comp);
     b+=W.para("2. Building components","Heading1")+W.table(c,{w:[400,1100,1380,1330,1120,560,960,520,960,1308],num:[4,5,6,7,8,9],head:1,total:[c.length-1],keepEnd:1,sz:16});
     b+=W.para("3. Total value, stamp duty and registration fee","Heading1");
@@ -1178,7 +1181,7 @@ document.addEventListener("wheel",e=>{
       const v=grid(chk[0]);b+=W.table(v,{w:[4038,2800,2800],num:[1,2],head:1,total:[v.length-1]})+W.para("");
       const f=grid(chk[1]);b+=f.length>1?W.table(f,{w:[6038,3600],num:[1],total:f.map((r,i)=>/^(Compounding fee|Total payable)/.test(r[0])?i:-1)}):W.para(f[0][0]);
     }
-    b+=W.para("")+W.para(inner(R.querySelector(".formula")," "))+W.para("")+W.lead("");
+    b+=W.para("")+W.para(inner(R.querySelector(".formula:not(.valnote)")," "))+W.para("")+W.lead("");
     const s=inner(R.querySelector(".signed"),"\u0001").split("\u0001");s.forEach((x,i)=>b+=(i<s.length-1?W.lead:W.para)(x));
     return{b,pts};
   }

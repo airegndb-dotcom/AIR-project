@@ -10,7 +10,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-from .lease import inr, quantity
+from .lease import inr, inr_rate, quantity
 
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
@@ -131,7 +131,7 @@ def build(case):
             (
                 x["label"],
                 "—" if x["extent"] is None else quantity(x["extent"]),
-                inr(x["rate"]),
+                inr_rate(x["rate"]),
                 x["months"],
                 inr(x["amount"]),
             )

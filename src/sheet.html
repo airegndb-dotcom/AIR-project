@@ -865,6 +865,7 @@
         <div class="value" id="statTotalPayable2">₹ 0</div>
       </div>
     </div>
+    <div class="note" id="stampDateNote" role="status" hidden></div>
 
     <div class="card">
       <h2>Applicable Slab</h2>
@@ -883,7 +884,7 @@
       </div>
       <div class="note info">
         Stamp Duty is the full slab percentage of Grand Total (not capped). Registration Fee is 1% in every slab,
-        Subject To Maximum ₹40,000. Based on the Lease Term entered on the Lease Calculation tab.
+        Subject To Maximum ₹40,000. Based on the lease term that the Lease Calculation tab uses.
       </div>
       <div class="note info">
         A separate Stamp Duty of 2.4% applies on any Bank Guarantee amount the Lessee gives the Lessor (added under
@@ -1254,7 +1255,7 @@
           </div>
 
           <h3 class="sub">Reference Metrics</h3>
-          <div class="note info">These two rows (இலக்கு / Target and சதவீதம் / Percentage) don't follow the இந்த மாதம் வரை = சென்ற மாதம் முடிய + இம் மாதம் pattern in the source file, so all three of their figures are entered independently rather than computed.</div>
+          <div class="note info">These two rows (இலக்கு / Target and சதவீதம் / Percentage) don't follow the இந்த மாதம் வரை = சென்ற மாதம் முடிய + இம் மாதம் pattern in the source file, so all three of their figures are entered independently rather than computed. The target is in crores of rupees.</div>
           <div class="tablewrap">
             <table>
               <thead><tr><th>Metric</th><th class="num">சென்ற மாதம் முடிய</th><th class="num">இம் மாதம்</th><th class="num">இந்த மாதம் வரை</th></tr></thead>
@@ -1948,6 +1949,12 @@
     var out = '₹ ' + formatted;
     return neg ? '-' + out : out;
   }
+  // A rate as it was typed: up to 2 decimals and no needless zeros. ₹ 2.75, ₹ 1,000.
+  function inrRate(n){
+    var paise = Math.round(Math.abs(n) * 100), part = paise % 100;
+    if (paise > 1e15) return inr(n);
+    return (n < 0 && paise ? '-' : '') + inr(Math.floor(paise / 100)) + (part ? '.' + ('0' + part).slice(-2).replace(/0$/, '') : '');
+  }
   function num(n){
     return n.toLocaleString('en-IN');
   }
@@ -2180,10 +2187,13 @@
 
     document.getElementById('periodMonthsOut').textContent =
       periodMonths + ' months' + (periodDays > 0 ? ' + ' + periodDays + ' days' : '');
-    var dateNote = document.getElementById('leaseDateNote'), dateProblem = leaseDateProblem();
-    dateNote.textContent = dateProblem ? '⚠ ' + dateProblem : '';
-    dateNote.hidden = !dateProblem;
-    dateNote.classList.toggle('info', !val('inStartDate') && !val('inEndDate')); // red only when a date is wrong
+    var dateProblem = leaseDateProblem();
+    ['leaseDateNote', 'stampDateNote'].forEach(function(id){
+      var dateNote = document.getElementById(id);
+      dateNote.textContent = dateProblem ? '⚠ ' + dateProblem : '';
+      dateNote.hidden = !dateProblem;
+      dateNote.classList.toggle('info', !val('inStartDate') && !val('inEndDate')); // red only when a date is wrong
+    });
 
     // Year-by-year rent escalation. A day-rate of monthly/30 prorates any
     // leftover days in a partial final year (e.g. the 27 days in 5y 10m 27d).
@@ -2231,7 +2241,7 @@
       var tr = document.createElement('tr');
       tr.innerHTML = '<td>'+c.item+'</td>'+
         '<td class="num">'+(c.extent === null ? '—' : num(c.extent))+'</td>'+
-        '<td class="num">'+inr(c.rate)+'</td>'+
+        '<td class="num">'+inrRate(c.rate)+'</td>'+
         '<td class="num">'+c.months+'</td>'+
         '<td class="num">'+inr(c.amount)+'</td>';
       chargesBody.appendChild(tr);
@@ -3285,6 +3295,8 @@
       html += '<tr class="tr-total"><td></td><td>அடைந்த சதவீதம் (live)</td><td class="num">'+pctCell(data.achieved.v1)+'</td><td class="num">'+pctCell(data.achieved.v2)+'</td><td class="num">'+pctCell(data.achieved.v3)+'</td></tr>';
     }
     html += '</tbody></table>';
+    if (data.achieved && [data.target, data.enteredPct].some(function(x){ return x.v1 || x.v2 || x.v3; }))
+      html += '<div class="tr-note">The target (இலக்கு) is in crores of rupees. The target and the row சதவீதம் are as typed. The last row is worked out: revenue ÷ target.</div>';
 
     html += '<table><thead><tr><th class="sno">வ.எண்</th><th>பதிவான ஆவணங்கள் எண்ணிக்கை</th><th class="num">சென்ற மாதம் முடிய</th><th class="num">இம் மாதம்</th><th class="num">இந்த மாதம் வரை</th></tr></thead><tbody>';
     html += reportRows(data.docsBooks);
@@ -4956,7 +4968,7 @@
   function $(i){return document.getElementById(i);}
   function txt(e){return e?e.textContent.replace(/\s+/g,' ').trim():'';}
   function v(i){return $(i).value.trim();}
-  function rs(i){return inr(parseFloat(v(i))||0);}
+  function rs(i){return inrRate(parseFloat(v(i))||0);}
   function dmy(s){var p=s.split('-');return p.length===3?p[2]+'-'+p[1]+'-'+p[0]:'Not entered';}
   function rows(id){return [].map.call($(id).rows,function(r){return [].map.call(r.cells,txt);});}
   function esc(t){return String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -5018,10 +5030,11 @@
       ['Lease extent',num(parseFloat(v('inLeaseExtent'))||0)+' sq. ft'],['Monthly rent',rs('inMonthlyRent')],
       ['Escalation',(v('inEscalation')||'0')+'% every '+(v('inEscInterval')||'1')+' '+unit],
       ['Maintenance',fixed?rs('inMaintFixed')+' per month (fixed)':rs('inMaintRate')+' per sq. ft per month'],
-      ['Service tax',(v('inServiceTax')||'0')+'%']],{w:[3000,6638],label:1});
+      ['Service tax',(v('inServiceTax')||'0')+'% of the rent and parking']],{w:[3000,6638],label:1});
     b+=para('2. Rent calculation','Heading1');
     var r=rows('rentYearsBody');r.unshift(['Year','Escalation','Monthly Rent','Months','Days','Annual Rent']);r.push(['Total Rent',txt($('totalRentOut'))]);
     b+=table(r,{w:[2038,1300,2000,1100,1000,2200],num:[1,2,3,4,5],head:1,total:[r.length-1]});
+    b+=para('')+para('Annual rent = monthly rent \u00d7 months + monthly rent \u00f7 30 \u00d7 days. Amounts are worked out in full and then shown in whole rupees.');
     b+=para('3. Other charges','Heading1');
     b+=table([['Item','Extent / Count','Rate','Months','Amount']].concat(rows('chargesBody')),{w:[4238,1400,1300,1000,1700],num:[1,2,3,4],head:1});
     b+=para('4. Deposits and other payments','Heading1');
@@ -5118,17 +5131,22 @@
     function sonsKids(p){return p.sex==='F'?0:p.chain[0].heirs.sons+p.chain[0].heirs.daughters;}
     /* Muslim law: children of sons stand in only when no child is alive. Otherwise a note under the shares explains it. */
     var stand=I.kids.every(function(k){return !k.alive;})&&kids.some(sonsKids);
-    function takers(p){return law!=='muslim'?branchRecipients(law,p,g):stand?sonsKids(p):1;}
+    function takers(p){return law!=='muslim'?branchRecipients(law,p,g):stand?sonsKids(p):null;}
     if(ex.length)out.push('Still example figures: '+ex.join(', ')+'.');
     if(!v('heirPurchaserName'))out.push('The name of the deceased owner is not entered.');
     if(!dod)out.push('The owner\u2019s date of death is not entered'+(dead.length?', so the order of deaths cannot be checked.':'.'));
     if(badDate(dod))out.push('The owner\u2019s date of death cannot be right: '+dmy(dod)+'.');
-    add(ended.filter(function(p){return p.sex;}),
+    add(ended.filter(function(p){return p.sex&&!takers(p);}),
       'marked deceased, but no heirs are entered. This branch is counted as 0 heirs and has no share in the table.',
       'marked deceased, but no heirs are entered. These branches are counted as 0 heirs and have no share in the table.');
     add(kids.filter(function(p){return ended.indexOf(p)<0&&takers(p)===0;}),
       'heirs are entered and counted, but none of them takes a share under the selected law, so this branch is not in the share table.',
       'heirs are entered and counted, but none of them takes a share under the selected law, so these branches are not in the share table.');
+    kids.forEach(function(p){
+      var n=effectiveHeirCount(p.chain),t=takers(p),later=p.chain.length>1&&p.chain[1].died;
+      if(t&&t!==n)add([p],n+(n===1?' heir is':' heirs are')+' counted in the list of legal heirs, but '+
+        (later?'the share table counts the children of this son: '+t+'.':'only '+t+' of them '+(t===1?'takes':'take')+' a share under the selected law.'));
+    });
     add(dead.filter(function(p){return !p.sex;}),
       'marked \u201cSurviving\u201d and also marked deceased. The share table treats this person as surviving.',
       'marked \u201cSurviving\u201d and also marked deceased. The share table treats them as surviving.');
@@ -5208,6 +5226,7 @@
       var bold=[];
       var d=[].map.call(t.rows,function(r,k){if(/tr-(section-head|total|grand)/.test(r.className))bold.push(k);return [].map.call(r.cells,txt);});
       b+=head(['1. Revenue','2. Documents registered'][i])+table(d,{w:[950,3438,1750,1750,1750],num:[2,3,4],head:1,keepEnd:1,total:bold});
+      if(!i&&q('.tr-note'))b+=W.para('')+W.para(q('.tr-note'));
     });
     return b+sign([].filter.call(v.querySelector('.tr-signature').childNodes,function(n){return n.nodeType===3;}).map(txt));
   }

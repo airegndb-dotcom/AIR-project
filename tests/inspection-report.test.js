@@ -11,6 +11,11 @@ await p.click('.tab-btn[data-tab="buildInsp"]');await p.waitForFunction(()=>{con
 const set=o=>f.evaluate(o=>{doReset();setDoc(o.doc||'');for(const k in o.f)$('#f_'+k).value=o.f[k];if(o.share){$('#f_share').checked=true;$('#shareBox').hidden=false;}$('#f_street').dataset.cls=o.cls||'';rows=o.rows.map(r=>({...newRow(),...r}));render();},o);
 const run=async n=>{const fn=await dl(f.locator('#wordBtn'),n);const t=text(OUT+'inspection-report_'+n+'.docx'),L=t.split('\n').join(' ').replace(/\s+/g,' ');
  const parts=await f.evaluate(()=>{buildReport();const o=[],w=document.createTreeWalker($('#report'),NodeFilter.SHOW_TEXT);while(w.nextNode()){const x=w.currentNode.textContent.replace(/\s+/g,' ').trim();if(x&&w.currentNode.parentNode.tagName!=='SUP')o.push(x);}return o;});
+ // The sums, worked out again from the printed figures.
+ const sums=await f.evaluate(()=>{const g=t=>[...t.rows].map(r=>[...r.cells].map(c=>Number(c.textContent.replace(/\(.*/,'').replace(/[,%₹\s]/g,'')))),v=g(document.querySelector('#report table.val'))[1],c=g([...document.querySelectorAll('#report table')].find(t=>t.tFoot)),rows=c.slice(1,-1),near=(a,b,s)=>Math.abs(a-b)<=s,share=shareInfo().f;
+  const note=(document.querySelector('.valnote')||{textContent:''}).textContent.replace(/,/g,''),full=c[c.length-1].at(-1);
+  return near(v[2]+v[4],v[5],0)&&near(v[0]*v[1]*share,v[2],1)&&near(full*share,v[4],1)&&rows.every(r=>near(r[4]*r[8],r[9],r[4]*0.005+1))&&near(rows.reduce((a,r)=>a+r[9],0),full,0)&&(share===1?!note:note.includes('for the share of '+shareInfo().txt.split(' ')[0]+'.')&&note.includes('and ₹ '+full+'.'));});
+ ok(n+': the sums can be done by hand from what is printed',sums);
  const miss=parts.filter(x=>!L.includes(x));ok(n+': every text on the printed report ('+parts.length+') is in Word',!miss.length,miss);return {t,fn,m:await f.textContent('#saveMsg')};};
 const base={date:'2026-05-10',village:'PADI',street:'டெஸ்ட் ST & <Rd>',gv:'7,100',extent:'1200',nature:'sale',loc:'0'};
 const R=[{desc:'G',area:'850',age:'10'},{desc:'1',area:'400.5',age:'5'}];
@@ -34,6 +39,8 @@ for(const [k,values] of Object.entries({extent:['1e15','1e21','1e300','-5','-1e3
  for(let i=0;!no&&!saved&&i<250;i++)await p.waitForTimeout(20);p.off('download',seen);
  if(saved)await saved.saveAs(OUT+'inspection-report_odd.docx');const t=saved?text(OUT+'inspection-report_odd.docx'):'';
  if(v[0]==='-'&&(k==='extent'||k==='sn'))ok('odd input, '+k+' '+v+': below zero is said',t.includes('Below zero, and used as entered: '+(k==='sn'?'share':'extent')+'.'),t.slice(0,900));
+ if(k==='age'&&v==='-5')ok('age below zero is said',/Component 1 \(.*\): age is below zero and is counted as 0\./.test(t),t.slice(0,900));
+ if(k==='area'&&v==='-1')ok('area below zero is said',/area is not entered or not above 0/.test(t),t.slice(0,900));
  if(k==='sn'&&v==='-1')ok('a total below zero is written in words',/\(Rupees Minus Eighteen Lakh Seventy Six Thousand Six Only\)/.test(t),t.match(/Rupees.*/g));
  ok('odd input, '+k+' '+v,saved?!/NaN|Infinity|∞|undefined/.test(t):no,[said,t.match(/.{0,60}(NaN|Infinity|∞|undefined).{0,20}/g)]);
 }

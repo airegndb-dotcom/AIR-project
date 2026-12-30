@@ -580,7 +580,7 @@ def records(request):
         if item.area == sheetstore.INSPECTION:
             item.figures = figures_note(item.data, schedules, withdrawn)
         elif item.area == sheetstore.RECORD and item.data["tab"] == "lease":
-            item.figures = dates_note(item.data)
+            item.figures = lease_note(item.data)
     return render(
         request,
         "records.html",
@@ -635,24 +635,52 @@ def back_to_records(request):
 NOT_FOLLOWED = "The figures do not follow the dates."
 
 
-def dates_note(data):
-    """Without two dates in the right order, the sheet goes on with an earlier term."""
+def lease_note(data):
+    """What to check in a lease saved from the sheet: its dates and example figures."""
     fields = json.loads(data["text"])["d"].get("f")
     fields = fields if isinstance(fields, dict) else {}
+    left = ", ".join(lease_examples(fields))
+    examples = f"Still example figures: {left}." if left else ""
+    return " ".join(note for note in (dates_note(fields), examples) if note)
+
+
+def lease_examples(fields):
+    """leaseExamples() of the sheet, with the starting values in its ORIGINAL."""
+    by_extent = fields.get("inMaintMode") == "extent"
+    left = []
+    for name, value, label, used in (
+        ("inLeaseExtent", 8, "Lease Extent", by_extent),
+        ("inMonthlyRent", 197966, "Monthly Rent", True),
+        ("inMaintRate", 1555, "Maintenance Rate", by_extent),
+    ):
+        try:
+            if used and float(fields.get(name) or 0) == value:
+                left.append(label)
+        except (TypeError, ValueError):
+            pass  # not a number, so not the example
+    return left
+
+
+def dates_note(fields):
+    """Without two dates in the right order, the sheet goes on with an earlier term."""
     start, end = (str(fields.get(n) or "") for n in ("inStartDate", "inEndDate"))
-    if bool(start) != bool(end):
+    if not start and not end:
+        return "The start and end dates are not entered. " + NOT_FOLLOWED
+    if not start or not end:
         missing = "end" if start else "start"
         return f"The {missing} date is missing, so the figures do not follow the dates."
     # The limits of the sheet: yearFits() and MAX_TERM. A year can have five digits.
     for name, day in (("start", start), ("end", end)):
-        if day and not "1900" <= day[:-6] <= "9999" or len(day) > 10:
+        if not "1900" <= day[:-6] <= "9999" or len(day) > 10:
             return f"The year of the {name} date cannot be right. " + NOT_FOLLOWED
     if end < start:
         return "The end date is before the start date, so the figures are wrong."
     try:
-        years = term(date.fromisoformat(start), date.fromisoformat(end))[0]
-    except (ValueError, OverflowError):  # no dates, or the last day of 9999
-        return ""
+        # The calendar repeats every 400 years, and Python has no day after 9999.
+        days = [date.fromisoformat(day) for day in (start, end)]
+        years = term(*(day.replace(year=day.year - 400) for day in days))[0]
+    except ValueError:
+        return "The dates cannot be used. " + NOT_FOLLOWED
     if years > 999:
         return "The dates give a term of more than 999 years. " + NOT_FOLLOWED
     return ""

@@ -85,6 +85,20 @@ const dmy = iso => iso.split('-').reverse().join('/');
     ].filter(Boolean);
   };
 
+  // Works the report out again from its own printed figures.
+  const agrees = (tables, s, points) => {
+    const family = s.family ? tables[1] : null, shares = s.shares ? tables.at(-1) : null, part = t => { const [a, b = 1] = t.split(' ')[0].split('/').map(Number); return a / b; };
+    if (family && (family.slice(1, -1).reduce((a, r) => a + Number(r[3]), 0) !== Number(family.at(-1)[1]) || !s.count.startsWith(family.at(-1)[1] + ' legal heir'))) return false;
+    if (!shares) return true;
+    const rows = shares.slice(1, -1), value = Number(s.typed.heirPropVal);
+    if (Math.abs(rows.reduce((a, r) => a + part(r[3]), 0) - 1) > 1e-9) return false;
+    if (value && !rows.every(r => Math.abs(part(r[3]) * value - Number(r[5].replace(/[₹,\s]/g, ''))) <= 0.5)) return false;
+    return rows.every(r => {
+      const branch = r[1].match(/^((?:Son|Daughter) \d+) \(deceased\) → (\d+)/); if (!branch) return true;
+      return family.find(x => x[1].startsWith(branch[1] + ' of '))[3] === branch[2] || points.some(x => x.startsWith(branch[1]) && x.includes(`only ${branch[2]} of them`));
+    });
+  };
+
   // Makes the report and compares all of it with the screen: every table, and every line in its order.
   // nobody: what stands in place of an empty list of heirs.
   const report = async (name, points, nobody = 'No heirs are entered.') => {
@@ -105,6 +119,7 @@ const dmy = iso => iso.split('-').reverse().join('/');
     ok(`${name}: every line, in order`, same(r.text, lines), [r.text, lines]);
     const widths = [WIDTHS.info, ...(s.family ? [WIDTHS.family] : []), ...(s.shares ? [s.shares[0].length === 6 ? WIDTHS.amounts : WIDTHS.shares] : [])];
     ok(`${name}: widths of the tables`, same(r.tables.map(t => t.columns), widths) && r.tables.every(t => t.widths.every(w => w === 9638)), r.tables.map(t => [t.columns, t.widths]));
+    ok(`${name}: the counts and the shares agree, or a point says why not`, agrees(tables, s, points), [tables, points]);
     const counted = points.length ? `. ${points.length} point${points.length > 1 ? 's' : ''} to check, listed in the report.` : '';
     ok(`${name}: the points are counted beside the button`, message === `Report created: ${d.suggestedFilename()}${counted}`, message);
     return { text: r.text, tables, s, file: d.suggestedFilename() };
@@ -148,9 +163,13 @@ const dmy = iso => iso.split('-').reverse().join('/');
   const left = await p.evaluate(() => document.querySelector('#heir .exampleNote').lastChild.textContent);
   ok('sample: the tab and the report name the same example entries', r.text.includes('•Still example figures: ' + left.replace('Not changed yet: ', '')), left);
 
+  // Under some laws the widow of a son who died takes nothing, but the list counts her.
+  const only = (who, n, some) => `${who}: ${n} heirs are counted in the list of legal heirs, but only ${some} of them take${some === 1 ? 's' : ''} a share under the selected law.`;
+  const RAVI = only('Son 2 (Ravi)', 3, 2);
+
   // ---- Every law, and a family worked out by hand ----
   for (const heirLaw in LAWS) {
-    r = await make(heirLaw, [], { ...FAMILY, f: { heirLaw } });
+    r = await make(heirLaw, heirLaw === 'isa' ? [RAVI] : [], { ...FAMILY, f: { heirLaw } });
     if (heirLaw !== 'hindu') continue;
     ok('file name', r.file === 'Legal_Heir_Report_LH_12_2026.docx', r.file);
     ok('worked out by hand: heirs', same(r.tables[1], [
@@ -167,12 +186,12 @@ const dmy = iso => iso.split('-').reverse().join('/');
 
   // ---- The first table ----
   const woman = { heirLaw: 'isa', heirQ1: 'Mother' };
-  r = await make('top full', [], { ...FAMILY, f: { ...woman, heirPropVal: '1234567.5' } });
+  r = await make('top full', [RAVI], { ...FAMILY, f: { ...woman, heirPropVal: '1234567.5' } });
   ok('top table: worked out by hand', same(r.tables[0].slice(1), [
     ['Document / Reference No.', 'LH/12/2026'], ['Property', 'Plot 4, Padi'], ['Deceased owner (purchaser)', 'ராமசாமி & <Sons> "R" (Mother)'], ['Date of death', '10/05/2024'],
     ['Governing law', LAWS.isa], ['Legal Heir Certificate', 'Available'], ['Property value', '₹ 12,34,567.5'],
   ]), r.tables[0]);
-  r = await make('top empty', ['The name of the deceased owner is not entered.', 'The owner’s date of death is not entered, so the order of deaths cannot be checked.'],
+  r = await make('top empty', ['The name of the deceased owner is not entered.', 'The owner’s date of death is not entered, so the order of deaths cannot be checked.', RAVI],
     { ...FAMILY, f: { ...woman, heirQ3: 'No', heirPropVal: '', hrRef: '', hrProp: '', heirPurchaserName: '', heirPurchaserDod: '' } });
   ok('top table: gaps are said, and empty lines are left out', same(r.tables[0].slice(1), [
     ['Deceased owner (purchaser)', 'Name not entered (Mother)'], ['Date of death', 'Not entered'], ['Governing law', LAWS.isa], ['Legal Heir Certificate', 'Not yet available'],
@@ -198,6 +217,18 @@ const dmy = iso => iso.split('-').reverse().join('/');
   await make('muslim: heirs of children who died', [
     'Daughter 1 (Meena): heirs are entered and counted, but none of them takes a share under the selected law, so this branch is not in the share table.',
   ], { f: { heirLaw: 'muslim' }, sons: [['Ravi', ['2019-01-01', { sons: 1 }]]], daughters: [['Meena', ['2019-01-01', { sons: 2 }]]] });
+
+  // ---- Heirs who are counted, but do not all take a share ----
+  const CHILDREN = { sons: [['Kumar']], daughters: [['Meena', ['2019-01-01', { wife: 1, sons: 2 }]]] };
+  for (const heirLaw of ['hindu', 'isa', 'parsi']) await make(`husband of a daughter who died, ${heirLaw}`, [only('Daughter 1 (Meena)', 3, 2)], { ...CHILDREN, f: { heirLaw } });
+  await make('husband and one son', [only('Daughter 1 (Meena)', 2, 1)], { daughters: [['Meena', ['2019-01-01', { wife: 1, sons: 1 }]]], sons: [['Kumar']] });
+  await make('widow of a son, mother owned it', [only('Son 1 (Ravi)', 3, 2)], { f: { heirQ1: 'Mother' }, sons: [['Ravi', ['2019-01-01', { wife: 1, sons: 2 }]], ['Kumar']] });
+  await make('muslim: widow of a son, no child alive', [only('Son 1 (Ravi)', 3, 2)], { f: { heirLaw: 'muslim' }, sons: [['Ravi', ['2019-01-01', { wife: 1, sons: 2 }]]] });
+  await make('muslim: a child is alive', [], { ...CHILDREN, f: { heirLaw: 'muslim' } });
+  await make('muslim: two generations', ['Son 1 (Ravi): 3 heirs are counted in the list of legal heirs, but the share table counts the children of this son: 2.'],
+    { f: { heirLaw: 'muslim' }, sons: [['Ravi', ['2019-01-01', { sons: 2 }], ['2020-02-01', { wife: 1, sons: 2 }]]] });
+  await make('muslim: a later generation without heirs', ['Son 1 (Ravi): 0 heirs are counted in the list of legal heirs, but the share table counts the children of this son: 2.'],
+    { f: { heirLaw: 'muslim' }, sons: [['Ravi', ['2019-01-01', { sons: 2 }], ['2020-02-01', {}]]] });
 
   // ---- Example names count in the Rough view too, where they are also printed ----
   await make('example names in the rough view', ["Still example figures: Purchaser's Name, Wife, Son 1, Daughter 1."],
