@@ -62,11 +62,24 @@ function token(form) {
 // would open in place of the form, and everything typed would be lost.
 function keepTyped(form) {
   const notSent = document.getElementById('not-sent');
+  const say = text => {
+    notSent.hidden = !text; notSent.textContent = text;
+    if (text) document.querySelectorAll('.msg.success').forEach(x => x.remove()); // an older "saved"
+  };
   let checking = false, checked = false, leaving = false;
   form.addEventListener('submit', async e => {
     if (checked) { token(form); checked = false; return; }
     e.preventDefault(); e.stopPropagation();
     if (checking) return;
+    // A box that the browser cannot read is sent as an empty one, so it stops here.
+    const wrong = [...form.elements].filter(x => x.validity && (x.validity.badInput || x.validity.customError));
+    form.querySelectorAll('[data-stopped]').forEach(x => { x.removeAttribute('data-stopped'); x.removeAttribute('aria-invalid'); });
+    if (wrong.length) {
+      form.dispatchEvent(new Event('stopped'));
+      wrong.forEach(x => { x.setAttribute('aria-invalid', 'true'); if (x.validity.badInput) x.dataset.stopped = ''; });
+      say(`Nothing was saved. ${wrong[0].validity.customError ? wrong[0].validationMessage : 'This date is not complete: ' + (wrong[0].labels[0]?.textContent.trim() || 'the marked box') + '.'}`);
+      wrong[0].focus(); return;
+    }
     checking = true;
     let problem = '';
     try {
@@ -75,7 +88,7 @@ function keepTyped(form) {
       else if (answer.status === 403) problem = 'Someone else has signed in on this browser. Sign in again with your own login in another tab, then press Save.';
     } catch { problem = 'There is no connection to the server. Nothing was saved yet. Check it, then press Save again.'; }
     checking = false;
-    notSent.hidden = !problem; notSent.textContent = problem;
+    say(problem);
     if (!problem) { checked = true; form.requestSubmit(e.submitter); }
   });
   form.addEventListener('input', e => { if (e.target.name) form.dataset.unsaved = ''; }); // not "Only changed rates"
@@ -146,8 +159,9 @@ if (form) {
   let timer, latest = 0;
   const show = () => {
     const fixed = form.elements.maint_mode.value === 'fixed';
-    form.elements.maint_fixed.closest('.field').hidden = !fixed;
-    form.elements.maint_rate.closest('.field').hidden = fixed;
+    // One that is wrong stays in view, or saving would be refused for a box that nobody sees.
+    const field = (name, used) => { const box = form.elements[name]; box.closest('.field').hidden = !used && box.getAttribute('aria-invalid') !== 'true'; };
+    field('maint_fixed', fixed); field('maint_rate', !fixed);
   };
   // The total stays in view beside the save button.
   const total = () => {
@@ -158,7 +172,6 @@ if (form) {
   };
   const refresh = async () => {
     const mine = ++latest;
-    if (!form.elements.start_date.value || !form.elements.end_date.value) return;
     let html = '<p class="err">Could not update the figures. Check your connection, or sign in again.</p>';
     token(form);
     try {
@@ -167,8 +180,15 @@ if (form) {
     } catch { /* shows the message above */ }
     if (mine !== latest) return;
     result.innerHTML = html; // our own server's escaped template
-    total();
+    // The boxes named there are marked, and the others are not any more.
+    const wrong = [...result.querySelectorAll('.err a')].map(a => a.hash.slice(1));
+    for (const box of form.querySelectorAll('[inputmode]')) {
+      const bad = wrong.includes(box.id);
+      if (bad) box.setAttribute('aria-invalid', 'true'); else box.removeAttribute('aria-invalid');
+    }
+    show(); total();
   };
+  const number = () => document.querySelectorAll('#payments [name=pay_amount]').forEach((x, i) => { x.id = 'pay-' + (i + 1); });
   const later = () => { show(); clearTimeout(timer); timer = setTimeout(refresh, 300); };
   keepTyped(form);
   form.addEventListener('input', later);
@@ -182,8 +202,11 @@ if (form) {
       row.remove();
       (next?.querySelector('.remove') || document.getElementById('add-pay')).focus();
     } else return;
+    number();
     form.dataset.unsaved = ''; later();
   });
+  // A box that holds 0 is replaced by typing, wherever it is clicked: never 50000 for 5000.
+  for (const type of ['focusin', 'click']) form.addEventListener(type, e => { if (e.target.inputMode === 'decimal' && e.target.value === '0') e.target.select(); });
   show();
   total();
   refresh();
@@ -203,31 +226,32 @@ if (signIn) {
 // Building rates: shows each change while typing. The server works it out again (rates.py, note).
 const rates = document.getElementById('rates');
 if (rates) {
-  const boxes = [...rates.querySelectorAll('input[data-old]')];
+  const boxes = [...rates.querySelectorAll('input[data-old]')], rule = new RegExp(rates.dataset.number, 'i');
+  // The number in a text, or NaN. The rule comes from the server (amounts.py), so both read the same.
+  const read = text => { const m = rule.exec(text.trim()); return m ? +((m[1] && '-') + m[2].replace(/[^0-9]/g, '') + (m[3] || '')) : NaN; };
   const note = (now, old) => {
     if (now === old) return 'No change';
     const by = Math.abs(now - old), sign = now > old ? '+' : '−', tenths = Math.floor((by * 2000 + old) / (2 * old));
     return `${sign}₹ ${by} (${sign}${Math.floor(tenths / 10)}.${tenths % 10}%)`;
   };
   const show = box => {
-    const good = /^[1-9][0-9]{0,5}$/.test(box.value.trim()), text = box.nextElementSibling;
-    text.textContent = good ? note(+box.value, +box.dataset.old) : 'Whole rupees only';
-    text.className = good && +box.value !== +box.dataset.old ? 'changed' : '';
+    const now = read(box.value), good = Number.isInteger(now) && now >= 1 && now <= 999999, text = box.nextElementSibling;
+    text.textContent = good ? note(now, +box.dataset.old) : 'Whole rupees only';
+    text.className = good && now !== +box.dataset.old ? 'changed' : '';
     box.parentElement.classList.toggle('bad', !good);
-    box.toggleAttribute('aria-invalid', !good);
+    box.setCustomValidity(good ? '' : 'A marked rate is not a whole number of rupees, like 2130 or 2,130.');
+    if (good) box.removeAttribute('aria-invalid'); else box.setAttribute('aria-invalid', 'true');
   };
-  const count = () => { document.getElementById('rate-count').textContent = `${boxes.filter(b => b.value.trim() !== b.dataset.old).length} of ${boxes.length} rates changed`; };
+  const count = () => { document.getElementById('rate-count').textContent = `${boxes.filter(b => read(b.value) !== +b.dataset.old).length} of ${boxes.length} rates changed`; };
   rates.addEventListener('input', e => {
     if (e.target.dataset.old) { show(e.target); count(); }
   });
   keepTyped(rates);
   // The browser may put back what was typed before a reload.
   addEventListener('pageshow', () => { boxes.forEach(show); count(); });
-}
+  rates.addEventListener('stopped', () => showAll());
 
-if (rates) {
   // Filling in is like in a spreadsheet: Enter and the arrows move in the column, and a copied block can be pasted.
-  const boxes = [...rates.querySelectorAll('input[data-old]')];
   rates.addEventListener('focusin', e => { if (e.target.dataset.old) e.target.select(); });
   rates.addEventListener('keydown', e => {
     const at = boxes.indexOf(e.target), step = { Enter: 3, ArrowDown: 3, ArrowUp: -3 }[e.key];
@@ -244,13 +268,21 @@ if (rates) {
     // One amount replaces the box, unless it is put between digits that are there.
     if (lines.length === 1 && lines[0].length === 1 && e.target.selectionEnd - e.target.selectionStart < e.target.value.length) return;
     e.preventDefault();
+    showAll(); // or rows that are not in view would be filled
     const table = e.target.closest('table');
+    let left = 0;
     lines.forEach((line, down) => line.forEach((text, right) => {
       const box = at % 3 + right < 3 && boxes[at + down * 3 + right];
-      if (!box || box.closest('table') !== table) return; // never into the next kind of building
-      box.value = text.replace(/[₹,\s]/g, '').replace(/\.0*$/, ''); box.dispatchEvent(new Event('input', { bubbles: true }));
+      if (!box || box.closest('table') !== table) { left += !!text.trim(); return; } // never into the next kind of building
+      const now = read(text); // what cannot be read stays as it is, and is pointed out
+      box.value = Number.isInteger(now) ? now : text.trim(); box.dispatchEvent(new Event('input', { bubbles: true }));
     }));
+    if (left) document.getElementById('rate-count').textContent += `. ${left} of the copied cells did not fit in this table and were left out.`;
   });
+}
+function showAll() {
+  if (!onlyChanged?.checked) return;
+  onlyChanged.checked = false; onlyChanged.dispatchEvent(new Event('change', { bubbles: true }));
 }
 const onlyChanged = document.getElementById('only-changed');
 onlyChanged?.addEventListener('change', () => {

@@ -146,7 +146,7 @@ def parse(body):
         key, version = uuid.UUID(sent["key"]), int(sent["version"])
         delete = sent.get("delete") is True
         row, prev = sent.get("row"), sent.get("prev")
-    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
         raise ValueError("This row could not be understood.") from None
     return key, version, None if delete else _clean(row), prev
 

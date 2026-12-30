@@ -1,8 +1,8 @@
 const path=require('path'),SHEET='file://'+path.join(__dirname,'../dist/Lease_Calculation_Sheet.html'),OUT=path.join(__dirname,'../dist/test-output')+path.sep;
-const {chromium}=require('playwright'),{execFileSync}=require('child_process');let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c?'':' '+JSON.stringify(x)))};
-const text=f=>execFileSync('python3',['-I','-c',`import zipfile,re,sys,html
+const {chromium}=require('playwright'),python=require('./python.js');let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c?'':' '+JSON.stringify(x)))};
+const text=f=>python.read(`import zipfile,re,sys,html
 x=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode()
-print('\\n'.join(html.unescape(''.join(re.findall(r'<w:t[^>]*>([^<]*)',p))) for p in x.split('</w:p>')))`,f]).toString();
+print('\\n'.join(html.unescape(''.join(re.findall(r'<w:t[^>]*>([^<]*)',p))) for p in x.split('</w:p>')))`, f);
 const U=()=>SHEET;
 (async()=>{const b=await chromium.launch();const p=await(await b.newContext({acceptDownloads:true,viewport:{width:1300,height:1000}})).newPage();p.setDefaultTimeout(6000);const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const dl=async(l,n)=>{const [d]=await Promise.all([p.waitForEvent('download'),l.click()]);await d.saveAs(OUT+'inspection-report_'+n+'.docx');return d.suggestedFilename();};

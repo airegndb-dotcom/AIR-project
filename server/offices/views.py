@@ -30,7 +30,7 @@ from django.utils.html import format_html
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
-from . import heirs, inspection, rates, reader, report, sheetstore, worklist
+from . import amounts, heirs, inspection, rates, reader, report, sheetstore, worklist
 from .forms import (
     CaseForm,
     LeaseInputsForm,
@@ -42,6 +42,7 @@ from .forms import (
     WithdrawForm,
     changes,
     to_json,
+    to_know,
 )
 from .lease import PAYMENT_TYPES, calculate, inr, term
 from .models import (
@@ -136,6 +137,11 @@ def same_data(back):
 def cases_for(user):
     """The only way cases are read: always limited to the person's own office."""
     return LeaseCase.objects.filter(office_id=user.office_id)
+
+
+def typed_text(sent, name):
+    """What somebody typed in a search box or a reason, as the database can take it."""
+    return sheetstore.storable(sent.get(name, "")).strip()
 
 
 def page(request, items, size=25):
@@ -240,7 +246,7 @@ def with_status(request, items):
 
 @member
 def case_list(request):
-    query = request.GET.get("q", "").strip()
+    query = typed_text(request.GET, "q")
     cases = cases_for(request.user).select_related("created_by")
     if query:
         cases = cases.filter(
@@ -267,6 +273,10 @@ def next_number(office):
         .first()
     )
     return f"{prefix}{int(last.number.rsplit('/', 1)[1]) + 1 if last else 1:04d}"
+
+
+def stored(case):
+    return {f: getattr(case, f) for f in CaseForm.Meta.fields} | (case.inputs or {})
 
 
 def typed(case_form, inputs):
@@ -299,13 +309,14 @@ def case_edit(request, pk=None):
         if case.status == LeaseCase.APPROVED and request.method != "POST":
             messages.error(request, "This calculation is approved and locked.")
             return redirect("case_detail", pk=pk)
-        initial = dict(case.inputs)
+        initial = case.inputs
 
-    old = {f: getattr(case, f) for f in CaseForm.Meta.fields} | initial
+    old = stored(case)
     # The version the person started from, kept as posted if the form is shown again.
     version = request.POST.get("version", str(case.version))
     opened_by = request.POST.get("opened_by", str(request.user.pk))
     form_key = request.POST.get("form_key") or str(uuid.uuid4())
+    replaces = ""
     if request.method == "POST":
         case_form = CaseForm(request.POST, instance=case)
         inputs = LeaseInputsForm(request.POST)
@@ -330,21 +341,41 @@ def case_edit(request, pk=None):
                 "open it again and enter your changes.",
             )
         elif pk and version != str(case.version):
-            case_form.add_error(
-                None,
-                format_html(
-                    "Someone else changed this calculation while you were editing. Nothing "
-                    "was saved. What you typed is still below. {} and enter yours there.",
-                    other_tab("Open it in another tab to see their changes"),
-                ),
+            text = (
+                "{} changed this calculation while you were editing. What you typed is "
+                "still below, but it is not saved. {} first. If you then press Save "
+                "calculation here, what you typed replaces it."
             )
+            who = last_writer(case)
+            if who == f"{request.user.display_name} ({request.user.username})":
+                who = "You, in another tab or window,"
+            link = other_tab("See the saved version in another tab")
+            case_form.add_error(None, format_html(text, who, link))
+            if valid:
+                differs = changes(old, typed(case_form, inputs))
+                case_form.add_error(None, f"Saved → typed here: {differs}")
+            version = replaces = str(case.version)  # the next save is a decision
+        elif valid and not pk and (sent := sent_before(request, form_key)):
+            if stored(sent) == typed(case_form, inputs):
+                messages.success(request, f"{sent.number} saved.")
+                return redirect("case_detail", pk=sent.pk)
+            text = (
+                "This page was saved already as {}. What you changed since is still below, "
+                "but it is not saved. {}, or press Save calculation again to make a second "
+                "calculation."
+            )
+            link = '<a href="{}" target="_blank">Edit {} in another tab</a>'
+            link = format_html(link, reverse("case_edit", args=[sent.pk]), sent.number)
+            case_form.add_error(None, format_html(text, sent.number, link))
+            differs = changes(stored(sent), typed(case_form, inputs))
+            case_form.add_error(None, f"Saved → typed here: {differs}")
+            form_key = str(uuid.uuid4())
         elif valid:
             if not pk:
-                number = next_number(case.office)  # also holds back a second click
+                number = next_number(case.office)
                 case.form_key = as_uuid(form_key)
-                sent = cases_for(request.user).filter(form_key=case.form_key).first()
-                if case.form_key and sent:
-                    return redirect("case_detail", pk=sent.pk)
+            replaced = pk and request.POST.get("replaces") == str(case.version)
+            writer = last_writer(case) if replaced else ""
             case = case_form.save(commit=False)
             case.inputs = to_json(inputs.cleaned_data)
             case.result = calculate(inputs.cleaned_data)
@@ -353,13 +384,12 @@ def case_edit(request, pk=None):
             else:
                 case.number = number
             case.save()
-            new = typed(case_form, inputs)
-            record(
-                request.user,
-                "Edited" if pk else "Created",
-                case,
-                changes(old, new) if pk else f"Payable {total(case)}",
-            )
+            detail = f"Payable {total(case)}"
+            if pk:
+                detail = changes(old, typed(case_form, inputs))
+            if writer:
+                detail = f"Replaced what was saved meanwhile ({writer}). {detail}"
+            record(request.user, "Edited" if pk else "Created", case, detail)
             messages.success(request, f"{case.number} saved.")
             return redirect("case_detail", pk=case.pk)
     else:
@@ -373,13 +403,29 @@ def case_edit(request, pk=None):
             "case_form": case_form,
             "inputs": inputs,
             "version": version,
+            "replaces": replaces,
             "form_key": form_key,
             "opened_by": opened_by,
             "payment_types": PAYMENT_TYPES,
-            "r": case.result if pk else None,
+            # After a refusal the saved figures are not those of what is typed.
+            "r": case.result if pk and request.method != "POST" else None,
         },
         status=400 if request.method == "POST" else 200,
     )
+
+
+def sent_before(request, form_key):
+    """The calculation that this new form made already: a second click, or Back."""
+    next_number(request.user.office)  # holds back a second click until the first is saved
+    key = as_uuid(form_key)
+    return key and cases_for(request.user).filter(form_key=key).first()
+
+
+def last_writer(case):
+    """Who changed the calculation last. The history says it."""
+    written = ("Created", "Edited", "Approved", "Reopened")
+    entry = case.historyentry_set.filter(action__in=written).first()
+    return entry.who if entry else "Someone else"
 
 
 def total(case):
@@ -389,9 +435,14 @@ def total(case):
 @editor
 @require_POST
 def preview(request):
+    if not request.POST.get("start_date") or not request.POST.get("end_date"):
+        return render(request, "_result.html")
     form = LeaseInputsForm(request.POST)
-    result = calculate(form.cleaned_data) if form.is_valid() else None
-    return render(request, "_result.html", {"r": result, "form": form})
+    context = {"form": form}
+    if form.is_valid():
+        context["r"] = calculate(form.cleaned_data)
+        context["to_know"] = to_know(form.cleaned_data)
+    return render(request, "_result.html", context)
 
 
 @member
@@ -405,7 +456,13 @@ def case_detail(request, pk):
     return render(
         request,
         "case_detail.html",
-        {"case": case, "r": case.result, "start": start, "end": end},
+        {
+            "case": case,
+            "r": case.result,
+            "to_know": to_know(case.inputs),
+            "start": start,
+            "end": end,
+        },
     )
 
 
@@ -422,7 +479,7 @@ def case_status(request, pk):
         case.approved_by, case.approved_at = request.user, timezone.now()
         action, detail = "Approved", f"Payable {total(case)}"
     else:
-        detail = request.POST.get("reason", "").strip()[:500]
+        detail = typed_text(request.POST, "reason")[:500]
         if not detail:
             messages.error(request, "Give a reason for reopening.")
             return redirect("case_detail", pk=pk)
@@ -458,7 +515,7 @@ def case_report(request, pk):
 def history(request):
     entries = HistoryEntry.objects.filter(office_id=request.user.office_id)
     actions = entries.order_by("action").values_list("action", flat=True).distinct()
-    query = request.GET.get("q", "").replace("\0", "").strip()
+    query = typed_text(request.GET, "q")
     if query:
         entries = entries.filter(
             Q(who__icontains=query)
@@ -466,7 +523,7 @@ def history(request):
             | Q(detail__icontains=query)
             | Q(case__number__icontains=query)
         )
-    action = request.GET.get("action", "").replace("\0", "")
+    action = typed_text(request.GET, "action")
     if action == "work":
         entries = entries.exclude(action="Signed in")
     elif action:
@@ -620,7 +677,7 @@ def sheet_store(request):
 @member
 def records(request):
     """Everything the office has saved in the sheet, except the work list."""
-    query = request.GET.get("q", "").replace("\0", "").strip()
+    query = typed_text(request.GET, "q")
     kind = request.GET.get("kind", "")
     items = sheetstore.visible(request.user).filter(
         area__in=sheetstore.LISTS, deleted=False
@@ -782,7 +839,7 @@ def record_status(request, pk):
         item.approved_by, item.approved_at = request.user, timezone.now()
         action, detail = "Approved", name
     else:
-        reason = request.POST.get("reason", "").replace("\0", "").strip()[:500]
+        reason = typed_text(request.POST, "reason")[:500]
         if not reason:
             messages.error(request, "Give a reason for reopening.")
             return back_to_records(request)
@@ -812,11 +869,10 @@ def sheet_read(request):
             raise reader.ReadError("Choose a file first.")
         if file.size > reader.MAX_BYTES:
             raise reader.ReadError("This file is larger than 15 MB.")
-        text, notes = reader.read_text(file.name, file.read())
+        text, notes, fields = reader.read(file.name, file.read())
     except reader.ReadError as error:
         return JsonResponse({"error": str(error)}, status=400)
-    fields, more = reader.find_details(text)
-    return JsonResponse({"fields": fields, "notes": notes + more, "text": text[:50000]})
+    return JsonResponse({"fields": fields, "notes": notes, "text": text[:50000]})
 
 
 # ---- Admin portal: offices and logins ----
@@ -1047,7 +1103,7 @@ def rate_detail(request, pk=None):
             form.add_error(
                 None,
                 f"Nothing was saved. {len(wrong)} of the rates below must be a whole "
-                "number of rupees, 1 or more, typed with digits only.",
+                "number of rupees, 1 or more, like 2130 or 2,130.",
             )
         elif valid:
             s = form.save(commit=False)
@@ -1065,6 +1121,7 @@ def rate_detail(request, pk=None):
             "s": s,
             "form": form,
             "lost": lost,
+            "number": amounts.PATTERN,
             "version": version,
             "before": before,
             "types": rates.table(typed, before.rates, wrong),

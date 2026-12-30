@@ -2,10 +2,9 @@
 // server with a new, temporary database. Run from the main folder: npm run test:server
 // create_demo builds the sheet from src/ into the same temporary folder, so server/private/ is not used.
 // JOURNEY_DB names an empty PostgreSQL database to use instead of SQLite.
-const { chromium } = require('playwright'), { spawn, execFileSync } = require('child_process');
+const { chromium } = require('playwright'), { spawn, execFileSync } = require('child_process'), { python } = require('../../tests/python.js');
 const fs = require('fs'), os = require('os'), path = require('path');
 const server = path.join(__dirname, '..'), port = 8100 + process.pid % 800, site = `http://localhost:${port}`;
-const python = process.env.PYTHON || [path.join(server, '.venv/bin/python')].find(fs.existsSync) || 'python3';
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-'));
 const env = { ...process.env, APP_DEV: '1', APP_DB_NAME: process.env.JOURNEY_DB || '', APP_DB_FILE: path.join(folder, 'test.sqlite3'), APP_SHEETS: path.join(folder, 'sheets'), PYTHONUNBUFFERED: '1' };
 const manage = (...args) => execFileSync(python, ['manage.py', ...args], { cwd: server, env, encoding: 'utf8' });
@@ -28,6 +27,15 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       page.on('dialog', d => { me.asked.push(d.type() === 'beforeunload' ? 'beforeunload' : d.message()); if (d.type() === 'beforeunload' && me.stay) return d.dismiss(); return d.type() === 'prompt' ? d.accept(me.answers.shift() ?? '') : d.accept(); });
       // The browser only asks Google for fonts and translation, which these checks do not need.
       await context.route(u => u.hostname !== 'localhost', r => r.abort());
+      // Every answer renews the login, so one that comes late would sign in again. Forms ask 0.3 s after typing.
+      const asking = new Set();
+      // What a page still sends while it is left never ends here, so a new page starts the list again.
+      context.on('request', r => { if (r.isNavigationRequest()) asking.clear(); asking.add(r); });
+      for (const end of ['requestfinished', 'requestfailed']) context.on(end, r => { asking.delete(r); });
+      me.signOut = async () => {
+        for (let quiet = 0; quiet < 6; quiet = asking.size ? 0 : quiet + 1) await new Promise(r => setTimeout(r, 100));
+        await context.clearCookies();
+      };
       await page.goto(site + '/login/');
       await page.fill('[name=username]', name); await page.fill('[name=password]', 'demo-' + name);
       await page.click('main button');
@@ -406,13 +414,41 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await page.click('.savebar a');
     ok('Cancel asks first', /Leave without saving/.test(await dialog.textContent()));
     await dialog.locator('text="Keep editing"').click();
-    await staff.context.clearCookies(); await page.click('text="Save calculation"');
+    await staff.signOut(); await page.click('text="Save calculation"');
     await page.waitForSelector('#not-sent:not([hidden])');
     ok('signed out: the form says so and keeps the text', /You were signed out/.test(await page.textContent('#not-sent')) && await page.inputValue('[name=lessor]') === 'Typed before signing out');
     const again = await staff.context.newPage(); await again.goto(site + '/login/');
     await again.fill('[name=username]', 'staff'); await again.fill('[name=password]', 'demo-staff'); await again.click('main button'); await again.waitForURL(/sheet/);
     await page.click('text="Save calculation"'); await page.waitForURL(/lease\/\d+\/$/);
     ok('after signing in again it is saved', /Typed before signing out/.test(await page.textContent('main')) && questions === 2, questions);
+
+    // ---- Nothing typed is left out, changed or guessed ----
+    const made = page.url(), figures = () => page.textContent('#result');
+    const until = words => page.waitForFunction(w => document.getElementById('result').textContent.includes(w), words).then(() => true, () => false);
+    await page.goto(made + 'edit/'); await until('Rent by year');
+    await page.click('#add-pay'); await page.fill('[name=pay_amount]', '1,00,000/-');
+    ok('a deposit written as 1,00,000/- counts', await until('₹ 1,00,000'), await figures());
+    await page.fill('[name=pay_amount]', '1,5');
+    ok('one that is not clear is named, and the old figures go', await until('Payment 1: This cannot be read') && !/Total payable/.test(await page.textContent('.side')) && await page.getAttribute('#pay-1', 'aria-invalid') === 'true', await figures());
+    await page.click('text="Save calculation"'); await page.waitForSelector('.errors');
+    ok('saving is refused and the text stays', await page.inputValue('#pay-1') === '1,5' && /Payment 1/.test(await page.textContent('.errors')));
+    await page.fill('#pay-1', 'Rs. 1,00,000'); await until('Rent by year'); await page.fill('[name=end_date]', '');
+    ok('without the end date no old figures stay beside Save', await until('Enter the start date') && !/Total payable/.test(await page.textContent('.side')), await figures());
+    await page.focus('[name=end_date]'); await page.keyboard.type('12'); await page.click('text="Save calculation"');
+    ok('half a date is not sent as an empty one', /Nothing was saved. This date is not complete: End date/.test(await page.textContent('#not-sent')) && await page.evaluate(() => document.activeElement.name) === 'end_date', await page.textContent('#not-sent'));
+    await page.fill('[name=end_date]', '2029-03-31');
+    await page.locator('[name=car_count]').click({ position: { x: 4, y: 20 } }); await page.keyboard.type('5');
+    ok('typing into a box with 0 replaces it', await page.inputValue('[name=car_count]') === '5', await page.inputValue('[name=car_count]'));
+    ok('a figure that does not count is named', await until('Car parking (count) 5 is not used'), await figures());
+    await page.fill('[name=maint_fixed]', 'x').catch(() => {}); await page.selectOption('[name=maint_mode]', 'fixed'); await page.fill('[name=maint_fixed]', 'x'); await until('cannot be read'); await page.selectOption('[name=maint_mode]', 'extent'); await page.waitForTimeout(500);
+    ok('a wrong box is not hidden', await page.isVisible('[name=maint_fixed]')); await page.fill('[name=maint_fixed]', '0');
+    // Meanwhile the officer saves the same calculation.
+    await officer.page.goto(made + 'edit/'); await officer.page.fill('[name=lessor]', 'Typed by the officer'); await officer.page.click('text="Save calculation"'); await officer.page.waitForURL(made);
+    await page.click('text="Save calculation"'); await page.waitForSelector('.errors li a[target]');
+    const both2 = await page.textContent('.errors');
+    ok('a conflict on a lease names the person and what differs', /Demo Officer \(officer\) changed/.test(both2) && /Lessor: Typed by the officer → Typed before signing out/.test(both2), both2);
+    await page.click('text="Save calculation"'); await page.waitForURL(made);
+    ok('and a second save replaces it', /Typed before signing out/.test(await page.textContent('main')) && /1,00,000/.test(await page.textContent('main')));
 
     // ---- One person with two windows, another login, and a restored backup ----
     {
@@ -517,6 +553,14 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await pasteAt(0, '2130.00\r\n'); now = await values(); ok('one amount can be pasted too', now[0] === '2130', now);
     await pasteAt(0, was.slice(0, 3).join('\t') + '\n' + was.slice(3).join('\t'));
 
+    // The page reads the same as the server: offices/tests/test_amounts.py.
+    const readAs = await boxes.nth(0).evaluate((box, all) => all.map(t => { box.value = t; box.dispatchEvent(new Event('input', { bubbles: true })); return box.nextElementSibling.textContent; }), ['2,230', '2,230/-', '₹ 2,230', 'Rs. 2230.00', '1,5', '1.00.000', '-2230', '2230.5', '2e3', '1 5', '']);
+    ok('the usual ways of writing are read, and nothing is guessed', readAs.slice(0, 4).every(t => /^\+₹ 100/.test(t)) && readAs.slice(4).every(t => t === 'Whole rupees only'), readAs);
+    await pasteAt(0, '1,5\t2,230/-'); now = await values(); ok('nor in a pasted block', now[0] === '1,5' && now[1] === '2230', now);
+    await pasteAt(0, was.slice(0, 3).join('\t') + '\n' + was.slice(3).join('\t'));
+    const last = boxes.nth(32); await last.evaluate(box => { const d = new DataTransfer(); d.setData('text', box.value + '\t7\n8'); box.focus(); box.select(); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); });
+    ok('copied cells that do not fit are counted', /2 of the copied cells did not fit/.test(await admin.page.textContent('#rate-count')), await admin.page.textContent('#rate-count'));
+
     // Every note stays on its line and inside its cell.
     const notes = () => admin.page.evaluate(() => [...document.querySelectorAll('.rates td')].slice(0, 40).flatMap(td => {
       const cell = td.getBoundingClientRect(), box = td.querySelector('input, b').getBoundingClientRect(), under = innerWidth <= 1300;
@@ -527,12 +571,12 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('notes beside the rates stay whole at every width', !broken.length, broken.slice(0, 12));
 
     // Signed out while typing.
-    await admin.context.clearCookies(); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('#not-sent:not([hidden])');
+    await admin.signOut(); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('#not-sent:not([hidden])');
     ok('signed out: the rates stay on the page, and it says so', /You were signed out/.test(await admin.page.textContent('#not-sent')) && (await values()).join() === was.join());
     const back = await admin.context.newPage(), signIn = async who => { await back.goto(site + '/login/'); await back.fill('[name=username]', who); await back.fill('[name=password]', 'demo-' + who); await back.click('main button'); await back.waitForURL(u => !/login/.test(u.pathname)); };
     await signIn('viewer'); await admin.page.click('text="Save draft"'); await admin.page.waitForFunction(() => /Someone else has signed in/.test(document.getElementById('not-sent').textContent));
     ok('another login in this browser: nothing is lost either', (await values()).join() === was.join());
-    await admin.context.clearCookies(); await signIn('admin'); await back.close();
+    await admin.signOut(); await signIn('admin'); await back.close();
     await admin.page.click('text="Save draft"');
     await admin.page.waitForSelector('text="Draft saved. It is not used until published."');
     ok('the server works out the same change', await boxes.nth(0).locator('..').locator('small').first().textContent() === typing);
@@ -578,12 +622,21 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('looking at the changed rates only is not typing', leaving.length === 0, leaving);
     await boxes.nth(0).fill('2231'); await admin.page.reload();
     ok('a typed rate is', leaving.length === 1, leaving);
+    // Pasting while only the changed rates are shown.
+    await boxes.evaluateAll(all => all.forEach(b => { b.value = b.dataset.old; b.dispatchEvent(new Event('input', { bubbles: true })); }));
+    await admin.page.fill('[name=reference]', 'Order'); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('text=/^Draft saved/');
+    await boxes.nth(0).fill('2240'); await admin.page.check('#only-changed'); const hiddenRow = !await boxes.nth(3).isVisible();
+    await pasteAt(0, '2241\t2242\n12.5\t2244'); now = await values();
+    ok('pasting shows the rows that it fills', hiddenRow && await boxes.nth(3).isVisible() && !await admin.page.isChecked('#only-changed') && now[3] === '12.5', now);
+    await admin.page.click('text="Save draft"');
+    ok('a save that a box stops says so and shows the box', /Nothing was saved. A marked rate/.test(await admin.page.textContent('#not-sent')) && await boxes.nth(3).evaluate(b => b === document.activeElement) && await admin.page.locator('text=/^Draft saved/').count() === 0);
+    await admin.page.reload();
     // Refused by the server: what was typed is on the page, but not saved.
     await admin.page.fill('[name=start]', '2026-01-01'); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('.errors');
     await admin.page.click('#menu a:has-text("Offices")');
     ok('leaving refused rates asks', /Leave without saving/.test(await admin.page.textContent('dialog')));
     await admin.page.click('#confirm-yes'); await admin.page.waitForURL(/admin\/$/);
-    ok('and asks once', leaving.length === 1, leaving);
+    ok('and asks once', leaving.length === 2, leaving);
     // Two administrators change the same draft.
     manage('shell', '-c', "from offices.models import User; u = User(username='second', first_name='Second Administrator', role=User.ADMIN, must_change_password=False); u.set_password('demo-second'); u.save()");
     const second = await login('second'), first = second.page.locator('#rates input[data-old]').first(); await second.page.waitForURL(/admin/);
@@ -593,13 +646,13 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const clash = await admin.page.textContent('.errors');
     ok('a conflict names the other person and keeps what was typed', /Second Administrator saved this draft/.test(clash) && await boxes.nth(0).inputValue() === '2260', clash);
     const [saved] = await Promise.all([admin.context.waitForEvent('page'), admin.page.click('.errors a')]); await saved.waitForLoadState();
-    ok('the saved version opens in another tab', await saved.locator('#rates input[data-old]').first().inputValue() === '2250' && leaving.length === 1); await saved.close();
+    ok('the saved version opens in another tab', await saved.locator('#rates input[data-old]').first().inputValue() === '2250' && leaving.length === 2); await saved.close();
     await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('text=/^Draft saved/'); await second.page.reload();
-    ok('a second save is a decision and works', await first.inputValue() === '2260' && leaving.length === 1, leaving); await second.context.close();
+    ok('a second save is a decision and works', await first.inputValue() === '2260' && leaving.length === 2, leaving); await second.context.close();
     await boxes.nth(0).fill('2232'); await admin.page.click('text="Discard draft"'); await admin.page.click('.discard ~ dialog button, dialog button:not(#confirm-yes)'); await admin.page.reload();
-    ok('also after the draft was not discarded', leaving.length === 2, leaving);
+    ok('also after the draft was not discarded', leaving.length === 3, leaving);
     await boxes.nth(0).fill('2233'); await admin.page.click('text="Discard draft"'); await admin.page.click('#confirm-yes'); await admin.page.waitForURL(/rates\/$/);
-    ok('discarding asks once', leaving.length === 2, leaving);
+    ok('discarding asks once', leaving.length === 3, leaving);
     ok('a draft can be discarded, after a question', /The draft was discarded/.test(await admin.page.textContent('main')));
 
     // ---- No page is wider than the screen ----
@@ -626,6 +679,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
             if (free.offsetWidth > s.offsetWidth + 1) found.push('cut: ' + s.name); free.remove();
           }
           for (const row of [...document.querySelectorAll('.card>table tbody tr:last-child')].filter(seen)) if (new Set([...row.cells].map(c => css(c, 'borderBottomWidth'))).size > 1) found.push('line under a part of the last row');
+          for (const c of document.querySelectorAll('td[data-label=Document]')) { const r = document.createRange(); r.selectNodeContents(c); if (c.textContent.length < 18 && new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) found.push('document number in two lines'); }
           if (innerWidth <= 640) for (const row of document.querySelectorAll('.list tr')) if (new Set([...row.querySelectorAll('td[data-label]')].map(c => css(c, 'paddingLeft'))).size > 1) found.push('values not in line');
           const dates = [...document.querySelectorAll('.search input[type=date]')], find = document.querySelector('.search [name=q]');
           if (innerWidth <= 640 && dates.length && (top(dates[0]) !== top(dates[1]) || top(find) !== top(find.nextElementSibling))) found.push('filter');
@@ -660,7 +714,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
   } catch (error) {
     bad++; console.log('FAIL the journey stopped: ' + error.stack + '\n' + log.slice(-1500));
   } finally {
-    await browser.close(); app.kill(); fs.rmSync(folder, { recursive: true, force: true });
+    await browser.close(); app.kill(); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }); // Windows keeps files of a closing program
   }
   process.exit(bad ? 1 : 0);
 })();

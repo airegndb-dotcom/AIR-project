@@ -125,6 +125,9 @@ was found in the file.
 
 The reading happens on this server with `pypdfium2` and `rapidocr`. No outside
 service sees the file and it is not kept. The rules are in `offices/reader.py`.
+Each file is read by a program of its own, one at a time. It is stopped after 2 minutes,
+and on Linux also when it needs more than 2.5 GB of memory, so one bad file never holds up
+the other pages.
 Scans are read in English and Tamil, and every value should be checked by a person.
 PDF pages with Tamil text are read as pictures, because PDFs often store Tamil
 letters out of order. The Tamil reader is one 8 MB file. `manage.py get_reader`
@@ -208,9 +211,13 @@ text, which can quote a record (`config/logs.py`).
 
 ## Tests
 
+In `server/`:
+
 ```bash
 APP_DEV=1 .venv/bin/python manage.py test offices
 ```
+
+In the Windows Command Prompt: `set APP_DEV=1`, then `.venv\Scripts\python manage.py test offices`.
 
 The browser journey uses the whole application with four logins, a running server and a
 temporary database. Run it in the main folder:

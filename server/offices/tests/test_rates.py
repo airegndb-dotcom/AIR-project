@@ -214,14 +214,22 @@ class RateAdminTests(RateBase):
 
     def test_only_whole_positive_rupees(self):
         draft = self.draft()
-        for odd in ("", "0", "-5", "12.5", "1,500", "1e3", "x", "٣", "1234567", "<b>"):
+        for usual in ("2130", "2,130", "₹ 2,130/-", "Rs. 2130.00"):
+            self.assertEqual(self.edit(draft, **{"rcc-0-0": usual}).status_code, 302)
+            self.assertEqual(draft.rates["rcc"][0][0], 2130)
+        version, saved = draft.version, draft.rates
+        long = "2130 typed with a long remark"
+        page = self.edit(draft, **{"rcc-0-0": long})
+        self.assertContains(page, f'value="{long}"', status_code=400)
+        odds = ("", "0", "-5", "12.5", "1,5", "1.00.000", "1e3", "x", "٣", "1234567")
+        for odd in (*odds, "<b>"):
             with self.subTest(odd=odd):
                 answer = self.edit(draft, **{"rcc-0-0": odd, "madras-1-1": "1600"})
                 self.assertEqual(answer.status_code, 400)
                 self.assertContains(answer, "1 of the rates below", status_code=400)
                 self.assertContains(answer, 'value="1600"', status_code=400)
                 self.assertNotContains(answer, "<b>&", status_code=400)
-                self.assertEqual((draft.version, draft.rates), (1, invented(0)))
+                self.assertEqual((draft.version, draft.rates), (version, saved))
         missing = self.form(draft)
         del missing["godown-2-3"]
         answer = self.client.post(reverse("rate_detail", args=[draft.pk]), missing)
@@ -260,6 +268,10 @@ class RateAdminTests(RateBase):
         draft = self.draft()
         self.assertContains(self.publish(draft), "Enter the order")
         self.edit(draft)
+        url, words = self.url("publish", draft), "No rate is different from the ones before"
+        self.assertContains(self.client.get(url), words)
+        self.edit(draft, invented(5))
+        self.assertNotContains(self.client.get(url), words)
         self.assertContains(self.publish(draft, checked=""), "Tick the box")
         self.assertContains(self.publish(draft, version="1"), "have changed")
         self.client.get(reverse("rate_publish", args=[draft.pk]))
@@ -285,7 +297,8 @@ class RateAdminTests(RateBase):
         draft.refresh_from_db()
         self.assertEqual((draft.rates, draft.version), (invented(5), 2))
         # The page that is shown now carries the version it warned about, and no later one.
-        self.assertContains(page, 'name="version" value="2"', status_code=400)
+        form = page.content.decode().partition('id="rates"')[2].partition("</form>")[0]
+        self.assertIn('name="version" value="2"', form)
         self.client.post(url, self.form(draft, invented(7), version=2))
         page = self.edit(draft, invented(9), version=2)
         self.assertEqual((page.status_code, draft.rates), (400, invented(7)))

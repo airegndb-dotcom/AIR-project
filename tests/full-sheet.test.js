@@ -7,6 +7,14 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
 
 (async () => {
   const browser = await chromium.launch(), errors = [], outside = [];
+  // Office computers have other fonts than this one. DejaVu Sans is among the widest.
+  const wide = async p => { for (const f of p.frames()) if (/^(file|about|blob)/.test(f.url())) await f.addStyleTag({ content: '*{font-family:"DejaVu Sans",Verdana,sans-serif !important}' }); };
+  // What sticks out of the page or out of its card, with parts that can be moved sideways left out.
+  const sticksOut = f => f.evaluate(() => {
+    const moves = e => { for (let x = e.parentElement; x && x !== document.body; x = x.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(x).overflowX)) return true; return false; };
+    const over = [...document.body.querySelectorAll('*')].filter(e => e.checkVisibility() && !moves(e) && getComputedStyle(e).position !== 'fixed' && (e.getBoundingClientRect().right > innerWidth + 1 || e.matches('section,.card,.panel,button,.btn') && e.clientWidth && e.scrollWidth > e.clientWidth + 1 && !/auto|scroll/.test(getComputedStyle(e).overflowX)));
+    return [...over.slice(0, 3).map(e => `${e.tagName}#${e.id}.${e.className} ${e.textContent.trim().slice(0, 30)}`), ...(document.documentElement.scrollWidth > innerWidth ? ['the page is ' + (document.documentElement.scrollWidth - innerWidth) + ' too wide'] : [])];
+  });
   const open = async (data = {}, width = 1366) => {
     const c = await browser.newContext({ viewport: { width, height: 768 } }), p = await c.newPage();
     p.setDefaultTimeout(6000); p.asked = []; p.yes = true;
@@ -111,11 +119,40 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
   await f.click('.tab[data-tab=inspection]'); if (!await rows('#items')()) await f.click('#addRow');
   const texts = []; for (const t of ['madras', 'mangalore']) { await f.selectOption('#items [data-f=type] >> nth=0', t); texts.push(await f.evaluate(() => ['.w-type .sub', '.w-cls .sub'].map(s => document.querySelector('#items ' + s).textContent).join(' | '))); }
   ok('the whole type and class stand below the narrow boxes', /Madras terrace/.test(texts[0]) && /Mangalore tiled/.test(texts[1]) && texts.every(t => /\| \w · .+\. Depreciation/.test(t)), texts);
-  await f.click('#resetBtn'); await f.fill('#items [data-f=area]', '1250'); await f.fill('#items [data-f=age]', '10');
-  ok('the table of components fits on an office screen', ...(w => [w[0] <= w[1], w])(await f.evaluate(() => { const b = document.getElementById('items').parentElement; return [b.scrollWidth, b.clientWidth, ...[...b.querySelectorAll('tbody tr:first-child td')].map(x => Math.round(x.offsetWidth))]; })));
   await p.tab('target'); await p.click('#target .subtab-btn >> nth=0'); await p.click('#generateTargetReportBtn'); await p.emulateMedia({ media: 'print' });
   ok('the buttons of the target report are not printed', !await p.evaluate(() => [...document.querySelectorAll('.tr-actions')].some(x => x.checkVisibility()))); await p.emulateMedia({ media: null });
   ok('nothing is asked from the network', !outside.some(u => /fonts/.test(u)) && !await p.evaluate(() => /fonts\.g/.test(document.documentElement.outerHTML)), outside.slice(0, 3));
+
+  // ---- Any normal font, and amounts in crores ----
+  for (const font of ['the font of this computer', 'a wide font']) {
+    const q = await open({ villivakkamSavedEntries: [entry(1), entry(2)], todayTokens: [token(1), token(2)] });
+    await q.tab('buildInsp'); await q.waitForFunction(() => { const w = document.getElementById('biFrame').contentWindow; return w && w.__biSave && w.document.readyState === 'complete'; }); await q.waitForTimeout(500);
+    const g = q.frames()[1]; if (font === 'a wide font') await wide(q);
+    const put = o => g.evaluate(o => { for (const k in o) { const e = document.querySelector(k); e.value = o[k]; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } }, o);
+    await put({ '#items [data-f=area]': '48000', '#items [data-f=age]': '10', '#f_extent': '24000', '#f_gv': '71000', '#f_dland': '1500000000', '#f_dbldg': '90000000' });
+    await put({ '#ckItems [data-f=area]': '48000', '#ckItems [data-f=age]': '10', '#ck_ext': '24000', '#ck_gv': '71000', '#ck_dland': '1500000000', '#ck_doc': '90000000' });
+    const bad = [];
+    // The layout changes where the page in the frame is 900, 1100, 1220, 1310 and 1800 px wide.
+    const side = 1366 - await g.evaluate(() => innerWidth), widths = [1920, 1366, 1280, 1101, ...[900, 1100, 1220, 1310, 1800].flatMap(w => [w + side, w + side - 1]), 768, 360];
+    for (const width of widths) for (const [t, id] of [['inspection', 'items'], ['check', 'ckItems']]) {
+      await q.setViewportSize({ width, height: 768 }); await g.evaluate(t => document.querySelector(`.tab[data-tab=${t}]`).click(), t); await q.waitForTimeout(40);
+      const r = await g.evaluate(id => { const b = document.getElementById(id).parentElement, lines = e => { const r = document.createRange(), n = e.firstChild; r.selectNodeContents(n && n.nodeType === 3 ? n : e); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; };
+        return { frame: innerWidth, over: b.scrollWidth - b.clientWidth, broken: [...b.querySelectorAll('td.num'), ...document.querySelectorAll('.v.grand')].filter(e => e.checkVisibility() && /\d/.test(e.textContent) && lines(e) > 1).map(e => e.textContent), cells: [...b.querySelectorAll('tbody tr:first-child td')].map(x => x.offsetWidth).join() }; }, id);
+      const out = await sticksOut(g); if (r.frame >= 900 && r.over > 0 || r.broken.length || out.length) bad.push([width, id, r, out]);
+    }
+    ok('the tables of components fit from 900 px on, and no amount is broken, with ' + font, !bad.length, bad.slice(0, 3));
+    for (const width of [1366, 768, 360]) {
+      await q.setViewportSize({ width, height: 768 }); const found = [];
+      const look = async name => { await q.waitForTimeout(60); const o = await sticksOut(q.mainFrame()); if (o.length) found.push([name, ...o]); };
+      for (const t of ['docCheck', 'buildInsp', 'lease', 'stampSlab', 'heir', 'target', 'guideline', 'acts', 'calc']) {
+        await q.tab(t); await look(t);
+        if (t === 'docCheck') for (const x of ['dcPattaPanel', 'dcSavedPanel', 'dcWorkPanel', 'dcTokenPanel']) { await q.part(x); await look(x); }
+        if (t === 'target') { await q.click('#target .subtab-btn >> nth=1'); await look('Daily Feed'); await q.click('#dailyViewMonthBtn'); await look('Month View'); await q.click('#dailyViewDayBtn'); await q.click('#target .subtab-btn >> nth=0'); }
+      }
+      ok(`nothing sticks out in the nine tabs at ${width} px with ${font}`, !found.length, found);
+    }
+    await q.context().close();
+  }
 
   // ---- Phones ----
   for (const width of [360, 320]) {

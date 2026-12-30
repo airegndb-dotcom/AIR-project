@@ -1,8 +1,8 @@
 const path=require('path'),SHEET='file://'+path.join(__dirname,'../dist/Lease_Calculation_Sheet.html'),OUT=path.join(__dirname,'../dist/test-output')+path.sep;
-const {chromium}=require('playwright'),fs=require('fs'),{execFileSync}=require('child_process');
+const {chromium}=require('playwright'),fs=require('fs'),python=require('./python.js');
 let bad=0;const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'PASS ':'FAIL ')+n+(c?'':' '+JSON.stringify(x)))};
 // parses every part with a real XML parser (throws if one is not well formed), then returns the tables, the text and each table's row widths
-const read=f=>JSON.parse(execFileSync('python3',['-I','-c',`import zipfile,sys,json
+const read=f=>JSON.parse(python.read(`import zipfile,sys,json
 import xml.etree.ElementTree as E
 z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None
 d={n:E.fromstring(z.read(n)) for n in z.namelist()}['word/document.xml']
@@ -10,7 +10,7 @@ W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 t=lambda e:''.join(x.text or '' for x in e.iter(W+'t'))
 T=[[[t(c) for c in r.findall(W+'tc')] for r in b.findall(W+'tr')] for b in d.iter(W+'tbl')]
 S=[len({sum(int(c.find(W+'tcPr/'+W+'tcW').get(W+'w')) for c in r.findall(W+'tc')) for r in b.findall(W+'tr')}) for b in d.iter(W+'tbl')]
-print(json.dumps({'parts':len(z.namelist()),'tables':T,'widths':S,'text':[t(p) for p in d.iter(W+'p')]}))`,f],{env:{...process.env,PYTHONIOENCODING:'utf-8'}}).toString());
+print(json.dumps({'parts':len(z.namelist()),'tables':T,'widths':S,'text':[t(p) for p in d.iter(W+'p')]}))`, f));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 (async()=>{fs.mkdirSync(OUT,{recursive:true});const b=await chromium.launch();const c=await b.newContext({acceptDownloads:true,viewport:{width:1300,height:900}});const p=await c.newPage();p.setDefaultTimeout(6000);const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const dl=async(btn,n)=>{const [d]=await Promise.all([p.waitForEvent('download'),p.click(btn)]);const f=OUT+'target-report_'+n+'.docx';await d.saveAs(f);return {f:d.suggestedFilename(),...read(f)};};

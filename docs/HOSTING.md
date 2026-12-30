@@ -19,12 +19,14 @@ Replace `lease.example.in` and every `CHANGE-ME`. Do not use real data before an
 independent security test.
 
 Blocks that start with `( set -e` stop at the first command that fails. Paste them whole,
-and look at the last lines before you go on.
+and look at the last lines before you go on. `could not change directory` in an answer of
+PostgreSQL's programs is harmless.
 
 ## 1. Before you start
 
 - A server that only administrators can sign in to. Any other login on it could
   pretend to be Caddy.
+- At least 4 GB of memory. Reading one document may use up to 2.5 GB.
 - A domain name that points to it. Open only ports 80 and 443, and SSH for yourself.
 - Disk encryption, if the provider offers it. The database and backups hold real names.
 
@@ -153,7 +155,7 @@ waitress-serve --listen=127.0.0.1:8000 \
   header names are separated by a space, not a comma, so the quotes are needed.
 - **Body size:** 16 MB, the largest document (15 MB) and its form. Caddy has the same limit.
   A larger upload is refused. The visitor can see `502` instead of `413`; that is no fault.
-- **16 threads:** the server reads one document at a time, which can take minutes for a
+- **16 threads:** the server reads one document at a time, for up to 2 minutes for a
   long scan. Every other upload waits its turn and holds a thread meanwhile. With the
   default of 4, four uploads would stop the whole site; with 16 it takes sixteen. Waiting
   threads cost little, and use at most 16 of PostgreSQL's 100 connections. If the log
@@ -292,6 +294,8 @@ The site is away for some minutes. It is stopped first, so that the backup has e
 ( set -e
 cd /opt/airoffice/app/server
 sudo git log -1 --format='The version before: %h'    # note it
+sudo install -d -m 700 private/before                # the sheets as they are now
+sudo sh -c 'rm -f private/before/* && cp -p private/*.html private/before/'
 sudo systemctl stop airoffice
 sudo systemctl start airoffice-backup
 BACKUP=$(sudo ls /var/backups/airoffice | tail -n 1)
@@ -313,8 +317,9 @@ curl --retry 10 --retry-connrefused http://127.0.0.1:8000/health/
 until you do.
 
 - **An office with its own `private/office-NUMBER.html`** keeps the old sheet: this does
-  not change it. Make that office's version again from the new one and install it, or
-  its pages may not fit the server. **Building rates** in the admin portal warns when a
+  not change it. Make that office's version again from the new one and install it as in
+  step 5, or its pages may not fit the server. The old one is kept in `private/before/`
+  until the next update. **Building rates** in the admin portal warns when a
   sheet is too old for new rates.
 - If files in `deploy/` changed, copy them again as in step 6, then
   `sudo systemctl daemon-reload` and `sudo systemctl restart airoffice`.
@@ -331,8 +336,7 @@ sudo systemctl stop airoffice
 sudo git switch --detach VERSION
 sudo /opt/airoffice/venv/bin/pip install -r requirements.txt
 sudo env APP_SECRET_KEY=unused /opt/airoffice/venv/bin/python manage.py collectstatic --noinput
-sudo python3 ../build.py
-sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html private/sheet.html
+sudo sh -c 'cp -p private/before/*.html private/'    # every sheet, also an office's own
 )
 ```
 
@@ -343,6 +347,7 @@ If `migrate` had printed a line with `Applying`, the database must go back too, 
 backup that you noted. This also starts the service:
 
 ```bash
+cd /opt/airoffice/app/server
 sudo deploy/restore.sh /var/backups/airoffice/office-DATE-TIME.dump
 ```
 
@@ -373,4 +378,4 @@ request.
 
 Personal data that is stored on purpose is in the database: the `axes` tables hold the
 username, address and browser of each sign-in.
-`sudo deploy/manage.sh axes_reset_logs --age 90` removes those older than 90 days.
+`sudo /opt/airoffice/app/server/deploy/manage.sh axes_reset_logs --age 90` removes those older than 90 days.
