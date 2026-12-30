@@ -5,9 +5,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 MARK = "{{BUILDING_INSPECTION_BASE64}}"
+NUMBER_BOX = "{{NUMBER_BOX}}"
 
-sheet = (ROOT / "src/sheet.html").read_text(encoding="utf-8")
-inspection = (ROOT / "src/building-inspection.html").read_bytes()
+
+
+def page(name):
+    """A page with the shared script for number boxes in it."""
+    text = (ROOT / "src" / name).read_text(encoding="utf-8")
+    if text.count(NUMBER_BOX) != 1:
+        raise SystemExit(f"src/{name} must contain {NUMBER_BOX} exactly once")
+    return text.replace(
+        NUMBER_BOX, (ROOT / "src/number-box.js").read_text(encoding="utf-8")
+    )
+
+
+sheet = page("sheet.html")
+inspection = page("building-inspection.html").encode()
 if sheet.count(MARK) != 1:
     raise SystemExit(f"src/sheet.html must contain {MARK} exactly once")
 

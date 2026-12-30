@@ -30,5 +30,5 @@
 {% if chart.reference %}<dt>Document / Reference No.</dt><dd>{{ chart.reference }}</dd>{% endif %}
 {% if chart.property %}<dt>Property</dt><dd>{{ chart.property }}</dd>{% endif %}
 </dl></section>
-{% else %}<div class="card empty">{% icon "alert-triangle" %}<h2>The shares could not be worked out from this chart</h2><p>Open it in the full sheet, check the details and save it again.</p><p><a class="btn" href="{% url 'sheet' %}?open={{ item.pk }}">Open in the full sheet</a></p></div>{% endif %}
+{% else %}<div class="card empty">{% icon "alert-triangle" %}<h2>The shares could not be worked out from this chart</h2><p>{{ unread|default:"Open it in the full sheet, check the details and save it again." }}</p><p><a class="btn" href="{% url 'sheet' %}?open={{ item.pk }}">Open in the full sheet</a></p></div>{% endif %}
 {% endblock %}

@@ -208,8 +208,8 @@ class LeaseInputsForm(forms.Form):
         return data
 
 
-def to_know(data, result):
-    """What the figures do not show: typed ones that do not count or look like a slip."""
+def to_know(data):
+    """Typed figures that do not count, or count differently, because of another field."""
     pairs = [("car_rate", "car_count"), ("bike_rate", "bike_count")]
     pairs += [("car_count", "car_rate"), ("bike_count", "bike_rate")]
     if data["maint_mode"] == "fixed":
@@ -219,8 +219,7 @@ def to_know(data, result):
         pairs.append(("maint_rate", "extent"))
     fields = LeaseInputsForm.base_fields
     notes += [(a, f"“{short(fields[b].label)}” is 0") for a, b in pairs if not data[b]]
-    said = [] if data["monthly_rent"] else ["Monthly rent is 0."]
-    said += [
+    said = [
         f"{fields[name].label} {quantity(data[name])} is not used, because {why}."
         for name, why in notes
         if data[name]
@@ -232,13 +231,6 @@ def to_know(data, result):
             f"{quantity(data['esc_interval'])} months counts as every "
             + ("year." if years == 1 else f"{years} years.")
         )
-    duty = result["duty"][1]["value"]
-    if data["stamp_paid"] > duty:
-        text = f"Stamp already paid {money(data['stamp_paid'])} is more than the stamp duty"
-        text += f" {inr(duty)}"
-        if result["total_payable"] < 0:
-            text += ", so the total payable is below zero"
-        said.append(f"{text}. Check the amount.")
     return said
 
 

@@ -44,7 +44,7 @@ from .forms import (
     to_json,
     to_know,
 )
-from .lease import PAYMENT_TYPES, calculate, inr, term
+from .lease import PAYMENT_TYPES, calculate, explain, inr, term
 from .models import (
     DataMark,
     HistoryEntry,
@@ -410,6 +410,8 @@ def case_edit(request, pk=None):
             "payment_types": PAYMENT_TYPES,
             # After a refusal the saved figures are not those of what is typed.
             "r": case.result if pk and request.method != "POST" else None,
+            "how": explain(case.inputs, case.result) if pk else None,
+            "to_know": to_know(case.inputs) if pk and request.method != "POST" else (),
         },
         status=400 if request.method == "POST" else 200,
     )
@@ -442,7 +444,8 @@ def preview(request):
     context = {"form": form}
     if form.is_valid():
         context["r"] = calculate(form.cleaned_data)
-        context["to_know"] = to_know(form.cleaned_data, context["r"])
+        context["how"] = explain(form.cleaned_data, context["r"])
+        context["to_know"] = to_know(form.cleaned_data)
     return render(request, "_result.html", context)
 
 
@@ -460,7 +463,8 @@ def case_detail(request, pk):
         {
             "case": case,
             "r": case.result,
-            "to_know": to_know(case.inputs, case.result),
+            "how": explain(case.inputs, case.result),
+            "to_know": to_know(case.inputs),
             "start": start,
             "end": end,
         },
@@ -701,8 +705,11 @@ def records(request):
     for item in shown:
         if item.area == sheetstore.INSPECTION:
             item.figures = figures_note(item.data, schedules, withdrawn)
-        elif item.area == sheetstore.RECORD and item.data["tab"] == "lease":
-            item.figures = lease_note(item.data)
+        elif item.area == sheetstore.RECORD:
+            notes = [unread_note(item.data)]
+            if item.data["tab"] == "lease":
+                notes.append(lease_note(item.data))
+            item.figures = " ".join(note for note in notes if note)
     return render(
         request,
         "records.html",
@@ -755,6 +762,37 @@ def back_to_records(request):
 
 
 NOT_FOLLOWED = "The figures do not follow the dates."
+
+
+def unread_note(data):
+    """Figures that the sheet could not read. It keeps them as "?" and the typed text."""
+    try:
+        d = json.loads(data["text"])["d"]
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return ""  # nothing in it can be opened, so no single figure is at fault
+    found = []
+
+    def look(value, number=False):
+        if isinstance(value, dict):
+            for name, inner in value.items():
+                # Boxes of the lease and of the heirs, a later generation, target, daily feed.
+                box = name.startswith("in") or name in (*heirs.TYPED_NUMBERS, "heirPropVal")
+                box = box or name in ("typed", "v1", "v2", "v3", "values")
+                look(inner, number or box)
+        elif isinstance(value, list):
+            for inner in value:
+                look(inner, number)
+        elif number and isinstance(value, str) and value.startswith("?"):
+            found.append(f"“{value[1:41]}”")
+
+    look(d)
+    if not found:
+        return ""
+    more = f" and {len(found) - 3} more" if len(found) > 3 else ""
+    return (
+        f"Not complete: {', '.join(found[:3])}{more} cannot be read as a number. "
+        "Open it, correct it and save it again."
+    )
 
 
 def lease_note(data):
@@ -817,10 +855,12 @@ def record_heirs(request, pk):
     )
     item = get_object_or_404(items.select_related("updated_by", "approved_by"), pk=pk)
     try:
-        chart = heirs.work_out(item.data)
+        unread = unread_note(item.data)
+        chart = None if unread else heirs.work_out(item.data)
     except ValueError:
         chart = None
-    return render(request, "record_heirs.html", {"item": item, "chart": chart})
+    context = {"item": item, "chart": chart, "unread": unread}
+    return render(request, "record_heirs.html", context)
 
 
 @officer

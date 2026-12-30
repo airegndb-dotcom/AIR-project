@@ -1,5 +1,8 @@
 """Amounts as people type them. Nothing typed may be left out, changed or guessed."""
 
+import json
+from pathlib import Path
+
 from django.test import SimpleTestCase
 from django.urls import reverse
 
@@ -9,22 +12,15 @@ from offices.models import LeaseCase
 
 from .test_access import FORM, Base
 
-LAKH = ("100000", "1,00,000", "100,000", "1,00,000/-", "1,00,000 /-", "₹ 1,00,000")
-LAKH += ("Rs. 1,00,000", "Rs.1,00,000/-", "rs 100000", "INR 1,00,000.00", "1 00 000")
-LAKH += ("₹1\u00a000\u00a0000", " 1,00,000 ", "0100000")
-UNCLEAR = ("1,5", "1.00.000", "1,00,00", "1,0000", "1,00 000", "1.", ".5", "1e5", "1_000")
-UNCLEAR += ("5%", "one", "1/2", "1,00,000-", "Rs", "٣", "1+1", "1 5", "nan", "inf", "--1")
-UNCLEAR += ("Rs. .5", "1,00,000/-/-", "₹", ",100", "1" * 61, "12,345,67")
+TEXTS = json.loads((Path(__file__).parent / "amounts.json").read_text("utf-8"))
+LAKH = [text for text, number in TEXTS["read"].items() if number == 100000]
+UNCLEAR = [*TEXTS["refused"], *TEXTS["sheet_only"], *TEXTS["percent_only"]]
 
 
 class ReadTests(SimpleTestCase):
     def test_usual_ways_of_writing(self):
-        for text in LAKH:
-            self.assertEqual(read(text), 100000, text)
-        for text, number in (("12,34,567.50", 1234567.5), ("1,234,567", 1234567)):
+        for text, number in TEXTS["read"].items():
             self.assertEqual(float(read(text)), number, text)
-        self.assertEqual(read("-5"), -5)
-        self.assertEqual(read("−5"), -5)
 
     def test_what_is_not_clear_is_refused(self):
         for text in UNCLEAR:
@@ -89,21 +85,18 @@ class LeaseAmountTests(Base):
 
     def test_a_rent_of_nothing_and_too_much_stamp_paid_are_named(self):
         self.sign_in("staff")
-        zero, over = "Monthly rent is 0.", "is more than the stamp duty ₹"
-        page = self.client.post(reverse("preview"), FORM)
-        self.assertNotContains(page, zero)
-        self.assertNotContains(page, over)
-        self.assertContains(
-            self.client.post(reverse("preview"), FORM | {"monthly_rent": "0"}), zero
-        )
-        page = self.client.post(reverse("preview"), FORM | {"stamp_paid": "9,00,000"})
-        self.assertContains(page, f"Stamp already paid ₹ 9,00,000 {over}")
-        self.assertContains(page, "so the total payable is below zero. Check the amount.")
-        duty = page.context["r"]["duty"][1]["value"]
-        for paid, count in ((duty, 0), (duty + 1, 1)):
-            page = self.client.post(reverse("preview"), FORM | {"stamp_paid": str(paid)})
-            self.assertContains(page, over, count=count)
-            self.assertNotContains(page, "below zero")
+        zero, over = "The monthly rent is 0.", "The net stamp duty is below zero"
+        duty = self.client.post(reverse("preview"), FORM).context["r"]["duty"][1]["value"]
+        for sent, words in (
+            ({}, ()),
+            ({"monthly_rent": "0"}, (zero,)),
+            ({"stamp_paid": str(duty)}, ()),
+            ({"stamp_paid": str(duty + 1)}, (over,)),
+        ):
+            for url in (reverse("preview"), reverse("case_new")):
+                page = self.client.post(url, FORM | sent, follow=True)
+                for text in (zero, over):
+                    self.assertContains(page, text, count=int(text in words))
 
     def test_an_increase_in_part_of_a_year_is_explained(self):
         self.sign_in("staff")
