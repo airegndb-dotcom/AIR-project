@@ -94,6 +94,9 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('NOT SAVED stays in sight on a long page and moves no button', problem.every(Boolean) && before === after, [problem, before, after]);
     await staff.page.unroute('**/sheet/store/'); await staff.frame.click('#srvState button'); await staff.saved(); await staff.page.setViewportSize({ width: 1280, height: 720 });
     await staff.type('lrLessor', 'Sample Lessor Two'); staff.answers = ['Lease two']; await staff.frame.click('#srvKeep'); await staff.saved();
+    const keepAgain = async () => { staff.asked = []; staff.answers = ['Lease two']; await staff.frame.click('#srvKeep'); await staff.saved(); return staff.asked; };
+    const once = await keepAgain(); ok('saving again under the same name asks one question, which says that it replaces', once.length === 1 && /Save this tab again as “Lease two”\? It replaces/.test(once[0]), once);
+    await staff.sheet(); await staff.tab('lease'); const surprise = await keepAgain(); ok('a name that is taken is still asked about', surprise.length === 2 && /already saved/.test(surprise[1]), surprise);
     await officer.page.goto(site + '/records/?kind=lease');
     const names = await officer.page.locator('tbody a, table a').allTextContents();
     ok('the office sees both saved leases', names.includes('Lease one') && names.includes('Lease two'), names);
@@ -259,7 +262,9 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
 
     // ---- Clearing a tab ----
     await staff.tab('lease'); await staff.type('lrLessor', 'To clear'); await staff.saved();
-    await Promise.all([staff.page.waitForEvent('framenavigated'), staff.frame.click('#svClear')]); await staff.page.waitForTimeout(1500); await staff.sheet();
+    await Promise.all([staff.page.waitForEvent('framenavigated'), staff.frame.click('#svClear')]); await staff.page.waitForTimeout(1500);
+    const opened = await staff.frame.evaluate(() => [document.querySelector('.tab-btn.active').dataset.tab, document.getElementById('svDone').textContent]); await staff.sheet();
+    ok('after Clear this tab the same tab is open and says so', opened.join() === 'lease,Lease Calculation was cleared.', opened);
     ok('Clear this tab empties only the unfinished form', await staff.value('lrLessor') === '' && /\(4\)/.test(await staff.frame.textContent('#dcTokenBtn')), [await staff.value('lrLessor'), await staff.frame.textContent('#dcTokenBtn')]);
     ok('and can be undone', await staff.frame.isVisible('#svUndo'));
 
@@ -296,7 +301,8 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // Clear and Undo at once, faster than the answers come.
     const restart = async button => { await staff.frame.evaluate(() => { window.old = true; }); await staff.frame.click(button); await staff.frame.waitForFunction(() => !window.old && document.readyState === 'complete' && document.getElementById('srvState'), null, { polling: 50 }); };
     await staff.context.route('**/sheet/store/', async r => { await new Promise(done => setTimeout(done, 400)); await r.continue().catch(() => {}); });
-    await restart('#svClear'); await restart('#svUndo'); await staff.saved(); await staff.context.unroute('**/sheet/store/'); await staff.sheet();
+    await restart('#svClear'); staff.asked = []; await restart('#svUndo');
+    ok('Undo says that the lists of the office stay', staff.asked.length === 1 && /The lists of your office stay as they are/.test(staff.asked[0]) && !/\b0 (tokens|saved|inspection)/.test(staff.asked[0]), staff.asked); await staff.saved(); await staff.context.unroute('**/sheet/store/'); await staff.sheet();
     ok('Clear and a quick Undo lose nothing', await staff.value('lrLessor') === 'Stays', await staff.value('lrLessor'));
 
     // ---- Leaving right after typing ----

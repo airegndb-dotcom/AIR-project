@@ -68,8 +68,9 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
       const where = e.id || e.getAttribute('aria-label') || e.dataset.name, at = e.closest('.tabpanel,.tabpane').id; count[at] = (count[at] || 0) + 1; if (at !== 'target') show();
       // A hundred thousand heirs would be drawn one by one.
       const texts = /^heir(Sons|Daughters)$/.test(e.id) || e.dataset.h ? { 'Rs. 3/-': '3', '₹ 2': '2' } : READ;
-      for (const t in texts) { put(e, t); if (Number(e.value) !== Number(texts[t])) wrong.push([where, t, e.value]); }
-      for (const t of REFUSED) { put(e, t); if (e.value !== '?' + t) wrong.push([where, t, e.value]); }
+      const few = at === 'target' ? 2 : 99; // hundreds of cells, all made by the same line
+      for (const t of Object.keys(texts).slice(-few)) { put(e, t); if (Number(e.value) !== Number(texts[t])) wrong.push([where, t, e.value]); }
+      for (const t of REFUSED.slice(0, few)) { put(e, t); if (e.value !== '?' + t) wrong.push([where, t, e.value]); }
       window.__num.mark(); reveal(e); const note = document.getElementById(e.getAttribute('aria-describedby')); if (e.getAttribute('aria-invalid') !== 'true' || !note || !note.checkVisibility()) wrong.push([where, 'not marked']);
       put(e, '1'); window.__num.mark(); if (e.hasAttribute('aria-invalid')) wrong.push([where, 'still marked']);
     }
