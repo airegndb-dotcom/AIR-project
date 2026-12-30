@@ -59,7 +59,7 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
   await p.fill('#dcWorkPanel input[type=search]', 'zzz'); ok('a search without a result says that', /No documents match/.test(await list()), await list());
 
   // ---- Lease, heirs, target, calculator ----
-  await p.tab('lease'); await p.click('#inMonthlyRent'); await p.evaluate(() => { const e = document.getElementById('inCarParking') || document.querySelector('#lease input[type=number]'); e.value = '0'; e.focus(); });
+  await p.tab('lease'); await p.click('#inMonthlyRent'); await p.evaluate(() => { const e = document.getElementById('inCarParking') || document.querySelector('#lease input[data-num]'); e.value = '0'; e.focus(); });
   await p.waitForTimeout(80); await p.keyboard.type('25000');
   ok('typing over a 0 leaves no 0 in front', await p.evaluate(() => document.activeElement.value) === '25000', await p.evaluate(() => document.activeElement.value));
   await p.fill('#inMonthlyRent', '777'); await p.both('Lease, Reset', () => p.click('#btnReset'), () => p.inputValue('#inMonthlyRent'), /Reset to the original values/);

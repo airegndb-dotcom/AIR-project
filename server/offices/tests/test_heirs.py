@@ -431,6 +431,26 @@ class PageTests(Base):
                 records = self.client.get(reverse("records"))
                 self.assertContains(records, reverse("record_heirs", args=[saved.pk]))
 
+    def test_a_number_that_the_sheet_could_not_read_is_named(self):
+        self.sign_in("officer")
+        later = chart([person("A")])
+        later["sons"][0]["chain"][0]["typed"] = {"sons": "?1.5.2"}
+        for d, typed in [
+            (chart(heirBros="?1,5"), "1,5"),
+            (chart(heirPropVal="?1.00.000"), "1.00.000"),
+            (later, "1.5.2"),
+        ]:
+            with self.subTest(typed=typed):
+                saved = self.add(d)
+                words = f"Not complete: “{typed}” cannot be read as a number."
+                page = self.page(saved)
+                self.assertContains(page, words)
+                self.assertNotContains(page, 'id="shares"')
+                self.assertContains(self.client.get(reverse("records")), words)
+        # A question mark in a name or a reference is no figure.
+        saved = self.add(chart([person("? unknown")], hrRef="?7"))
+        self.assertNotContains(self.page(saved), "Not complete")
+
     def test_the_family_table_suits_a_phone_and_long_families(self):
         saved = self.add(chart([person("A")] * 12))
         self.sign_in("viewer")

@@ -587,8 +587,11 @@ def records(request):
     for item in shown:
         if item.area == sheetstore.INSPECTION:
             item.figures = figures_note(item.data, schedules, withdrawn)
-        elif item.area == sheetstore.RECORD and item.data["tab"] == "lease":
-            item.figures = lease_note(item.data)
+        elif item.area == sheetstore.RECORD:
+            notes = [unread_note(item.data)]
+            if item.data["tab"] == "lease":
+                notes.append(lease_note(item.data))
+            item.figures = " ".join(note for note in notes if note)
     return render(
         request,
         "records.html",
@@ -641,6 +644,33 @@ def back_to_records(request):
 
 
 NOT_FOLLOWED = "The figures do not follow the dates."
+
+
+def unread_note(data):
+    """Figures that the sheet could not read. It keeps them as "?" and the typed text."""
+    d, found = json.loads(data["text"])["d"], []
+
+    def look(value, number=False):
+        if isinstance(value, dict):
+            for name, inner in value.items():
+                # Boxes of the lease and of the heirs, a later generation, target, daily feed.
+                box = name.startswith("in") or name in (*heirs.TYPED_NUMBERS, "heirPropVal")
+                box = box or name in ("typed", "v1", "v2", "v3", "values")
+                look(inner, number or box)
+        elif isinstance(value, list):
+            for inner in value:
+                look(inner, number)
+        elif number and isinstance(value, str) and value.startswith("?"):
+            found.append(f"“{value[1:41]}”")
+
+    look(d)
+    if not found:
+        return ""
+    more = f" and {len(found) - 3} more" if len(found) > 3 else ""
+    return (
+        f"Not complete: {', '.join(found[:3])}{more} cannot be read as a number. "
+        "Open it, correct it and save it again."
+    )
 
 
 def lease_note(data):
@@ -703,10 +733,12 @@ def record_heirs(request, pk):
     )
     item = get_object_or_404(items.select_related("updated_by", "approved_by"), pk=pk)
     try:
-        chart = heirs.work_out(item.data)
+        unread = unread_note(item.data)
+        chart = None if unread else heirs.work_out(item.data)
     except ValueError:
         chart = None
-    return render(request, "record_heirs.html", {"item": item, "chart": chart})
+    context = {"item": item, "chart": chart, "unread": unread}
+    return render(request, "record_heirs.html", context)
 
 
 @officer

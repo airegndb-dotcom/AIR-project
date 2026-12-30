@@ -191,7 +191,7 @@
   tr.grand-row td{font-weight:700;border-top:2px solid var(--navy);background:#eef2f8;}
   .tbl-input{width:100%;box-sizing:border-box;font-size:12.5px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;font-family:inherit;background:#fff;}
   .tbl-input:focus{outline:none;border-color:var(--navy);}
-  input.tbl-input[type="number"]{text-align:right;font-family:var(--mono);}
+  input.tbl-input[data-num]{text-align:right;font-family:var(--mono);}
   td.num .tbl-input{margin-left:auto;}
   .tbl-total{font-family:var(--mono);text-align:right;color:var(--ink-soft);}
 
@@ -533,7 +533,7 @@
   /* Fields and buttons */
   .field input,.field select{min-height:38px;padding-top:6px;padding-bottom:6px;font-size:14px;background-color:#fff;}
   .field input,.field select,.field textarea,.btn-reset,.btn-remove,.pv-tabs button,.heir-card input,.heirs-ed input,
-  #docCheck textarea,#calc .cc-keys button,#calc #ccExpr,#target input.tbl-input[type=number]:not([readonly]){border-color:var(--edge) !important;}
+  #docCheck textarea,#calc .cc-keys button,#calc #ccExpr,#target input.tbl-input[data-num]:not([readonly]){border-color:var(--edge) !important;}
   .field label{color:var(--ink);font-size:12.5px;}
   .field label.tick{display:flex;align-items:center;gap:8px;min-height:38px;cursor:pointer;}
   .field label.tick input{flex:none;width:18px;height:18px;min-height:0;margin:0;}
@@ -554,8 +554,11 @@
   .field .hint,.heir-die-hint,.dc-hint{font-size:12px !important;}
   .field input:disabled{background-color:#f0f1f3;}
   .field .prefix{font-variant-numeric:inherit;}
-  .input-wrap input[type=number]{appearance:textfield;-moz-appearance:textfield;}
-  .input-wrap input[type=number]::-webkit-inner-spin-button,.input-wrap input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+  /* a number box that cannot be read, and the totals that lack it */
+  .num-note{color:var(--red);font-size:12px;font-weight:400;font-family:var(--font);line-height:1.35;text-align:left;white-space:normal;}
+  input[data-num][aria-invalid]{border-color:var(--red) !important;}
+  .num-bad :is(.total-row,.grand-row) td:first-child::after,.num-bad .stat:has(#statGrandTotal,#statStampDuty2,#statRegFee2,#statTotalPayable2) .label::after,
+  .num-bad .kv:has(#dayViewTotal) .k::after,.num-bad .final-view-table tfoot td:first-child::after{content:" (not complete)";color:var(--red);}
   .form-grid .field{justify-content:flex-end;}
   .form-grid + .note,.legend + .note{margin-top:12px;}
   .form-grid + .flow-tree{margin-top:20px;}
@@ -701,20 +704,20 @@
         <div class="note" id="leaseDateNote" role="status" style="grid-column:1/-1;margin:0" hidden></div>
         <div class="field">
           <label for="inLeaseExtent">Lease Extent <span class="hint">(sq. ft)</span></label>
-          <input type="number" id="inLeaseExtent" value="8" min="0" step="0.01">
+          <input type="text" inputmode="decimal" autocomplete="off" data-num id="inLeaseExtent" value="8" min="0" step="0.01">
         </div>
         <div class="field">
           <label for="inMonthlyRent">Monthly Rent</label>
-          <div class="input-wrap"><span class="prefix">₹</span><input type="number" id="inMonthlyRent" class="with-prefix" value="197966" min="0" step="1"></div>
+          <div class="input-wrap"><span class="prefix">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-num id="inMonthlyRent" class="with-prefix" value="197966" min="0" step="1"></div>
         </div>
         <div class="field">
           <label for="inEscalation">Annual Escalation <span class="hint" id="escCycleOut">(from Yr 2)</span></label>
-          <div class="input-wrap"><input type="number" id="inEscalation" value="5" min="0" step="0.1"><span class="prefix" style="left:auto;right:10px;">%</span></div>
+          <div class="input-wrap"><input type="text" inputmode="decimal" autocomplete="off" data-num="pct" id="inEscalation" value="5" min="0" step="0.1"><span class="prefix" style="left:auto;right:10px;">%</span></div>
         </div>
         <div class="field">
           <label for="inEscInterval">Escalate Every</label>
           <div class="field-pair">
-            <input type="number" id="inEscInterval" value="1" min="1" step="1">
+            <input type="text" inputmode="decimal" autocomplete="off" data-num id="inEscInterval" value="1" min="1" step="1">
             <select id="inEscUnit">
               <option value="year" selected>Year(s)</option>
               <option value="month">Month(s)</option>
@@ -723,19 +726,19 @@
         </div>
         <div class="field">
           <label for="inCarCount">Car Parking <span class="hint">(count)</span></label>
-          <input type="number" id="inCarCount" value="0" min="0" step="1">
+          <input type="text" inputmode="decimal" autocomplete="off" data-num id="inCarCount" value="0" min="0" step="1">
         </div>
         <div class="field">
           <label for="inCarRate">Car Parking Rate <span class="hint">(₹ / month)</span></label>
-          <div class="input-wrap"><span class="prefix">₹</span><input type="number" id="inCarRate" class="with-prefix" value="1000" min="0" step="1"></div>
+          <div class="input-wrap"><span class="prefix">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-num id="inCarRate" class="with-prefix" value="1000" min="0" step="1"></div>
         </div>
         <div class="field">
           <label for="inBikeCount">Two-Wheeler Parking <span class="hint">(count)</span></label>
-          <input type="number" id="inBikeCount" value="0" min="0" step="1">
+          <input type="text" inputmode="decimal" autocomplete="off" data-num id="inBikeCount" value="0" min="0" step="1">
         </div>
         <div class="field">
           <label for="inBikeRate">Two-Wheeler Rate <span class="hint">(₹ / month)</span></label>
-          <div class="input-wrap"><span class="prefix">₹</span><input type="number" id="inBikeRate" class="with-prefix" value="3500" min="0" step="1"></div>
+          <div class="input-wrap"><span class="prefix">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-num id="inBikeRate" class="with-prefix" value="3500" min="0" step="1"></div>
         </div>
         <div class="field">
           <label for="inMaintMode">Maintenance Charge Basis</label>
@@ -746,19 +749,19 @@
         </div>
         <div class="field" id="maintRateField">
           <label for="inMaintRate">Maintenance Rate <span class="hint">(₹ / sq.ft / month, × Lease Extent)</span></label>
-          <div class="input-wrap"><span class="prefix">₹</span><input type="number" id="inMaintRate" class="with-prefix" value="1555" min="0" step="1"></div>
+          <div class="input-wrap"><span class="prefix">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-num id="inMaintRate" class="with-prefix" value="1555" min="0" step="1"></div>
         </div>
         <div class="field" id="maintFixedField" hidden>
           <label for="inMaintFixed">Fixed Maintenance Amount <span class="hint">(₹ / month)</span></label>
-          <div class="input-wrap"><span class="prefix">₹</span><input type="number" id="inMaintFixed" class="with-prefix" value="0" min="0" step="1"></div>
+          <div class="input-wrap"><span class="prefix">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-num id="inMaintFixed" class="with-prefix" value="0" min="0" step="1"></div>
         </div>
         <div class="field">
           <label for="inServiceTax">Service Tax</label>
-          <div class="input-wrap"><input type="number" id="inServiceTax" value="0" min="0" step="0.1"><span class="prefix" style="left:auto;right:10px;">%</span></div>
+          <div class="input-wrap"><input type="text" inputmode="decimal" autocomplete="off" data-num="pct" id="inServiceTax" value="0" min="0" step="0.1"><span class="prefix" style="left:auto;right:10px;">%</span></div>
         </div>
         <div class="field">
           <label for="inStampNJ">Stamp Already Paid (NJ)</label>
-          <div class="input-wrap"><span class="prefix">₹</span><input type="number" id="inStampNJ" class="with-prefix" value="0" min="0" step="1"></div>
+          <div class="input-wrap"><span class="prefix">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-num id="inStampNJ" class="with-prefix" value="0" min="0" step="1"></div>
         </div>
       </div>
       <div class="form-actions">
@@ -783,7 +786,7 @@
         </div>
         <div class="field">
           <label for="inPaymentAmount">Amount</label>
-          <div class="input-wrap"><span class="prefix">₹</span><input type="number" id="inPaymentAmount" class="with-prefix" value="0" min="0" step="1"></div>
+          <div class="input-wrap"><span class="prefix">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-num id="inPaymentAmount" class="with-prefix" value="0" min="0" step="1"></div>
         </div>
         <div class="field">
           <label>&nbsp;</label>
@@ -937,10 +940,10 @@
               <option value="parsi">Parsi &mdash; Indian Succession Act, 1925, ss.50&ndash;56</option>
             </select>
           </div>
-          <div class="field"><label for="heirBros">Surviving brothers</label><input type="number" id="heirBros" value="0" min="0" step="1"></div>
-          <div class="field"><label for="heirSis">Surviving sisters</label><input type="number" id="heirSis" value="0" min="0" step="1"></div>
-          <div class="field" id="heirWivesField" style="display:none"><label for="heirWives">No. of wives surviving (Muslim male)</label><input type="number" id="heirWives" value="1" min="1" step="1"></div>
-          <div class="field"><label for="heirPropVal">Property value (&#8377;) &mdash; optional</label><input type="number" id="heirPropVal" value="" min="0" step="1" placeholder="to show amounts"></div>
+          <div class="field"><label for="heirBros">Surviving brothers</label><input type="text" inputmode="decimal" autocomplete="off" data-num id="heirBros" value="0" min="0" step="1"></div>
+          <div class="field"><label for="heirSis">Surviving sisters</label><input type="text" inputmode="decimal" autocomplete="off" data-num id="heirSis" value="0" min="0" step="1"></div>
+          <div class="field" id="heirWivesField" style="display:none"><label for="heirWives">No. of wives surviving (Muslim male)</label><input type="text" inputmode="decimal" autocomplete="off" data-num id="heirWives" value="1" min="1" step="1"></div>
+          <div class="field"><label for="heirPropVal">Property value (&#8377;) &mdash; optional</label><input type="text" inputmode="decimal" autocomplete="off" data-num id="heirPropVal" value="" min="0" step="1" placeholder="to show amounts"></div>
         </div>
         <div id="heirLawOut"></div>
       </div>
@@ -990,11 +993,11 @@
         </div>
         <div class="field" id="heirSonsField">
           <label for="heirSons">How many Sons?</label>
-          <input type="number" id="heirSons" value="2" min="0" step="1">
+          <input type="text" inputmode="decimal" autocomplete="off" data-num id="heirSons" value="2" min="0" step="1">
         </div>
         <div class="field" id="heirDaughtersField">
           <label for="heirDaughters">How many Daughters?</label>
-          <input type="number" id="heirDaughters" value="2" min="0" step="1">
+          <input type="text" inputmode="decimal" autocomplete="off" data-num id="heirDaughters" value="2" min="0" step="1">
         </div>
         <div class="field" id="heirQ2Field">
           <label for="heirQ2">2. Rough or Detailed?</label>
@@ -1575,7 +1578,7 @@
       </div>
       <div class="ne-part" id="lnHead" hidden>Loan Details</div>
       <div class="card" id="lnCard" hidden>
-        <div class="dc-grid"><div class="field"><label>Enter Loan Amount after checking the registered document (&#8377;)</label><input id="lnAmt" inputmode="numeric" placeholder="Check &amp; enter the amount"></div></div>
+        <div class="dc-grid"><div class="field"><label>Enter Loan Amount after checking the registered document (&#8377;)</label><input id="lnAmt" data-num="money" inputmode="decimal" autocomplete="off" placeholder="Check &amp; enter the amount"></div></div>
         <div id="lnWords" class="dc-hint"></div>
         <div id="lnCheck" hidden style="margin:8px 0;padding:10px 12px;border:2px solid var(--navy);border-radius:8px;font-size:13px"></div>
         <div class="dc-actions"><button type="button" class="btn-reset" id="lnGo" style="background:var(--navy);color:#fff;border-color:var(--navy)">Proceed &rarr;</button></div>
@@ -1610,11 +1613,11 @@
         <div class="dc-grid">
           <div class="field"><label>Nature of document</label><input id="feNat" readonly></div>
           <div class="field"><label>Relationship</label><select id="feRel"><option value="f">Family member</option><option value="n">Non family member</option></select></div>
-          <div class="field"><label>Value (&#8377;) &mdash; from Property Market Value, editable</label><input id="feVal" inputmode="numeric" placeholder="0"></div>
-          <div class="field"><label>Stamp duty %</label><input id="feSp" inputmode="decimal"></div>
-          <div class="field"><label>Registration fee %</label><input id="feRp" inputmode="decimal"></div>
+          <div class="field"><label>Value (&#8377;) &mdash; from Property Market Value, editable</label><input id="feVal" data-num="money" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+          <div class="field"><label>Stamp duty %</label><input id="feSp" data-num="pct" inputmode="decimal" autocomplete="off"></div>
+          <div class="field"><label>Registration fee %</label><input id="feRp" data-num="pct" inputmode="decimal" autocomplete="off"></div>
           <div class="field"><label class="tick"><input type="checkbox" id="feShare"> Share (document is for a share)</label>
-            <div id="feShBox" style="display:none;gap:6px;align-items:center"><input id="feSn" inputmode="numeric" placeholder="2" style="min-width:0"><span>/</span><input id="feSd" inputmode="numeric" placeholder="6" style="min-width:0"></div></div>
+            <div id="feShBox" data-nums style="display:none;gap:6px;align-items:center"><input id="feSn" data-num aria-label="Share: top figure" inputmode="numeric" autocomplete="off" placeholder="2" style="min-width:0"><span>/</span><input id="feSd" data-num aria-label="Share: bottom figure" inputmode="numeric" autocomplete="off" placeholder="6" style="min-width:0"></div></div>
         </div>
         <div class="dc-hint" id="feNote"></div>
         <div id="feOut"></div>
@@ -1682,12 +1685,14 @@
   <footer class="foot">The results change at once when you change an input.</footer>
 </div>
 
+<script id="numberBox">
+{{NUMBER_BOX}}</script>
 <script>
 (function(){
   var $=function(i){return document.getElementById(i);};
   var RT={sale:[7,2],set:{f:[1,1],n:[7,2]},rel:{f:[1,1],n:[7,1]},par:{f:[1,1],n:[4,1]},poa:{f:[1,1],n:[1,1]}};
   function inr(n){n=Math.round(n);var x=String(Math.abs(n)),l=x.slice(-3),r=x.slice(0,-3);if(r)l=','+l;return (n<0?'-':'')+r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+l;}
-  function num(t){return parseFloat(String(t==null?'':t).replace(/[^0-9.]/g,''))||0;}
+  function num(t){t=String(t==null?'':t);var n=window.__num.read(t);return n!==null?parseFloat(n)||0:window.__num.wrong(t)?0:parseFloat(t.replace(/[^0-9.]/g,''))||0;}
   function rate(){
     var n=($('pvNature').value||'').toLowerCase(),rel=$('feRel').value,r=null,needRel=true;
     if(/sale|conveyance/.test(n)){r=RT.sale;needRel=false;}
@@ -1717,7 +1722,8 @@
     var R=rate();if(!R.r&&!manual.sp&&!manual.rp)note=(note?note+' ':'')+'No standard rate set for this nature \u2014 enter Stamp duty % and Registration fee % manually.';
     $('feNote').textContent=note;
     var sv=Math.round(v*f),st=Math.floor(sv*sp/100+1e-9),rg=Math.floor(sv*rp/100+1e-9);
-    window.__feRes={v:v,st:st,rg:rg};cross();
+    var bad=window.__num.say(window.__num.list($('feCard')));if(bad)v=0;
+    window.__feRes={v:v,st:st,rg:rg,bad:bad};cross();
     $('feOut').innerHTML=v?'<table class="pv-t"><tbody><tr><td>Value</td><td>\u20b9 '+inr(v)+'</td></tr>'+(f<1?'<tr><td>Value in '+txt+'</td><td>\u20b9 '+inr(sv)+'</td></tr>':'')+'<tr><td>Stamp duty @ '+sp+'%</td><td>\u20b9 '+inr(st)+'</td></tr><tr><td>Registration fee @ '+rp+'%</td><td>\u20b9 '+inr(rg)+'</td></tr><tr><td><b>Stamp duty + Registration fee</b></td><td><b>\u20b9 '+inr(st+rg)+'</b></td></tr></tbody></table>':'';
   }
   var fok=false,fsig='';
@@ -1725,6 +1731,7 @@
     var c=$('feCross'),go=$('feGo'),r=window.__feRes||{},d=window.__dvGet?window.__dvGet():{pay:[],fees:[],due:[]};
     var ps=0,pr=0,has=false;(d.pay||[]).forEach(function(x){if(/Stamp Duty/i.test(x[0])){ps=num(x[1]);has=has||x[1]!=='';}if(/Registration Fee/i.test(x[0])){pr=num(x[1]);has=has||x[1]!=='';}});
     var errs=[],lines=[];
+    if(r.bad){c.hidden=false;c.style.borderColor='var(--red)';c.textContent=r.bad+' The stamp duty and registration fee are not worked out.';go.hidden=true;return;}
     if(!($('pvNature').value||'').trim()){c.hidden=false;c.style.borderColor='var(--navy)';c.innerHTML='Select the <b>Nature of document</b> to cross-check the stamp duty and registration fee.';go.hidden=true;return;}
     if(!r.v){c.hidden=false;c.style.borderColor='var(--navy)';c.innerHTML='Enter the <b>Value</b> (or paste the Property Details) so the stamp duty and registration fee can be calculated.';go.hidden=true;return;}
     if(!has){c.hidden=false;c.style.borderColor='var(--navy)';c.innerHTML='Calculated: stamp duty <b>\u20b9 '+inr(r.st)+'</b>, registration fee <b>\u20b9 '+inr(r.rg)+'</b>. Paste the <b>Document Valuation</b> details (Stamp Duty Payable / Registration Fee Payable) to cross-check.';go.hidden=true;return;}
@@ -1744,7 +1751,7 @@
   ['feRel','feShare','feSn','feSd'].forEach(function(id){$(id).addEventListener(id==='feSn'||id==='feSd'?'input':'change',function(){sync();});});
   $('pvNature').addEventListener('change',function(){manual.val=manual.val;sync();});
   setInterval(function(){sync();},700);
-  window.__feGet=function(){return {rel:$('feRel').value,val:$('feVal').value,sp:$('feSp').value,rp:$('feRp').value,share:$('feShare').checked,sn:$('feSn').value,sd:$('feSd').value,m:manual};};
+  window.__feGet=function(){return {rel:$('feRel').value,val:window.__num.raw($('feVal')),sp:$('feSp').value,rp:$('feRp').value,share:$('feShare').checked,sn:$('feSn').value,sd:$('feSd').value,m:manual};};
   window.__feSet=function(o){o=o||{};manual=o.m||{sp:false,rp:false,val:false};lastNat='';lastPr='';$('feRel').value=o.rel||'f';$('feShare').checked=!!o.share;$('feSn').value=o.sn||'';$('feSd').value=o.sd||'';sync();if(o.val!==undefined&&o.val!==''){$('feVal').value=o.val;}if(o.sp){$('feSp').value=o.sp;}if(o.rp){$('feRp').value=o.rp;}calc();};
   sync();
 })();
@@ -1836,7 +1843,9 @@
   function esc(x){return String(x).replace(/[<>&]/g,'');}
   /* safe expression parser: numbers (with L / Cr / K), + - * / %, parentheses */
   function ev(src){
-    var t=src.replace(/,/g,'').replace(/\u00d7/g,'*').replace(/\u00f7/g,'/').replace(/\u2212/g,'-').replace(/\s+/g,''),p=0;
+    var t=src.replace(/\u20b9|rs\.?|inr/gi,' ').replace(/\/\s*-\s*(?=$|[+*)])/g,' ');
+    /* 1,5 or 1 5 is never guessed */
+    t=t.replace(/[0-9.][0-9., \u00a0\u202f]*/g,function(x){var y=x.trim(),n=/[, \u00a0\u202f]/.test(y)?window.__num.read(y):y;if(n===null)throw 0;return n+' ';}).replace(/\u00d7/g,'*').replace(/\u00f7/g,'/').replace(/\u2212/g,'-').replace(/\s+/g,''),p=0;
     if(!t)return null;
     function peek(){return t.charAt(p);}
     function num(){var m=/^\d*\.?\d+(?:e[+-]?\d+)?|^\d+\.?/i.exec(t.slice(p));if(!m)throw 0;p+=m[0].length;var v=parseFloat(m[0]),u=/^(cr|c|l|k)/i.exec(t.slice(p));if(u){p+=u[0].length;var w=u[0].toLowerCase();v*=(w==='l'?1e5:(w==='k'?1e3:1e7));}return v;}
@@ -1867,7 +1876,8 @@
   function allVals(){var v=tape.map(function(x){return x.v;}),pd=pending();if(pd!==null)v.push(pd);return v;}
   function refresh(){
     var pd=pending(),vals=allVals(),tot=sum(vals);
-    $('ccRes').textContent=vals.length?(tape.length||pd===null?'Total = ':'= ')+inr(tot):'';
+    var left=pd===null&&ex.value.trim();
+    $('ccRes').textContent=(vals.length?(tape.length||pd===null?'Total = ':'= ')+inr(tot):'')+(left?(vals.length?'. ':'')+'Not counted: \u201c'+left+'\u201d':'');
     showTds(tdsInfo(vals));
     renderHist();
   }
@@ -1897,7 +1907,6 @@
     ex.focus();refresh();
   });
   ex.addEventListener('input',function(){
-    ex.value=ex.value.replace(/[^0-9+\-*\/%().,\u00d7\u00f7\u2212 lLkKcCrR]/g,'');
     if(/\+\s*$/.test(ex.value)){ex.value=ex.value.replace(/\+\s*$/,'');commit();return;}
     refresh();
   });
@@ -1911,6 +1920,7 @@
   });
   $('ccSale').onclick=function(){
     var v=sum(allVals()),n=$('ccSd');
+    if(pending()===null&&ex.value.trim()){n.hidden=false;n.className='cc-note bad';n.textContent='Check the amount: \u201c'+ex.value.trim()+'\u201d cannot be read.';return;}
     if(!(v>0)){n.hidden=false;n.className='cc-note bad';n.textContent='Enter the consideration amount first.';return;}
     v=Math.round(v);var st=Math.floor(v*7/100+1e-9),rg=Math.floor(v*2/100+1e-9);
     n.hidden=false;n.className='cc-note info';
@@ -2066,6 +2076,7 @@
   document.getElementById('btnAddPayment').addEventListener('click', function(){
     var type = val('inPaymentType');
     var amount = numVal('inPaymentAmount');
+    window.__num.mark();
     if (amount <= 0) return;
     payments.push({type:type, amount:amount});
     document.getElementById('inPaymentAmount').value = 0;
@@ -2465,7 +2476,7 @@
   function syncHeirArray(arr, count){
     // Typing another number passes through smaller ones, so those left out are kept aside as long as that box is in use.
     var box = document.activeElement, aside = arr.aside || (arr.aside = []);
-    if (arr.box !== box || box.type !== 'number') aside.length = 0;
+    if (arr.box !== box || !box.hasAttribute('data-num')) aside.length = 0;
     arr.box = box;
     while (arr.length < count){ arr.push(aside.shift() || {name:'', chain:[newGen()]}); }
     if (arr.length > count){ aside.unshift.apply(aside, arr.splice(count)); }
@@ -2882,11 +2893,13 @@
         if (gen.died){
           var box = wrap.querySelector('.chain-box');
           var spL = level === 0 ? (gender === 'F' ? 'Husband' : 'Wife') : 'Spouse';
+          var who = personName + (level ? ', later generation ' + level : '') + ': ';
+          var typed = function(k){ return gen.typed && gen.typed[k] ? gvEscapeHtml(window.__num.text(gen.typed[k])) : gen.heirs[k]; };
           var ed = document.createElement('div'); ed.className = 'heirs-ed';
           ed.innerHTML = '<div class="ttl">Legal heirs of the deceased</div>'+
-            '<div><label>'+spL+'</label><input type="number" min="0" step="1" data-h="wife" value="'+gen.heirs.wife+'"></div>'+
-            '<div><label>Sons</label><input type="number" min="0" step="1" data-h="sons" value="'+gen.heirs.sons+'"></div>'+
-            '<div><label>Daughters</label><input type="number" min="0" step="1" data-h="daughters" value="'+gen.heirs.daughters+'"></div>'+
+            '<div><label>'+spL+'</label><input type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" data-h="wife" data-name="'+gvEscapeHtml(who+spL)+'" value="'+typed('wife')+'"></div>'+
+            '<div><label>Sons</label><input type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" data-h="sons" data-name="'+gvEscapeHtml(who+'Sons')+'" value="'+typed('sons')+'"></div>'+
+            '<div><label>Daughters</label><input type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" data-h="daughters" data-name="'+gvEscapeHtml(who+'Daughters')+'" value="'+typed('daughters')+'"></div>'+
             '<div class="dod"><label>Date of death</label><input type="date" data-h="dod" value="'+(gen.dateOfDeath||'')+'"></div>';
           var mini = document.createElement('div'); mini.className = 'mini-tree';
           box.appendChild(ed); box.appendChild(mini);
@@ -2901,7 +2914,11 @@
           ed.addEventListener('input', function(e){
             var k = e.target.dataset.h; if (!k) return;
             if (k === 'dod'){ gen.dateOfDeath = e.target.value; }
-            else { gen.heirs[k] = Math.max(0, Math.round(parseFloat(e.target.value) || 0)); }
+            else {
+              gen.heirs[k] = Math.max(0, Math.round(parseFloat(e.target.value) || 0));
+              if (window.__num.wrong(e.target.value)) (gen.typed = gen.typed || {})[k] = e.target.value;
+              else if (gen.typed) delete gen.typed[k];
+            }
             drawMini(); updateHeirTotals();
           });
         }
@@ -2925,14 +2942,16 @@
     }
   }
 
+  // A number that cannot be read removes nobody.
+  function peopleIn(id, arr){ return window.__num.wrong(val(id)) ? arr.length : Math.max(0, Math.round(numVal(id))); }
   function rebuildHeirGrid(){
     var q1 = val('heirQ1');
     var gridEl = document.getElementById('heirFlowGrid');
     gridEl.innerHTML = '';
     if (!q1){ syncHeirArray(sonHeirs, 0); syncHeirArray(daughterHeirs, 0); updateHeirTotals(); return; }
 
-    var sonsCount = Math.max(0, Math.round(numVal('heirSons')));
-    var daughtersCount = Math.max(0, Math.round(numVal('heirDaughters')));
+    var sonsCount = peopleIn('heirSons', sonHeirs);
+    var daughtersCount = peopleIn('heirDaughters', daughterHeirs);
     syncHeirArray(sonHeirs, sonsCount);
     syncHeirArray(daughterHeirs, daughtersCount);
 
@@ -3171,7 +3190,25 @@
   // by hand from the lock badge next to it.
   var targetPeriodLocked = true;
 
+  function typedText(v){ return gvEscapeHtml(window.__num.text(v)); }
+  // Figures of this tab that cannot be read. They stay in the lists as "?" and the text, and are not counted.
+  function targetWrong(){
+    var out = [], heads = {v1:'சென்ற மாதம் முடிய', v2:'இம் மாதம்', v3:'இந்த மாதம் வரை'};
+    function add(v, where){ if (window.__num.wrong(v)) out.push(where + ' “' + window.__num.text(v) + '”'); }
+    [targetDocsRows, targetStampRows, targetFeeRows, targetRefRows].forEach(function(rows){
+      rows.forEach(function(r){ ['v1','v2','v3'].forEach(function(k){ add(r[k], r.label + ', ' + heads[k]); }); });
+    });
+    return out.concat(dailyWrong());
+  }
+  function dailyWrong(day){
+    var out = [];
+    [[dailyDocs, targetDocsRows], [dailyStamp, targetStampRows], [dailyFee, targetFeeRows]].forEach(function(x){
+      x[0].forEach(function(d){ if (!day || d.day === day) d.values.forEach(function(v, i){ if (window.__num.wrong(v)) out.push(formatDayDMY(d.day) + ', ' + x[1][i].label + ' “' + window.__num.text(v) + '”'); }); });
+    });
+    return out;
+  }
   function numFmt(n){
+    if (window.__num.wrong(n)) return '“' + typedText(n) + '”';
     if (n === null || n === undefined || isNaN(n)) return '';
     var rounded = Math.round(n * 100) / 100;
     return rounded.toLocaleString('en-IN', {maximumFractionDigits:2});
@@ -3207,17 +3244,17 @@
       var lockAttr = targetPeriodLocked ? ' readonly title="Locked — enter figures via the Daily Feed tab instead"' : '';
       tr.innerHTML =
         '<td><input type="text" class="tbl-input" value="'+gvEscapeHtml(row.label)+'"></td>'+
-        '<td class="num"><input type="number" class="tbl-input" value="'+row.v1+'" step="any"'+lockAttr+'></td>'+
-        '<td class="num"><input type="number" class="tbl-input" value="'+row.v2+'" step="any"'+lockAttr+'></td>'+
+        '<td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-num class="tbl-input" value="'+typedText(row.v1)+'" step="any"'+lockAttr+'></td>'+
+        '<td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-num class="tbl-input" value="'+typedText(row.v2)+'" step="any"'+lockAttr+'></td>'+
         '<td class="num tbl-total"></td>';
       tbody.appendChild(tr);
       var inputs = tr.querySelectorAll('input');
       var labelInput = inputs[0], v1Input = inputs[1], v2Input = inputs[2];
       var totalCell = tr.querySelector('.tbl-total');
       function recalcRow(){
-        row.v1 = parseFloat(v1Input.value) || 0;
-        row.v2 = parseFloat(v2Input.value) || 0;
-        totalCell.textContent = numFmt(row.v1 + row.v2);
+        row.v1 = window.__num.keep(v1Input.value);
+        row.v2 = window.__num.keep(v2Input.value);
+        totalCell.textContent = numFmt((parseFloat(row.v1)||0) + (parseFloat(row.v2)||0));
         recalcTotalRow();
         renderTargetGrand();
       }
@@ -3253,15 +3290,15 @@
       var tr = document.createElement('tr');
       tr.innerHTML =
         '<td><input type="text" class="tbl-input" value="'+gvEscapeHtml(row.label)+'"></td>'+
-        '<td class="num"><input type="number" class="tbl-input" value="'+row.v1+'" step="any"></td>'+
-        '<td class="num"><input type="number" class="tbl-input" value="'+row.v2+'" step="any"></td>'+
-        '<td class="num"><input type="number" class="tbl-input" value="'+row.v3+'" step="any"></td>';
+        '<td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-num class="tbl-input" value="'+typedText(row.v1)+'" step="any"></td>'+
+        '<td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-num class="tbl-input" value="'+typedText(row.v2)+'" step="any"></td>'+
+        '<td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-num class="tbl-input" value="'+typedText(row.v3)+'" step="any"></td>';
       tbody.appendChild(tr);
       var inputs = tr.querySelectorAll('input');
       inputs[0].addEventListener('input', function(){ row.label = inputs[0].value; });
-      inputs[1].addEventListener('input', function(){ row.v1 = parseFloat(inputs[1].value) || 0; });
-      inputs[2].addEventListener('input', function(){ row.v2 = parseFloat(inputs[2].value) || 0; });
-      inputs[3].addEventListener('input', function(){ row.v3 = parseFloat(inputs[3].value) || 0; });
+      inputs[1].addEventListener('input', function(){ row.v1 = window.__num.keep(inputs[1].value); });
+      inputs[2].addEventListener('input', function(){ row.v2 = window.__num.keep(inputs[2].value); });
+      inputs[3].addEventListener('input', function(){ row.v3 = window.__num.keep(inputs[3].value); });
     });
   }
 
@@ -3296,7 +3333,7 @@
     return {v1:v1, v2:v2, v3:v1+v2};
   }
   function achievedPct(grandRupees, targetCrores){
-    if (!targetCrores) return null;
+    if (!parseFloat(targetCrores)) return null;
     return (grandRupees / 1e7) / targetCrores * 100;
   }
   function pctCell(p){ return p === null ? '—' : numFmt(p) + '%'; }
@@ -3476,7 +3513,7 @@
     visibleDays.forEach(function(dayObj){
       var tr = document.createElement('tr');
       var cellsHtml = dayObj.values.map(function(v){
-        return '<td class="num"><input type="number" class="tbl-input" value="'+v+'" min="0" step="any"></td>';
+        return '<td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-num class="tbl-input" value="'+typedText(v)+'" min="0" step="any"></td>';
       }).join('');
       var dayTotal = dayObj.values.reduce(function(s,v){ return s + (parseFloat(v)||0); }, 0);
       tr.innerHTML = '<td>'+formatDayDMY(dayObj.day)+'</td>'+cellsHtml+'<td class="num tbl-total">'+numFmt(dayTotal)+'</td>';
@@ -3485,7 +3522,7 @@
       var totalCell = tr.querySelector('.tbl-total');
       inputs.forEach(function(inp, idx){
         inp.addEventListener('input', function(){
-          dayObj.values[idx] = parseFloat(inp.value) || 0;
+          dayObj.values[idx] = window.__num.keep(inp.value);
           var t = dayObj.values.reduce(function(s,v){ return s + (parseFloat(v)||0); }, 0);
           totalCell.textContent = numFmt(t);
           refreshDailyMonthlyRow(bodyId, days, categoryRows.length);
@@ -3555,11 +3592,11 @@
     tbody.innerHTML = '';
     categoryRows.forEach(function(catRow, idx){
       var tr = document.createElement('tr');
-      tr.innerHTML = '<td>'+gvEscapeHtml(catRow.label)+'</td><td class="num"><input type="number" class="tbl-input" value="'+dayObj.values[idx]+'" min="0" step="any"></td>';
+      tr.innerHTML = '<td>'+gvEscapeHtml(catRow.label)+'</td><td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-num class="tbl-input" value="'+typedText(dayObj.values[idx])+'" min="0" step="any"></td>';
       tbody.appendChild(tr);
       var input = tr.querySelector('input');
       input.addEventListener('input', function(){
-        dayObj.values[idx] = parseFloat(input.value) || 0;
+        dayObj.values[idx] = window.__num.keep(input.value);
         updateDayViewTotal();
       });
       input.addEventListener('keydown', function(e){
@@ -3627,6 +3664,8 @@
     }, 0);
   }
   document.getElementById('pushToTargetBtn').addEventListener('click', function(){
+    var bad = window.__num.say(dailyWrong());
+    if (bad){ var no = document.getElementById('pushToTargetNote'); no.hidden = false; no.textContent = 'Nothing was pushed. ' + bad; return; }
     var over = notPushed(true);
     if (over && !confirm('Replace ' + over + ' figure' + (over === 1 ? '' : 's') + ' in the column “இம் மாதம்”?\n\nThe Daily Feed totals are different. They take the place of the figures that are there now.' + window.__forAll('They change'))) return;
     targetDocsRows.forEach(function(row, idx){ row.v2 = dailyCategoryTotal(dailyDocs, idx); });
@@ -3677,6 +3716,8 @@
       : '🔓 Data & Report Unlocked — click to lock';
   }
   document.getElementById('startNewMonthBtn').addEventListener('click', function(){
+    var bad = window.__num.say(targetWrong());
+    if (bad){ var no = document.getElementById('startNewMonthNote'); no.hidden = false; no.textContent = 'The month was not closed. ' + bad; return; }
     var my = getTargetPeriodMonthYear();
     if (!confirm('Close ' + MONTH_NAMES[my.month-1] + ' ' + my.year + ' and start the next month?\n\n“இம் மாதம்” is added to “சென்ற மாதம் முடிய”, and every day of the Daily Feed goes back to 0. This cannot be undone.' +
       (notPushed() ? '\n\nCAUTION: the Daily Feed totals are not the same as “இம் மாதம்”. Only “இம் மாதம்” is carried forward. To use the Daily Feed, press Cancel and then Push all totals to Target tab.' : '') + window.__forAll('It changes'))) return;
@@ -4274,6 +4315,8 @@
       var tpv=$('pvTp').value.trim();
       if(!tpv){$('pvStatus').textContent='Enter the TP No. first \u2014 every entry starts with it.';$('pvTp').focus();return;}
       if(!$('pvNature').value.trim()){$('pvStatus').textContent='Select the Nature of document first.';$('pvNature').focus();return;}
+      var bad=window.__num.boxes($('dcPattaPanel')).filter(function(x){return x.offsetParent;})[0];
+      if(bad){window.__num.mark();$('pvStatus').textContent='Not saved. '+window.__num.say(window.__num.list($('dcPattaPanel')));bad.focus();return;}
       var d=new Date();
       list.push({tp:tpv,nature:$('pvNature').value.trim(),time:two(d.getDate())+'-'+two(d.getMonth()+1)+'-'+d.getFullYear()+' '+two(d.getHours())+':'+two(d.getMinutes()),patta:pt,docs:dd,parties:pr,partiesCl:pc,partiesRp:pcr,partiesWt:pcw,auth:ra,reps:rg.reps,gpa:rg.gpa,wit:window.__wtGet(),prop:window.__prGet(),surv:window.__svGet(),bld:window.__bdGet(),loc:window.__plGet(),bform:window.__bfGet(),lmeas:window.__lmGet(),loan:window.__lnGet(),pan:window.__pnGet(),sdet:window.__sdGet(),prevdoc:window.__pdGet(),other:window.__odGet(),valu:window.__dvGet(),ecl:window.__ecGet(),prev2:window.__poGet(),pat:window.__paGet(),fmb:window.__fmGet(),remark:window.__rmGet(),sig:window.__sgGet(),ver:window.__evGet(),fee:window.__feGet(),ns:window.__nsGet(),bn:window.__bnGet()});
       persist();render();
@@ -4550,14 +4593,16 @@
     var $=function(i){return document.getElementById(i);};
     function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
     function isRec(){return /^receipt/i.test(($('pvNature').value||'').trim());}
-    function fmt(n){var d=String(n).replace(/\D/g,'');if(!d)return '';var l=d.slice(-3),r=d.slice(0,-3);if(r)l=r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+l;return l;}
+    function fmt(n){var p=String(n).split('.'),d=p[0].replace(/\D/g,'');if(!d)return '';if(+p[1])return fmt(d)+'.'+p[1];var l=d.slice(-3),r=d.slice(0,-3);if(r)l=r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+l;return l;}
     var ok=false,pasted='';
-    function dg(x){return String(x||'').replace(/\D/g,'');}
+    function dg(x){x=window.__num.read(x||'');return x===null?'':String(x).replace(/\.0*$/,'');}
     function toggle(){
       var on=isRec(),a=dg($('lnAmt').value);$('lnHead').hidden=$('lnCard').hidden=!on;
       $('lnWords').innerHTML=(pasted?'Pasted \u2014 Loan Amount as per Registered Document: <b>\u20b9 '+fmt(pasted)+'</b>':'')+(a?(pasted?' &nbsp;|&nbsp; ':'')+'Entered: <b>\u20b9 '+fmt(a)+'</b>':'');
       var c=$('lnCheck');$('lnGo').disabled=!a;c.hidden=!(pasted||a);
-      if(ok){c.style.borderColor='var(--green)';c.innerHTML='<b style="color:var(--green)">\u2713 Checked \u2014 Loan Amount \u20b9 '+fmt(a)+' matches the registered document.</b>';}
+      var bad=window.__num.wrong($('lnAmt').value);if(bad)c.hidden=false;
+      if(bad){c.style.borderColor='var(--red)';c.textContent='The amount entered cannot be read as a number, so it is not compared.';}
+      else if(ok){c.style.borderColor='var(--green)';c.innerHTML='<b style="color:var(--green)">\u2713 Checked \u2014 Loan Amount \u20b9 '+fmt(a)+' matches the registered document.</b>';}
       else if(pasted&&!a){c.style.borderColor='var(--red)';c.innerHTML='<b style="color:var(--red)">WARNING:</b> Check the Loan Amount with the registered document, enter the amount in the box above, then click <b>Proceed</b>.';}
       else if(pasted&&a!==dg(pasted)){c.style.borderColor='var(--red)';c.innerHTML='<b style="color:var(--red)">WARNING: entered \u20b9 '+fmt(a)+' does not match the registered document amount \u20b9 '+fmt(pasted)+'.</b> Correct it, then click Proceed.';}
       else if(a){c.style.borderColor='var(--navy)';c.innerHTML='Click <b>Proceed</b> to go to the next level.';}
@@ -4574,7 +4619,7 @@
       if(pasted===amt)return 0;
       pasted=amt;ok=false;$('lnAmt').value='';toggle();return 1;
     };
-    window.__lnGet=function(){return {paste:pasted,amt:dg($('lnAmt').value),ok:ok};};
+    window.__lnGet=function(){var x=$('lnAmt').value;return {paste:pasted,amt:window.__num.wrong(x)?x:dg(x),ok:ok};};
     window.__lnSet=function(o){o=o||{};pasted=o.paste||'';ok=!!o.ok;$('lnAmt').value=o.amt||'';toggle();};
     window.__lnText=function(){var a=pasted||dg($('lnAmt').value);return isRec()&&a?'Loan Details:\nLoan Amount as per Registered Document (\u20b9): '+fmt(a):'';};
     window.__lnHtml=function(){var a=pasted||dg($('lnAmt').value);return isRec()&&a?'<div class="pv-h3">Loan Details</div><table class="pv-t"><tbody><tr><th style="width:340px">Loan Amount as per Registered Document (\u20b9)</th><td>'+esc(fmt(a))+'</td></tr></tbody></table>':'';};
@@ -5021,7 +5066,8 @@
   function $(i){return document.getElementById(i);}
   function txt(e){return e?e.textContent.replace(/\s+/g,' ').trim():'';}
   function v(i){return $(i).value.trim();}
-  function rs(i){return inrRate(parseFloat(v(i))||0);}
+  function given(i,t){var x=v(i);return window.__num.wrong(x)?'Not read: \u201c'+window.__num.text(x)+'\u201d':t;}
+  function rs(i){return given(i,inrRate(parseFloat(v(i))||0));}
   function dmy(s){var p=s.split('-');return p.length===3?p[2]+'-'+p[1]+'-'+p[0]:'Not entered';}
   function rows(id){return [].map.call($(id).rows,function(r){return [].map.call(r.cells,txt);});}
   function esc(t){return String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -5038,19 +5084,21 @@
       '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="50" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'+
       o.w.map(function(x){return '<w:gridCol w:w="'+x+'"/>';}).join('')+'</w:tblGrid>'+
       data.map(function(r,i){
-        var hd=o.head&&i===0,tot=(o.total||[]).indexOf(i)>-1,span=o.w.length-r.length+1,ci=0;
+        var hd=o.head&&i===0,tot=(o.total||[]).indexOf(i)>-1,named=api.partial&&tot&&r.length>1?r.findIndex(Boolean):-1,span=o.w.length-r.length+1,ci=0;
         return '<w:tr><w:trPr><w:cantSplit/>'+(hd?'<w:tblHeader/>':'')+'</w:trPr>'+r.map(function(c,k){
           var gs=k===0?span:1,w=0,col=ci;for(var q=0;q<gs;q++)w+=o.w[ci++];
           if(k)col=ci-1;
           var right=(o.num||[]).indexOf(col)>-1&&!(k===0),label=o.label&&k===0;
           return '<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/>'+(gs>1?'<w:gridSpan w:val="'+gs+'"/>':'')+
             (hd?'<w:shd w:val="clear" w:color="auto" w:fill="1F3A5F"/>':tot?'<w:shd w:val="clear" w:color="auto" w:fill="E9EEF5"/>':'')+'<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr>'+(i<data.length-1&&(data.length<14||(o.keepEnd&&i>data.length-4))?'<w:keepNext/>':'')+'<w:spacing w:before="0" w:after="0"/>'+
-            (right?'<w:jc w:val="right"/>':'')+'</w:pPr>'+run(c,hd||tot||label,hd?'FFFFFF':'',o.sz)+'</w:p></w:tc>';
+            (right?'<w:jc w:val="right"/>':'')+'</w:pPr>'+run(c+(k===named?' (not complete)':''),hd||tot||label,hd?'FFFFFF':'',o.sz)+'</w:p></w:tc>';
         }).join('')+'</w:tr>';
       }).join('')+'</w:tbl>';
   }
   function points(){
     var out=[],d=leaseDateProblem(),every=parseFloat(v('inEscInterval')),months=v('inEscUnit')==='month';
+    var bad=window.__num.say(window.__num.list($('lease')));
+    if(bad)out.push(bad);
     if(d)out.push(d);
     var ex=leaseExamples();
     if(ex.length)out.push('Still example figures: '+ex.join(', ')+'.');
@@ -5059,8 +5107,8 @@
     var low=[['inLeaseExtent','Lease extent'],['inMonthlyRent','Monthly rent'],['inEscalation','Escalation'],['inCarCount','Car parking count'],['inCarRate','Car parking rate'],['inBikeCount','Two-wheeler parking count'],['inBikeRate','Two-wheeler rate'],
       v('inMaintMode')==='fixed'?['inMaintFixed','Fixed maintenance']:['inMaintRate','Maintenance rate'],['inServiceTax','Service tax'],['inStampNJ','Stamp already paid']].filter(function(x){return parseFloat(v(x[0]))<0;}).map(function(x){return x[1];});
     if(low.length)out.push('Below zero, and used as entered: '+low.join(', ')+'.');
-    if(!parseFloat(v('inMonthlyRent')))out.push('The monthly rent is not entered, so the rent is 0.');
-    if(parseFloat(v('inEscalation'))&&(!(every>=1)||every%1||(months&&every%12)))out.push('The rent goes up only after whole years. \u201cEscalate every '+(v('inEscInterval')||'(empty)')+' '+(months?'month(s)':'year(s)')+'\u201d is rounded, as the rent table shows.');
+    if(!parseFloat(v('inMonthlyRent'))&&!window.__num.wrong(v('inMonthlyRent')))out.push('The monthly rent is not entered, so the rent is 0.');
+    if(parseFloat(v('inEscalation'))&&(!(every>=1)||every%1||(months&&every%12)))out.push('The rent goes up only after whole years. \u201cEscalate every '+(window.__num.text(v('inEscInterval'))||'(empty)')+' '+(months?'month(s)':'year(s)')+'\u201d is rounded, as the rent table shows.');
     if([].some.call($('stampSummaryBody').rows,function(r){return /^net stamp/i.test(txt(r.cells[0]))&&/-/.test(txt(r.cells[1]));}))out.push('The net stamp duty is below zero, and this lowers the total payable.');
     var miss=[['lrLessor','lessor name'],['lrLessee','lessee name'],['lrProp','property']].filter(function(x){return !v(x[0]);}).map(function(x){return x[1];});
     if(miss.length)out.push('Not entered: '+miss.join(', ')+'.');
@@ -5080,10 +5128,10 @@
       ['Start date',dmy(v('inStartDate'))],['End date',dmy(v('inEndDate'))],
       ['Lease term',leaseDateProblem()?'Not known (see Points to check)':txt($('termYears'))+' years, '+txt($('termMonths'))+' months, '+txt($('termDays'))+' days'],
       ['Months used in calculation',txt($('periodMonthsOut'))],
-      ['Lease extent',num(parseFloat(v('inLeaseExtent'))||0)+' sq. ft'],['Monthly rent',rs('inMonthlyRent')],
-      ['Escalation',(v('inEscalation')||'0')+'% every '+(v('inEscInterval')||'1')+' '+unit],
+      ['Lease extent',given('inLeaseExtent',num(parseFloat(v('inLeaseExtent'))||0)+' sq. ft')],['Monthly rent',rs('inMonthlyRent')],
+      ['Escalation',given('inEscalation',(v('inEscalation')||'0')+'%')+' every '+given('inEscInterval',v('inEscInterval')||'1')+' '+unit],
       ['Maintenance',fixed?rs('inMaintFixed')+' per month (fixed)':rs('inMaintRate')+' per sq. ft per month'],
-      ['Service tax',(v('inServiceTax')||'0')+'% of the rent and parking']],{w:[3000,6638],label:1});
+      ['Service tax',given('inServiceTax',(v('inServiceTax')||'0')+'%')+' of the rent and parking']],{w:[3000,6638],label:1});
     b+=para('2. Rent calculation','Heading1');
     var r=rows('rentYearsBody');r.unshift(['Year','Escalation','Monthly Rent','Months','Days','Annual Rent']);r.push(['Total Rent',txt($('totalRentOut'))]);
     b+=table(r,{w:[2038,1300,2000,1100,1000,2200],num:[1,2,3,4,5],head:1,total:[r.length-1]});
@@ -5137,10 +5185,12 @@
   }
   function bullet(t){return '<w:p><w:pPr><w:spacing w:after="60"/><w:ind w:left="284" w:hanging="284"/></w:pPr>'+run('\u2022')+'<w:r><w:tab/></w:r>'+run(t)+'</w:p>';}
   function lead(t){return para(t).replace('<w:p>','<w:p><w:pPr><w:keepNext/></w:pPr>');}
-  window.__wordReport={para:para,lead:lead,table:table,bullet:bullet,save:save};
+  /* partial: a figure of this report could not be read, so its totals are named as not complete */
+  var api=window.__wordReport={para:para,lead:lead,table:table,bullet:bullet,save:save,partial:false};
   $('lrGo').addEventListener('click',function(){
     try{
       calculate();
+      api.partial=window.__num.list($('lease')).length>0;
       var pts=points(),name=save(body(pts),'Lease_Calculation_Report',v('lrRef'));
       $('lrMsg').textContent='Report created: '+name+(pts.length?'. '+pts.length+' point'+(pts.length>1?'s':'')+' to check, listed in the report.':'');
     }catch(e){$('lrMsg').textContent='The report could not be created: '+e.message;}
@@ -5185,6 +5235,8 @@
     /* Muslim law: children of sons stand in only when no child is alive. Otherwise a note under the shares explains it. */
     var stand=I.kids.every(function(k){return !k.alive;})&&kids.some(sonsKids);
     function takers(p){return law!=='muslim'?branchRecipients(law,p,g):stand?sonsKids(p):null;}
+    var bad=window.__num.say(window.__num.list($('heir')));
+    if(bad)out.push(bad);
     if(ex.length)out.push('Still example figures: '+ex.join(', ')+'.');
     if(!v('heirPurchaserName'))out.push('The name of the deceased owner is not entered.');
     if(!dod)out.push('The owner\u2019s date of death is not entered'+(dead.length?', so the order of deaths cannot be checked.':'.'));
@@ -5217,7 +5269,7 @@
     if(f.length&&siblingsShare())out.push('The share table also gives a share to the '+siblings(I)+'. The list of legal heirs does not count them.');
     if(wivesCount(I)&&I.wives>1)out.push('The shares are for '+I.wives+' wives, but the list of legal heirs counts one wife.');
     [['heirBros','Surviving brothers',I.bros],['heirSis','Surviving sisters',I.sis],['heirWives','Wives surviving',wivesCount(I)?I.wives:null],['heirSons','Sons',sonHeirs.length],['heirDaughters','Daughters',daughterHeirs.length]].forEach(function(x){
-      if(v(x[0])&&x[2]!==null&&Number(v(x[0]))!==x[2])out.push(x[1]+': \u201c'+v(x[0])+'\u201d is counted as '+x[2]+'.');
+      if(v(x[0])&&!window.__num.wrong(v(x[0]))&&x[2]!==null&&Number(v(x[0]))!==x[2])out.push(x[1]+': \u201c'+v(x[0])+'\u201d is counted as '+x[2]+'.');
     });
     if(parseFloat(v('heirPropVal'))<0)out.push('The property value is below zero, so the amounts are below zero too.');
     return out;
@@ -5253,6 +5305,7 @@
     if(!v('heirQ1')){$('hrMsg').textContent='Select who purchased the property first.';return;}
     try{
       updateHeirTotals();
+      W.partial=window.__num.list($('heir')).length>0;
       var pts=checks(),name=W.save(body(pts),'Legal_Heir_Report',v('hrRef'));
       $('hrMsg').textContent='Report created: '+name+(pts.length?'. '+pts.length+' point'+(pts.length>1?'s':'')+' to check, listed in the report.':'');
     }catch(e){$('hrMsg').textContent='The report could not be created: '+e.message;}
@@ -5270,11 +5323,13 @@
   function table(d,o){return W.table(d,o).replace(/<w:b\/>/g,'<w:b/><w:bCs/>');}
   function head(t){return W.para(t,'Heading1').replace('<w:rPr></w:rPr>','<w:rPr><w:bCs/><w:szCs w:val="24"/></w:rPr>');}
   function sign(lines){return lines.map(function(t,i){return W.para(t).replace('<w:p>','<w:p><w:pPr>'+(i<lines.length-1?'<w:keepNext/>':'')+'<w:spacing w:before="'+(i?0:700)+'" w:after="40"/><w:jc w:val="right"/></w:pPr>');}).join('');}
+  function unread(names){W.partial=names.length>0;return names.length?W.para('Points to check before using this report','Heading1')+W.bullet(window.__num.say(names)):'';}
   function targetBody(){
     var v=$('targetReportView'),q=function(c){return txt(v.querySelector(c));},info=[['Date of report',today()]];
     if(q('.tr-refno'))info.push(['Reference No.',q('.tr-refno')]);
     info.push(['Office',q('.tr-office')],['Report',q('.tr-title')],['Period',q('.tr-period')||'Not entered']);
     var b=W.para('Target Report','Title')+table(info,{w:[3000,6638],label:1});
+    b+=unread(targetWrong());
     [].forEach.call(v.querySelectorAll('table'),function(t,i){
       var bold=[];
       var d=[].map.call(t.rows,function(r,k){if(/tr-(section-head|total|grand)/.test(r.className))bold.push(k);return [].map.call(r.cells,txt);});
@@ -5285,10 +5340,10 @@
   }
   function dailyBody(date){
     var b=W.para('Daily Feed Report','Title'),day=+$('dailyDaySelect').value;
-    b+=table([['Date of report',today()],['Sub Registrar Office',$('targetSroName').value.trim()||'Not entered'],['Period',$('targetPeriod').value.trim()||'Not entered'],['Day',date]],{w:[3000,6638],label:1});
+    b+=table([['Date of report',today()],['Sub Registrar Office',$('targetSroName').value.trim()||'Not entered'],['Period',$('targetPeriod').value.trim()||'Not entered'],['Day',date]],{w:[3000,6638],label:1})+unread(dailyWrong(day));
     [['1. Document registration and search','Docs',targetDocsRows],['2. Stamp duty (\u0bae\u0bc1\u0ba4\u0bcd\u0ba4\u0bbf\u0bb0\u0bc8 \u0ba4\u0bc0\u0bb0\u0bcd\u0bb5\u0bc8)','Stamp',targetStampRows],['3. Registration fee (\u0baa\u0ba4\u0bbf\u0bb5\u0bc1\u0b95\u0b9f\u0bcd\u0b9f\u0ba3\u0bae\u0bcd)','Fee',targetFeeRows]].forEach(function(s){
       var d=[['Category',date]];
-      [].forEach.call($('dayView'+s[1]+'Body').rows,function(r,i){d.push([s[2][i].label.trim(),(+r.querySelector('input').value).toLocaleString('en-IN',{maximumFractionDigits:20})]);});
+      [].forEach.call($('dayView'+s[1]+'Body').rows,function(r,i){d.push([s[2][i].label.trim(),window.__num.wrong(r.querySelector('input').value)?numFmt(r.querySelector('input').value):(+r.querySelector('input').value).toLocaleString('en-IN',{maximumFractionDigits:20})]);});
       /* this section's Day Total, as shown in Month View */
       d.push(['Day Total',txt($('daily'+s[1]+'Body').rows[day-1].querySelector('.tbl-total'))]);
       b+=head(s[0])+table(d,{w:[7038,2600],num:[1],head:1,keepEnd:1,total:[d.length-1]});
@@ -5332,6 +5387,7 @@
     if(x&&typeof x==='object'){var o={};Object.keys(x).forEach(function(k){o[k]=clean(x[k]);});return o;}
     return x;
   }
+  function nt(x){return typeof x==='string'&&window.__num.wrong(x)?x:n(x);} /* text that is no number is kept as it was typed */
   function need(ok){if(!ok)throw new Error('unexpected data');}
   function getF(list){var o={};list.forEach(function(i){o[i]=$(i).value;});return o;}
   function setF(list,o){list.forEach(function(i){if(o&&typeof o[i]==='string')$(i).value=o[i];});}
@@ -5344,16 +5400,17 @@
   function gens(chain){
     need(Array.isArray(chain)&&chain.length);
     return chain.map(function(g){var r=newGen();r.died=!!g.died;r.name=String(g.name||'');r.dateOfDeath=String(g.dateOfDeath||'');
-      Object.keys(r.heirs).forEach(function(k){r.heirs[k]=Math.min(200,Math.max(0,Math.round(n((g.heirs||{})[k]))));});return r;});
+      Object.keys(r.heirs).forEach(function(k){r.heirs[k]=Math.min(200,Math.max(0,Math.round(n((g.heirs||{})[k]))));
+        var t=(g.typed||{})[k];if(typeof t==='string'&&window.__num.wrong(t))(r.typed=r.typed||{})[k]=t;});return r;});
   }
   function kids(a){need(Array.isArray(a));return a.map(function(h){return {name:String(h.name||''),chain:gens(h.chain)};});}
   function rowsIn(to,from,keys){
     need(Array.isArray(from)&&from.length===to.length);
-    return from.map(function(r){var o={label:String(r.label)};keys.forEach(function(k){o[k]=n(r[k]);});return o;});
+    return from.map(function(r){var o={label:String(r.label)};keys.forEach(function(k){o[k]=nt(r[k]);});return o;});
   }
   function days(a,cats){
     need(Array.isArray(a)&&a.length===31);
-    return a.map(function(d,i){need(Array.isArray(d.values)&&d.values.length===cats);return {day:i+1,values:d.values.map(n)};});
+    return a.map(function(d,i){need(Array.isArray(d.values)&&d.values.length===cats);return {day:i+1,values:d.values.map(nt)};});
   }
 
   var S={
@@ -5410,7 +5467,7 @@
     calc:{tab:'calc',name:'Calculator',
       get:function(){return window.__ccGet();},
       set:function(d){need(Array.isArray(d.tape)&&Array.isArray(d.past));
-        window.__ccSet({x:String(d.x||'').replace(/[^0-9+\-*\/%().,\u00d7\u00f7\u2212 lLkKcCrR]/g,''),
+        window.__ccSet({x:String(d.x||''),
           tape:d.tape.map(function(t){return {e:String(t.e),v:n(t.v)};}),
           past:d.past.map(function(t){return {total:n(t.total),n:n(t.n),t:t.t?{tag:String(t.t.tag)}:null};})});}}
   };
@@ -5590,6 +5647,26 @@
   }
   function examples(){var l=leaseExamples();line('lease',l);line('stampSlab',l);line('heir',heirExamples());}
 
+  /* ---- a line and marked totals while a box cannot be read ---- */
+  function unread(){
+    var lease=window.__num.list($('lease'));
+    [['lease',lease],['stampSlab',lease],['heir',window.__num.list($('heir'))],['target',targetWrong()]].forEach(function(x){
+      var box=$(x[0]).querySelector('.numLine'),t=x[1].length?'The figures are not complete. '+window.__num.say(x[1]):'';
+      if(!box){box=document.createElement('div');box.className='note numLine';box.setAttribute('role','status');box.hidden=true;$(x[0]).prepend(box);}
+      if(box.textContent!==t)box.textContent=t;
+      box.hidden=!t;$(x[0]).classList.toggle('num-bad',!!t);
+    });
+  }
+  window.__num.onmark=unread;
+  /* the arrow keys go one step up or down, as in a number box of the browser */
+  document.addEventListener('keydown',function(e){
+    var t=e.target;if(!/^Arrow(Up|Down)$/.test(e.key)||e.altKey||e.ctrlKey||!t.matches('input[data-num][step]')||t.readOnly||window.__num.wrong(t.value))return;
+    e.preventDefault();
+    var x=document.createElement('input');x.type='number';x.min=t.min;x.step=t.step==='any'?1:t.step;x.value=t.value;
+    if(e.key==='ArrowUp')x.stepUp();else x.stepDown();
+    if(x.value!==t.value){t.value=x.value;t.dispatchEvent(new Event('input',{bubbles:true}));}
+  });
+
   /* ---- Enter and Space do what the mouse does ---- */
   function keys(el,run){el.addEventListener('keydown',function(e){if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();run();}});}
   keys($('bnHead'),function(){$('bnHead').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));});
@@ -5624,7 +5701,7 @@
 
   /* ---- an amount of 0 is replaced by what is typed, so 25000 does not become 025000 ---- */
   document.addEventListener('focusin',function(e){var t=e.target;
-    if(t.type==='number'&&t.value==='0'&&!t.readOnly)setTimeout(function(){if(document.activeElement===t&&t.value==='0')t.select();});});
+    if(t.hasAttribute('data-num')&&t.value==='0'&&!t.readOnly)setTimeout(function(){if(document.activeElement===t&&t.value==='0')t.select();});});
 
   /* ---- more tabs to the left or right ---- */
   var row=document.querySelector('nav.tabs');
@@ -5636,7 +5713,7 @@
   ['input','change','click'].forEach(function(t){document.addEventListener(t,soon);});
   window.addEventListener('resize',soon);
   new MutationObserver(soon).observe(document.querySelector('.wrap'),{childList:true,subtree:true});
-  examples();names();markTabs();more();
+  examples();names();markTabs();more();window.__num.mark();
 })();
 </script>
 </body>
