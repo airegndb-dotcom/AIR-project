@@ -139,7 +139,8 @@ input.ro{background:#f3f5f8;color:#1a2b49;font-weight:700}
   .report td.low{color:#B3261E;font-weight:700;background:#FDECEA;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .report .warnbox{width:75%;font-size:10.5px;padding:6px 10px;margin:6px 0 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.num-note{color:var(--red);font-size:12px;line-height:1.35;white-space:normal}input[data-num][aria-invalid]{border-color:var(--red)}.num-line{color:var(--red);font-weight:600;margin:0 0 10px}
+.num-bad .total .grand.k::after,.num-bad .words:not(:empty)::after,.num-bad .outs span::after{content:" (not complete)";color:var(--red)}
 input.gv-locked{background:#eef1f5;color:#1a2b49;font-weight:700;cursor:not-allowed}
 /* The tables of components need up to 780 px with a wide font and amounts in crores. Where that
    leaves too little room beside them, the summary stands below. The widths are of this page's frame. */
@@ -248,10 +249,10 @@ body.bi-locked #biLogin{display:flex}
   <div class="grid" style="margin-bottom:12px">
     <div><label for="ck_btype">Building type</label>
       <select id="ck_btype"><option value="house">Independent house</option><option value="apartment">Apartment</option><option value="godown">Godown</option></select></div>
-    <div><label for="ck_gv">Guideline value (&#8377; / sq.ft)</label><input id="ck_gv" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
-    <div><label for="ck_ext">Extent (sq.ft)</label><input id="ck_ext" type="number" min="0" step="0.01" placeholder="0"></div>
-    <div><label for="ck_dland">Consideration &mdash; land value (&#8377;)</label><input id="ck_dland" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
-    <div><label for="ck_doc">Consideration &mdash; building value (&#8377;)</label><input id="ck_doc" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    <div><label for="ck_gv">Guideline value (&#8377; / sq.ft)</label><input id="ck_gv" type="text" data-num="money" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    <div><label for="ck_ext">Extent (sq.ft)</label><input id="ck_ext" type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="0.01" placeholder="0"></div>
+    <div><label for="ck_dland">Consideration &mdash; land value (&#8377;)</label><input id="ck_dland" type="text" data-num="money" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    <div><label for="ck_doc">Consideration &mdash; building value (&#8377;)</label><input id="ck_doc" type="text" data-num="money" inputmode="decimal" autocomplete="off" placeholder="0"></div>
   </div>
   <div class="tbl-wrap">
   <table id="ckItems">
@@ -315,7 +316,7 @@ body.bi-locked #biLogin{display:flex}
         <option value="poanon">Power of attorney – Non family member</option>
       </select>
       <label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600;cursor:pointer"><input type="checkbox" id="f_share" style="width:auto"> Share (this document is for a share)</label></div>
-    <div id="shareBox" hidden><label>Share (e.g. 2 / 6)</label><div style="display:flex;gap:6px;align-items:center"><input id="f_sn" aria-label="Share: top figure" type="number" min="1" step="1" placeholder="1" style="min-width:0"><span>/</span><input id="f_sd" aria-label="Share: bottom figure" type="number" min="1" step="1" placeholder="1" style="min-width:0"></div><div class="sub warn" id="shareNote"></div></div>
+    <div id="shareBox" hidden><label>Share (e.g. 2 / 6)</label><div data-nums style="display:flex;gap:6px;align-items:center"><input id="f_sn" aria-label="Share: top figure" type="text" inputmode="decimal" autocomplete="off" data-num min="1" step="1" placeholder="1" style="min-width:0"><span>/</span><input id="f_sd" aria-label="Share: bottom figure" type="text" inputmode="decimal" autocomplete="off" data-num min="1" step="1" placeholder="1" style="min-width:0"></div><div class="sub warn" id="shareNote"></div></div>
   </div>
   <div class="grid place" style="margin-top:14px">
     <div><label for="f_village">Village name</label>
@@ -324,8 +325,8 @@ body.bi-locked #biLogin{display:flex}
       <div class="combo"><input id="f_street" placeholder="Type to search, e.g. jj" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="streetList">
       <ul id="streetList" class="combo-list" role="listbox" hidden></ul></div>
       <div class="sub" id="streetNote"></div></div>
-    <div><label for="f_gv">Guideline value (₹ / sq.ft)</label><input id="f_gv" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
-    <div><label for="f_extent">Extent (sq.ft)</label><input id="f_extent" type="number" min="0" step="0.01" placeholder="0"></div>
+    <div><label for="f_gv">Guideline value (₹ / sq.ft)</label><input id="f_gv" type="text" data-num="money" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    <div><label for="f_extent">Extent (sq.ft)</label><input id="f_extent" type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="0.01" placeholder="0"></div>
   </div>
 </section>
 
@@ -349,8 +350,8 @@ body.bi-locked #biLogin{display:flex}
         <option value="godown">Godown</option>
       </select></div></div>
   <div hidden>
-    <div><label for="f_bua">Built-up area (sq.ft)</label><input id="f_bua" type="number" min="0" step="0.01" placeholder="0"><div class="sub" id="buaNote"></div></div>
-    <div><label for="f_age">Age of building (years)</label><input id="f_age" type="number" min="0" step="1" placeholder="0"><div class="sub" id="ageNote"></div></div>
+    <div><label for="f_bua">Built-up area (sq.ft)</label><input id="f_bua" type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="0.01" placeholder="0"><div class="sub" id="buaNote"></div></div>
+    <div><label for="f_age">Age of building (years)</label><input id="f_age" type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" placeholder="0"><div class="sub" id="ageNote"></div></div>
   </div>
   <div class="tbl-wrap">
   <table id="items">
@@ -362,8 +363,8 @@ body.bi-locked #biLogin{display:flex}
   </table>
   </div>
   <div class="grid" style="margin:14px 0 10px">
-    <div><label for="f_dland">As per document land value (₹)</label><input id="f_dland" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><div class="sub warn" id="dlandNote"></div></div>
-    <div><label for="f_dbldg">As per document building value (₹)</label><input id="f_dbldg" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><div class="sub warn" id="dbldgNote"></div></div>
+    <div><label for="f_dland">As per document land value (₹)</label><input id="f_dland" type="text" data-num="money" inputmode="decimal" autocomplete="off" placeholder="0"><div class="sub warn" id="dlandNote"></div></div>
+    <div><label for="f_dbldg">As per document building value (₹)</label><input id="f_dbldg" type="text" data-num="money" inputmode="decimal" autocomplete="off" placeholder="0"><div class="sub warn" id="dbldgNote"></div></div>
   </div>
   <div class="actions">
     <button class="btn" id="addRow">Add component</button>
@@ -413,6 +414,8 @@ body.bi-locked #biLogin{display:flex}
 <div id="report" class="report"></div>
 <div id="toast" class="toast" aria-hidden="true"></div>
 
+<script>
+{{NUMBER_BOX}}</script>
 <script>
 const LOCS=["Chennai & other Corporations","Within all Municipal Limits","Other locations"];
 const LB=[["A","Load bearing – TW",1],["A1","Load bearing – CW",1],["B","Load bearing Pt mud mortar – TW",1.5],["B1","Load bearing Pt mud mortar – CW",2],["C","Load bearing mud mortar – CW",2],["D","Load bearing Pt wood – Pt steel",1.5],["D1","Load bearing – steel",1]];
@@ -491,8 +494,8 @@ function rowHTML(r){
     <td class="w-desc"><input data-f="desc" aria-label="Description" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
     <td class="w-type"><select data-f="type" aria-label="Building type">${typeOpts}</select><div class="sub">${t.name}. Annexure ${t.ann}</div></td>
     <td class="w-cls"><select data-f="cls" aria-label="Class"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
-    <td class="w-area"><input data-f="area" aria-label="Area (sq.ft)" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
-    <td class="w-age"><input data-f="age" aria-label="Age (years)" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
+    <td class="w-area"><input data-f="area" aria-label="Area (sq.ft)" type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="0.01" value="${esc(__num.text(r.area))}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
+    <td class="w-age"><input data-f="age" aria-label="Age (years)" type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" value="${esc(__num.text(r.age))}" placeholder="0"></td>
     <td class="num" data-o="rate"></td>
     <td class="num" data-o="dep"></td>
     <td class="num value" data-o="val"></td>
@@ -559,6 +562,7 @@ function update(){
   $("#f_dland").classList.toggle("low-in",lf.land);$("#f_dbldg").classList.toggle("low-in",lf.bldg);
   $("#dlandNote").textContent=lf.land?`Less than calculation (₹ ${inr(S.land,0)})`:"";
   $("#dbldgNote").textContent=lf.bldg?`Less than calculation (₹ ${inr(S.bldg,0)})`:"";
+  unread("inspection");
   syncDetails();
   const shOn=$("#f_share").checked&&shareInfo().ok&&shareInfo().f<1;
   $("#o_land").textContent="₹ "+inr(S.landFull,0);$("#o_bldg").textContent="₹ "+inr(S.bldgFull,0);
@@ -566,7 +570,7 @@ function update(){
   $("#o_sland").textContent="₹ "+inr(S.land,0);$("#o_sbldg").textContent="₹ "+inr(S.bldg,0);
   $("#o_sTxt1").textContent="Land value × "+shareInfo().txt;$("#o_sTxt2").textContent="Building value × "+shareInfo().txt;
   $("#o_gv").value=S.gv?inr(S.gv):"";
-  $("#o_extent").value=$("#f_extent").value;
+  $("#o_extent").value=__num.text($("#f_extent").value);
 
 }
 
@@ -605,6 +609,7 @@ function feeRows(S){
     ["<b>Total payable</b> (stamp + registration + compounding)",`<b>${inr(S.pay,0)}</b>`]];
 }
 function deficitHTML(S){
+  if(S.bad)return`<p class="sub">The document is not compared until every box can be read.</p>`;
   if(!S.hasDoc)return`<p class="sub">Enter the as per document land and building values to check the document.</p>`;
   if(!S.short)return cmpTable(S)+`<div class="ok">Calculation is correct. Return the document to the party.</div>`;
   return cmpTable(S)+`<table class="cmp fee">${feeRows(S).map(r=>`<tr><td>${r[0]}</td><td>₹ ${r[1]}</td></tr>`).join("")}</table>
@@ -612,6 +617,13 @@ function deficitHTML(S){
 }
 
 /* Land + building summary */
+/* boxes of a tab that cannot be read: its figures are then not complete, and the document is not compared */
+function unread(tab){
+  const pane=$("#tab-"+tab),t=__num.say(__num.list(pane));let line=pane.querySelector(".num-line");
+  if(!line){line=document.createElement("p");line.className="num-line";line.setAttribute("role","status");pane.querySelector(".total").before(line);}
+  if(line.textContent!==t)line.textContent=t;
+  line.hidden=!t;pane.classList.toggle("num-bad",!!t);return t;
+}
 function summary(){
   let area=0,bldg=0;const types=[],ages=[];
   rows.forEach(r=>{const k=calc(r);area+=k.area;bldg+=Math.round(k.val);
@@ -623,7 +635,7 @@ function summary(){
   const landFull=Math.round(ext*g),bldgFull=bldg,fS=shareInfo().f;
   const land=Math.round(landFull*fS);bldg=Math.round(bldgFull*fS);
   const dl=parseFloat($("#f_dland").value)||0,db=parseFloat($("#f_dbldg").value)||0,doc=dl+db;
-  const hasDoc=$("#f_dbldg").value!==""||$("#f_dland").value!=="";
+  const bad=__num.say(__num.list($("#tab-inspection"))),hasDoc=!bad&&($("#f_dbldg").value!==""||$("#f_dland").value!=="");
   const landGiven=$("#f_dland").value!=="",bldgGiven=$("#f_dbldg").value!=="";
   const diffL=landGiven?Math.max(0,land-dl):0,diffB=bldgGiven?Math.max(0,bldg-db):0;
   const diff=diffL+diffB,short=hasDoc&&diff>0;
@@ -633,7 +645,7 @@ function summary(){
   const next=short?(Math.floor(sub/500)+1)*500:0;
   let comp=short?next-sub:0;if(short&&comp<200)comp+=500;
   const pay=sub+comp;
-  return{diffL,diffB,landFull,bldgFull,sp,rp,hasDoc,dl,db,doc,diff,short,stamp,reg,sub,next,comp,pay,area,bldg,types:cat().name+(types.length?` (${types.join(", ")})`:""),age,ext,gv:g,land,total:land+bldg,
+  return{bad,diffL,diffB,landFull,bldgFull,sp,rp,hasDoc,dl,db,doc,diff,short,stamp,reg,sub,next,comp,pay,area,bldg,types:cat().name+(types.length?` (${types.join(", ")})`:""),age,ext,gv:g,land,total:land+bldg,
     village:$("#f_village").value,street:$("#f_street").value.split(" | ")[0].trim(),cls:$("#f_street").dataset.cls||""};
 }
 
@@ -697,6 +709,7 @@ function buildReport(){
       <div class="basis">Valuation as per Common Schedule of Plinth Area Rates, TNPWD ${rateUsed&&!rateUsed.own?esc(rateUsed.ref):"Proc. No. HDO(B)/65325/2001 dt. 07.08.2025"}, for the period ${$(".period b").textContent.trim()}</div></div>
     <div class="docno">Document No.<b>${esc(docFull())||"—"}</b></div>
   </div>
+  ${S.bad?`<div class="warnbox"><b>Not complete.</b> ${esc(S.bad)}</div>`:""}
   <div class="meta">
     <div class="k">Date of inspection</div><div>${d?d.split("-").reverse().join("-"):"—"}</div>
     <div class="k">Nature of document</div><div>${natureCalc(S.total).name}</div>
@@ -720,8 +733,8 @@ function buildReport(){
     <tbody>${body}</tbody>
     <tfoot><tr><td colspan="4">Total</td><td class="n">${ar(tA)}</td><td colspan="4"></td><td class="n">${inr(tV,0)}</td></tr></tfoot>
   </table>
-  <div class="words">${shareInfo().f<1?`Full value ₹ ${inr(S.landFull+S.bldgFull,0)} × share ${shareInfo().txt} → Land ₹ ${inr(S.land,0)} + Building ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b><br>`:""}Stamp duty (${natureCalc(S.total).sp}%) ₹ ${inr(natureCalc(S.total).stamp,0)} + Registration fee (${natureCalc(S.total).rp}%) ₹ ${inr(natureCalc(S.total).reg,0)} = <b>₹ ${inr(natureCalc(S.total).sum,0)}</b></div>
-  <div class="words">Land value ₹ ${inr(S.land,0)} + Building value ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b> (Rupees ${words(S.total)} Only)</div>
+  <div class="words">${S.bad?"Not complete: ":""}${shareInfo().f<1?`Full value ₹ ${inr(S.landFull+S.bldgFull,0)} × share ${shareInfo().txt} → Land ₹ ${inr(S.land,0)} + Building ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b><br>`:""}Stamp duty (${natureCalc(S.total).sp}%) ₹ ${inr(natureCalc(S.total).stamp,0)} + Registration fee (${natureCalc(S.total).rp}%) ₹ ${inr(natureCalc(S.total).reg,0)} = <b>₹ ${inr(natureCalc(S.total).sum,0)}</b></div>
+  <div class="words">${S.bad?"Not complete: ":""}Land value ₹ ${inr(S.land,0)} + Building value ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b> (Rupees ${words(S.total)} Only)</div>
   ${S.hasDoc?`<h3 class="rh" style="margin-top:14px">Valuation check</h3>
   ${warnHTML(S)}
   <table class="chk"><tr><th></th><th class="n">As per calculation (₹)</th><th class="n">As per document (₹)</th></tr>
@@ -884,6 +897,7 @@ $("#saveBtn").onclick=()=>{
     document.activeElement&&document.activeElement.blur();
     let area=0,value=0;rows.forEach(r=>{const k=calc(r);area+=k.area;value+=Math.round(k.val);});
     const S=summary();
+    if(S.bad){__num.mark();msg.textContent="Nothing was saved. "+S.bad;const x=__num.boxes($("#tab-inspection")).find(x=>x.offsetParent);if(x)x.focus();return;}
     const e={docFull:docFull(),doc:docRaw,date:$("#f_date").value,loc:+$("#f_loc").value,btype:$("#f_btype").value,
       village:$("#f_village").value,street:$("#f_street").value,cls:$("#f_street").dataset.cls||"",gv:$("#f_gv").value,extent:$("#f_extent").value,dland:$("#f_dland").value,dbldg:$("#f_dbldg").value,comp:S.comp,nature:$("#f_nature").value,share:$("#f_share").checked,sn:$("#f_sn").value,sd:$("#f_sd").value,
       rows:JSON.parse(JSON.stringify(rows)),area,value,land:S.land,total:S.total,saved:Date.now(),...(rateUsed?{rates:rateUsed.key}:{})};
@@ -992,8 +1006,8 @@ rows=[newRow()];render();showDoc();renderEntries();
       <td class="w-desc"><input data-f="desc" aria-label="Description" value="${esc(r.desc)}" placeholder="G, 1, 2…" title="Type G for Ground floor, 1 for First floor, 2 for Second floor"></td>
       <td class="w-type"><select data-f="type" aria-label="Building type">${typeOpts}</select><div class="sub">${t.name}. Annexure ${t.ann}</div></td>
       <td class="w-cls"><select data-f="cls" aria-label="Class"${t.classes.length<2?" disabled":""}>${clsOpts}</select><div class="sub" data-o="r"></div></td>
-      <td class="w-area"><input data-f="area" aria-label="Area (sq.ft)" type="number" min="0" step="0.01" value="${r.area}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
-      <td class="w-age"><input data-f="age" aria-label="Age (years)" type="number" min="0" step="1" value="${r.age}" placeholder="0"></td>
+      <td class="w-area"><input data-f="area" aria-label="Area (sq.ft)" type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="0.01" value="${esc(__num.text(r.area))}" placeholder="0">${basis}<div class="sub" data-o="areaNote"></div></td>
+      <td class="w-age"><input data-f="age" aria-label="Age (years)" type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" value="${esc(__num.text(r.age))}" placeholder="0"></td>
       <td class="num" data-o="rate"></td><td class="num" data-o="dep"></td><td class="num value" data-o="val"></td>
       <td class="noprint"><button class="rm" title="Remove component" aria-label="Remove component">×</button></td></tr>`;
   }
@@ -1015,6 +1029,7 @@ rows=[newRow()];render();showDoc();renderEntries();
     $("#ck_area").textContent=ar(tA)+" sq.ft";$("#ck_cnt").textContent=ck.length;
     $("#ck_bv").textContent="₹ "+inr(tV,0);$("#ck_land").textContent="₹ "+inr(land,0);
     $("#ck_val").textContent="₹ "+inr(tot,0);$("#ck_words").textContent="Rupees "+words(tot)+" Only";
+    if(unread("check")){$("#ck_cmp").innerHTML='<p class="sub">The document is not compared until every box can be read.</p>';return;}
     const rl=$("#ck_dland").value,rb=$("#ck_doc").value,c=$("#ck_cmp");
     if(rl===""&&rb===""){c.innerHTML='<p class="sub">Enter the as per document land and building values to check the document.</p>';return;}
     const dl=parseFloat(rl)||0,db=parseFloat(rb)||0,lowL=dl<land,lowB=db<tV,w=[];
@@ -1060,26 +1075,33 @@ rows=[newRow()];render();showDoc();renderEntries();
 (function(){
   const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");
   const group=v=>{
-    v=String(v==null?"":v).replace(/[^0-9.]/g,"");
-    const i=v.indexOf(".");let ip=i<0?v:v.slice(0,i),dp=i<0?"":"."+v.slice(i+1).replace(/\./g,"").slice(0,2);
+    const i=v.indexOf(".");let ip=i<0?v:v.slice(0,i),dp=i<0?"":"."+v.slice(i+1,i+3);
     ip=ip.replace(/^0+(?=\d)/,"");
     const l=ip.slice(-3),r=ip.slice(0,-3);
     return (r?r.replace(/\B(?=(\d{2})+(?!\d))/g,",")+","+l:l)+dp;
   };
-  ["f_gv","f_dland","f_dbldg","ck_gv","ck_dland","ck_doc"].forEach(id=>{
-    const el=document.getElementById(id);if(!el)return;
+  const plain=/^\d*\.?\d*$/;
+  document.querySelectorAll('input[data-num="money"]').forEach(el=>{
     const w=document.createElement("div");w.className="sub";w.style.color="#1a2b49";el.insertAdjacentElement("afterend",w);
-    const showW=()=>{const n=parseFloat(desc.get.call(el).replace(/,/g,""))||0;w.textContent=n>0?"Rupees "+words(n)+" Only":"";};
+    const showW=()=>{const n=parseFloat(desc.get.call(el))||0;w.textContent=n>0?"Rupees "+words(n)+" Only":"";};
+    /* commas are put in only when it is clear what the number is */
+    const tidy=t=>{const n=__num.read(t);return n!==null&&plain.test(n)?group(n):null;};
+    let asTyped=false; /* the person puts in commas, spaces or a sign, so the text is left alone until it can be read */
     Object.defineProperty(el,"value",{
-      get(){return desc.get.call(this).replace(/,/g,"");},
-      set(v){desc.set.call(this,group(v));showW();},
+      get(){return desc.get.call(this);},
+      set(v){const t=tidy(__num.text(v));asTyped=t===null;desc.set.call(this,t===null?v:t);showW();},
       configurable:true});
-    el.addEventListener("input",()=>{
-      const old=desc.get.call(el),pos=el.selectionStart||0;
-      const digits=old.slice(0,pos).replace(/[^0-9.]/g,"").length;
-      const nv=group(old);desc.set.call(el,nv);
-      let k=0,p=0;while(p<nv.length&&k<digits){if(/[0-9.]/.test(nv[p]))k++;p++;}
-      try{el.setSelectionRange(p,p);}catch(e){}
+    el.addEventListener("input",e=>{
+      const old=__num.raw(el),pos=el.selectionStart||0,bare=old.replace(/,/g,"");
+      asTyped=old!==""&&(asTyped||/[^0-9.]/.test(e.data||"")||e.inputType==="insertFromPaste"||e.inputType==="insertFromDrop"||!plain.test(bare));
+      const nv=asTyped?tidy(old):group(bare);
+      if(nv!==null){
+        asTyped=false;
+        const digits=old.slice(0,pos).replace(/^\D+/,"").replace(/[^0-9.]/g,"").length;
+        desc.set.call(el,nv);
+        let k=0,p=0;while(p<nv.length&&k<digits){if(/[0-9.]/.test(nv[p]))k++;p++;}
+        try{el.setSelectionRange(p,p);}catch(e){}
+      }
       showW();
     });
     showW();
@@ -1100,14 +1122,6 @@ document.addEventListener("keydown",e=>{
   },0);
 },false);
 
-// Number fields: arrow keys / mouse wheel must not change the value
-document.addEventListener("keydown",e=>{
-  if((e.key==="ArrowUp"||e.key==="ArrowDown")&&e.target&&e.target.type==="number")e.preventDefault();
-},true);
-document.addEventListener("wheel",e=>{
-  const t=e.target;
-  if(t&&t.type==="number"&&document.activeElement===t)t.blur();
-},{passive:true,capture:true});
 // Guideline value is frozen once a street is picked from the list
 (function(){
   const st=document.getElementById("f_street"),gv=document.getElementById("f_gv");
@@ -1177,25 +1191,27 @@ document.addEventListener("wheel",e=>{
   /* a merged cell after the first one becomes blank cells, which the Word table needs */
   const grid=t=>[...t.rows].map(r=>[...r.cells].flatMap((c,i)=>i?[inner(c," "),...Array(c.colSpan-1).fill("")]:[inner(c," ")]));
   function points(S){
-    const p=[],d=$("#f_date").value,rn=ratePeriodNote();
+    const p=[],d=$("#f_date").value,rn=ratePeriodNote(),odd=i=>__num.wrong($(i).value);
+    if(S.bad)p.push(S.bad+" The valuation check is not included.");
     if(rn)p.push(rn);
     if(!d)p.push("The date of inspection is not entered.");
     const miss=[];if(!docRaw)miss.push("document no.");if(!S.village)miss.push("village");if(!S.street)miss.push("street");
     if(miss.length)p.push("Not entered: "+miss.join(", ")+".");
-    if(!S.ext||!S.gv)p.push(`${!S.ext&&!S.gv?"The extent and guideline value are":!S.ext?"The extent is":"The guideline value is"} not entered, so the land value is 0.`);
+    const noExt=!S.ext&&!odd("#f_extent"),noGv=!S.gv&&!odd("#f_gv");
+    if(noExt||noGv)p.push(`${noExt&&noGv?"The extent and guideline value are":noExt?"The extent is":"The guideline value is"} not entered, so the land value is 0.`);
     const low=[S.ext<0&&"extent",$("#f_share").checked&&shareInfo().f<0&&"share"].filter(Boolean); /* the value boxes take no minus */
     if(low.length)p.push("Below zero, and used as entered: "+low.join(", ")+".");
     const nm=(r,i)=>`${i+1}${r.desc?" ("+expandDesc(r.desc)+")":""}`,list=f=>rows.map((r,i)=>f(r)?nm(r,i):"").filter(Boolean).join(", ");
     if(!rows.length)p.push("No building component is entered.");
-    const a=list(r=>!(parseFloat(r.area)>0)),g=list(r=>r.age===""),l=list(r=>r.type==="lig"&&calc(r).area>1500);
+    const a=list(r=>!(parseFloat(r.area)>0)&&!__num.wrong(r.area)),g=list(r=>r.age===""),l=list(r=>r.type==="lig"&&calc(r).area>1500);
     if(a)p.push(`Component ${a}: area is not entered or not above 0, so the value is 0.`);
     if(g)p.push(`Component ${g}: age is not entered, so no depreciation is applied.`);
     const o=list(r=>parseFloat(r.age)<0);if(o)p.push(`Component ${o}: age is below zero and is counted as 0.`);
     if(l)p.push(`Component ${l}: LIG type above 1500 sq.ft. Consider HIG.`);
-    if($("#f_share").checked&&(!shareInfo().ok||$("#f_sn").value===""||$("#f_sd").value===""))p.push("Share is ticked but the fraction is missing or not valid, so the full value is used.");
+    if($("#f_share").checked&&!odd("#f_sn")&&!odd("#f_sd")&&(!shareInfo().ok||$("#f_sn").value===""||$("#f_sd").value===""))p.push("Share is ticked but the fraction is missing or not valid, so the full value is used.");
     const L=$("#f_dland").value!=="",B=$("#f_dbldg").value!=="";
-    if(!L&&!B)p.push("The document’s land and building values are not entered, so the valuation check is not included.");
-    else if(!L&&S.land>0||!B&&S.bldg>0)p.push(`The document’s ${L?"building":"land"} value is not entered. It is shown as 0 and any shortfall in it is left out of the fee.`);
+    if(!S.bad&&!L&&!B)p.push("The document’s land and building values are not entered, so the valuation check is not included.");
+    else if(!S.bad&&(!L&&S.land>0||!B&&S.bldg>0))p.push(`The document’s ${L?"building":"land"} value is not entered. It is shown as 0 and any shortfall in it is left out of the fee.`);
     return p;
   }
   function body(W){
@@ -1218,14 +1234,15 @@ document.addEventListener("wheel",e=>{
       const v=grid(chk[0]);b+=W.table(v,{w:[4038,2800,2800],num:[1,2],head:1,total:[v.length-1]})+W.para("");
       const f=grid(chk[1]);b+=f.length>1?W.table(f,{w:[6038,3600],num:[1],total:f.map((r,i)=>/^(Compounding fee|Total payable)/.test(r[0])?i:-1)}):W.para(f[0][0]);
     }
-    b+=W.para("")+W.para(inner(R.querySelector(".formula:not(.valnote)")," "))+W.para("")+W.lead("");
+    /* The signature never stands alone on a page. */
+    b+=W.para("")+W.lead(inner(R.querySelector(".formula:not(.valnote)")," "))+W.lead("")+W.lead("");
     const s=inner(R.querySelector(".signed"),"\u0001").split("\u0001");s.forEach((x,i)=>b+=(i<s.length-1?W.lead:W.para)(x));
     return{b,pts};
   }
   $("#wordBtn").onclick=()=>{
     const msg=$("#saveMsg");
     try{
-      const W=window.parent.__wordReport,o=body(W),n=W.save(o.b,"Building_Inspection_Report",docFull());
+      const W=window.parent.__wordReport;W.partial=!!summary().bad;const o=body(W),n=W.save(o.b,"Building_Inspection_Report",docFull());
       msg.textContent=`Word report created: ${n}`+(o.pts.length?`. ${o.pts.length} point${o.pts.length>1?"s":""} to check, listed in the report.`:"");
     }catch(e){msg.textContent="The Word report could not be created: "+e.message;}
   };

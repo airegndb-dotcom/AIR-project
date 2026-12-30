@@ -26,6 +26,7 @@ Never commit the office version, a backup file or a real report.
 | `docs/samples/` | Sample Word reports and screenshots, with invented data. The two pictures of the office server show an earlier look |
 | `src/sheet.html` | The main sheet: all tabs, styles and scripts |
 | `src/building-inspection.html` | The Building Inspection tab, shown in an iframe |
+| `src/number-box.js` | How typed amounts are read. `build.py` puts it into both pages. The server has the same rule in `server/offices/amounts.py` |
 | `build.py` | Puts both into `dist/Lease_Calculation_Sheet.html` |
 | `tests/` | Browser tests of the sheet (Playwright), run side by side by `tests/run.js`, and the scripts that take figures from the sheet for the server tests |
 | `server/` | The office server (Django). [server/README.md](server/README.md) explains it |

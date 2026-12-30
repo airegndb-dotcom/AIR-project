@@ -241,7 +241,10 @@ class SharesTests(SimpleTestCase):
                 family = [person("A")], [person("B", wife=1, sons=2)]
                 self.assertEqual(
                     self.points(*family, heirLaw=law),
-                    [f"Daughter 1 (B): 3 heirs are counted{words} the selected law."],
+                    [
+                        f"Daughter 1 (B): 3 heirs are counted{words} the selected law "
+                        "(not: Husband)."
+                    ],
                 )
         son = person("A", wife=1, sons=2)
         self.assertIn(words, self.points([son], heirLaw="muslim")[0])
@@ -430,6 +433,37 @@ class PageTests(Base):
                 self.assertContains(page, "Not approved yet")
                 records = self.client.get(reverse("records"))
                 self.assertContains(records, reverse("record_heirs", args=[saved.pk]))
+
+    def test_a_number_that_the_sheet_could_not_read_is_named(self):
+        self.sign_in("officer")
+        later = chart([person("A")])
+        later["sons"][0]["chain"][0]["typed"] = {"sons": "?1.5.2"}
+        for d, typed in [
+            (chart(heirBros="?1,5"), "1,5"),
+            (chart(heirPropVal="?1.00.000"), "1.00.000"),
+            (later, "1.5.2"),
+        ]:
+            with self.subTest(typed=typed):
+                saved = self.add(d)
+                words = f"Not complete: “{typed}” cannot be read as a number."
+                page = self.page(saved)
+                self.assertContains(page, words)
+                self.assertNotContains(page, 'id="shares"')
+                self.assertContains(self.client.get(reverse("records")), words)
+        # A question mark in a name or a reference is no figure.
+        saved = self.add(chart([person("? unknown")], hrRef="?7"))
+        self.assertNotContains(self.page(saved), "Not complete")
+
+    def test_a_record_that_cannot_be_opened_does_not_stop_the_page(self):
+        self.sign_in("officer")
+        for change in ({}, {"text": 5}, {"text": "x"}, {"text": "[]"}, {"text": "[" * 9999}):
+            for tab in ("heir", "target"):
+                with self.subTest(change=str(change)[:20], tab=tab):
+                    SheetItem.objects.all().delete()
+                    saved = self.add(data={"tab": tab, "title": "Odd", "at": 0} | change)
+                    self.assertEqual(self.client.get(reverse("records")).status_code, 200)
+                    if tab == "heir":
+                        self.assertContains(self.page(saved), "could not be worked out")
 
     def test_the_family_table_suits_a_phone_and_long_families(self):
         saved = self.add(chart([person("A")] * 12))
