@@ -201,9 +201,13 @@ text, which can quote a record (`config/logs.py`).
 
 ## Tests
 
+In `server/`:
+
 ```bash
 APP_DEV=1 .venv/bin/python manage.py test offices
 ```
+
+In the Windows Command Prompt: `set APP_DEV=1`, then `.venv\Scripts\python manage.py test offices`.
 
 The browser journey uses the whole application with four logins, a running server and a
 temporary database. Run it in the main folder:

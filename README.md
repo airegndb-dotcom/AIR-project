@@ -35,7 +35,7 @@ npm run build
 npm test
 ```
 
-On Windows, where `python3` is missing, run `py build.py` instead of `npm run build`.
+These also work in the Windows Command Prompt. They find Python by themselves.
 
 Open `dist/Lease_Calculation_Sheet.html` in Chrome or Edge.
 
