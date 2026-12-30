@@ -18,7 +18,7 @@
 {% if chart.family %}<table class="list"><thead><tr><th>#</th><th>Relation and name</th><th>Status</th><th class="num">Effective heirs</th></tr></thead>
 {% for p in chart.family %}<tr><td class="count nowrap">{{ forloop.counter }}</td><td class="lead">{{ p.relation }}<small class="under">{{ p.name|default:"Name not entered" }}</small></td><td data-label="Status">{{ p.status }}</td><td class="num" data-label="Effective heirs">{{ p.count }}</td></tr>{% endfor %}
 <tr class="total"><td colspan="3">Total</td><td class="num" data-label="Effective heirs">{{ chart.count }}</td></tr></table>
-{% else %}<p class="hint">No heirs are entered.</p>{% endif %}</section>
+{% else %}<p class="hint">{{ chart.nobody }}</p>{% endif %}</section>
 <section class="card"><h2>Owner and property</h2><dl>
 <dt>Deceased owner (purchaser)</dt><dd>{{ chart.owner_name|default:"Name not entered" }}{% if chart.owner %} ({{ chart.owner }}){% endif %}</dd>
 <dt>Date of death</dt><dd>{{ chart.died|default:"Not entered" }}</dd>

@@ -66,6 +66,14 @@ const m=await p.evaluate(()=>['Docs','Stamp','Fee'].map(k=>document.querySelecto
 ok('Daily Feed: section totals match Month View',same(r.tables.slice(1,4).map(t=>t[t.length-1][1]),m)&&same(m,['13','12,34,817.5','1,800']),m);
 await p.locator('#dailyFeeBody tr').nth(4).locator('input').nth(0).fill('60');await p.click('#dailyViewDayBtn');r=await dl('#dfGo','day5b');ok('Daily Feed: a figure typed in Month View is in the report',r.tables[3][1][1]==='60'&&r.tables[4][0][1]==='12,36,690.5',r.tables[4]);
 await p.selectOption('#dailyDaySelect','31');r=await dl('#dfGo','day31');ok('Daily Feed: last day, nothing entered',r.f==='Daily_Feed_Report_31-10-2026.docx'&&r.tables[4][0][1]==='0',r.tables[4]);
+// Odd numbers: a report is refused, or it has none of these words.
+const odd=async(btn,msg,name)=>{let saved=null;const seen=d=>{saved=d;};p.on('download',seen);await p.waitForTimeout(110); // Chromium drops downloads above 10 in a second
+ await p.click(btn);const said=await p.textContent(msg),no=said.includes('a figure is too large or cannot be worked out');
+ for(let i=0;!no&&!saved&&i<250;i++)await p.waitForTimeout(20);p.off('download',seen);const f=OUT+'target-report_odd.docx';if(saved)await saved.saveAs(f);
+ const t=saved?JSON.stringify(read(f)):'';ok('odd input: '+name,saved?!/NaN|Infinity|∞|undefined/.test(t):no,[said,t.match(/.{0,40}(NaN|Infinity|∞|undefined)/)]);};
+for(const v of ['1e300','-1e300','1.7e308','0.001','-5']){await day('dayViewStampBody',0,v);await day('dayViewStampBody',1,v);await odd('#dfGo','#dfMsg','Daily Feed '+v);}
+await day('dayViewStampBody',0,0);await day('dayViewStampBody',1,0);
 await p.locator('#dfCard').scrollIntoViewIfNeeded();await p.locator('#dfCard').screenshot({path:OUT+'target-report_dfcard.png'});
-await p.click('.subtab-btn[data-subtab="targetDataPanel"]');await p.locator('#trCard').scrollIntoViewIfNeeded();await p.screenshot({path:OUT+'target-report_trcard.png'});
+await p.click('.subtab-btn[data-subtab="targetDataPanel"]');for(const v of ['1.7e308','-5']){await p.evaluate(v=>{for(const r of targetStampRows.slice(0,2)){r.v1=Number(v);r.v2=Number(v);}},v);await odd('#trGo','#trMsg','Target Report '+v);}
+await p.locator('#trCard').scrollIntoViewIfNeeded();await p.screenshot({path:OUT+'target-report_trcard.png'});
 ok('no page errors',!errs.length,errs);if(bad)process.exitCode=1;await b.close();})().catch(e=>{console.error(e);process.exit(1)});

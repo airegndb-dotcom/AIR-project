@@ -10,16 +10,19 @@ import time
 import zipfile
 from io import BytesIO
 from threading import Lock
+from xml.etree.ElementTree import XMLParser
 
 MAX_BYTES = 15 * 1024 * 1024
 MAX_PAGES = 30
 MAX_PIXELS = 60_000_000  # a larger picture can use up the memory
-MAX_XML = 20 * 1024 * 1024
+MAX_XML = 10 * 1024 * 1024  # the text of a Word file; 100 full pages need about 2 MB
 MAX_TEXT = 200_000  # characters
 MAX_SECONDS = 90  # one file must not keep the server busy for longer
 MAX_SIDE = 2400  # pixels: enough to read small print, small enough to stay quick
 IMAGES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")
 TYPES = (".pdf", ".docx", ".txt", *IMAGES)
+# What a picture may really be, whatever its name says.
+FORMATS = ("JPEG", "PNG", "TIFF", "BMP", "WEBP")
 
 # PDFium and the text recogniser are not safe to use from two requests at once.
 logger = logging.getLogger(__name__)
@@ -109,13 +112,13 @@ def _pdf(data):
         pages, scanned = [], False
         end = time.monotonic() + MAX_SECONDS
         for number in range(min(len(pdf), MAX_PAGES)):
-            if time.monotonic() > end:
+            if pages and time.monotonic() > end:
                 break
             page = pdf[number]
-            text = page.get_textpage().get_text_bounded()
+            text = page.get_textpage().get_text_bounded()[:MAX_TEXT]
             # PDFs often store Tamil letters out of order, so those pages are read
             # as a picture, like a scan.
-            if len(re.sub(r"\s", "", text)) < 40 or len(TAMIL.findall(text)) > 10:
+            if len("".join(text.split())) < 40 or len(TAMIL.findall(text)) > 10:
                 scale = min(MAX_SIDE / max(page.get_size()), 4)
                 text, scanned = _recognise(page.render(scale=scale).to_pil()), True
             pages.append(text)
@@ -124,25 +127,111 @@ def _pdf(data):
         pdf.close()
 
 
-def _docx(data):
-    from docx import Document
-    from docx.table import Table, _Cell
+def _picture(data):
+    from PIL import Image, ImageOps
 
+    pages, end = [], time.monotonic() + MAX_SECONDS
+    with Image.open(BytesIO(data), formats=FORMATS) as image:
+        while True:
+            if image.width * image.height > MAX_PIXELS:
+                raise ReadError("This picture is too large. Use a smaller one.")
+            pages.append(_recognise(ImageOps.exif_transpose(image)))
+            # Only a TIFF holds pages. Some phones add a second picture to a photo.
+            if image.format != "TIFF":
+                return pages[0], False
+            try:
+                image.seek(len(pages))
+            except EOFError:
+                return "\n".join(pages), False
+            if len(pages) >= MAX_PAGES or time.monotonic() > end:
+                return "\n".join(pages), len(pages)
+
+
+class _WordText:
+    """Takes the text out of a Word file while it is read, so no tree is kept of it.
+
+    The cells of a table row are separated by tabs.
+    """
+
+    SKIP = ("moveFrom", "txbxContent")  # text that is moved away; text boxes
+    MARKS = {"br": "\n", "cr": "\n", "tab": "\t", "ptab": "\t", "noBreakHyphen": "-"}
+
+    def __init__(self):
+        self.parts = []
+        self.cells = []  # where the text of each open cell starts
+        self.skipping = 0
+        self.in_run = self.in_text = False
+
+    def doctype(self, *_):
+        raise ReadError("This Word file could not be read.")  # it can hide a huge text
+
+    def add(self, text):
+        if self.cells[-1:] == [len(self.parts)]:
+            text = text.lstrip()  # no empty start of a cell
+        if text:
+            self.parts.append(text)
+
+    def start(self, tag, values):
+        space, _, name = tag.rpartition("}")
+        if "wordprocessingml" not in space:
+            return
+        if name in self.SKIP:
+            self.skipping += 1
+        elif name == "tc":
+            self.cells.append(len(self.parts))
+        elif name == "r":
+            self.in_run = True
+        elif name == "t":
+            self.in_text = not self.skipping
+        elif self.in_run and not self.skipping and name in self.MARKS:
+            if values.get(f"{space}}}type") not in ("page", "column"):
+                self.add(self.MARKS[name])
+
+    def data(self, text):
+        if self.in_text:
+            self.add(text)
+
+    def end(self, tag):
+        space, _, name = tag.rpartition("}")
+        if "wordprocessingml" not in space:
+            return
+        if name in self.SKIP:
+            self.skipping -= 1
+        elif name == "r":
+            self.in_run = False
+        elif name == "t":
+            self.in_text = False
+        elif name == "p" and not self.skipping:
+            self.add("\n")
+        elif name == "tc":
+            start = self.cells.pop()
+            while len(self.parts) > start and self.parts[-1].isspace():
+                self.parts.pop()
+            if len(self.parts) > start:
+                self.parts[-1] = self.parts[-1].rstrip()
+            self.parts.append("\t")
+        elif name == "tr":
+            if self.parts[-1:] == ["\t"]:
+                self.parts.pop()
+            self.parts.append("\n")
+
+
+def _docx(data):
+    """Reads only the main text: styles, pictures and the rest are never unpacked."""
+    found = _WordText()
+    parser = XMLParser(target=found)
     with zipfile.ZipFile(BytesIO(data)) as archive:
-        if sum(item.file_size for item in archive.infolist()) > 100 * 1024 * 1024:
+        item = archive.getinfo("word/document.xml")
+        if item.file_size > MAX_XML:
             raise ReadError("This Word file is too large to read.")
-        if archive.getinfo("word/document.xml").file_size > MAX_XML:
-            raise ReadError("This Word file is too large to read.")
-    lines = []
-    for block in Document(BytesIO(data)).iter_inner_content():
-        if isinstance(block, Table):
-            for row in block.rows:
-                # Not row.cells: it repeats a wide cell as often as the file says.
-                cells = [_Cell(cell, block).text.strip() for cell in row._tr.tc_lst]
-                lines.append("\t".join(cells))
-        else:
-            lines.append(block.text)
-    return "\n".join(lines)
+        # Word uses no other kind, and the others unpack without any limit.
+        if item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise ReadError("This Word file could not be read.")
+        with archive.open(item) as file:
+            while chunk := file.read(65536):
+                parser.feed(chunk)
+    parser.close()
+    return "".join(found.parts)
 
 
 def read_text(name, data):
@@ -165,12 +254,7 @@ def read_text(name, data):
             elif kind == ".txt":
                 text = data.decode("utf-8-sig", errors="replace")
             else:
-                from PIL import Image, ImageOps
-
-                image = Image.open(BytesIO(data))
-                if image.width * image.height > MAX_PIXELS:
-                    raise ReadError("This picture is too large. Use a smaller one.")
-                text = _recognise(ImageOps.exif_transpose(image))
+                text, cut = _picture(data)
                 scanned = True
         finally:
             _lock.release()
@@ -180,7 +264,7 @@ def read_text(name, data):
         raise ReadError(
             "This file could not be read. It may be damaged or have a password."
         ) from error
-    text = re.sub(r"\r\n?", "\n", text).replace("\x00", "").strip()[:MAX_TEXT]
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").strip()
     if not text:
         raise ReadError("No text was found in this file.")
     notes = []
@@ -189,11 +273,25 @@ def read_text(name, data):
         if "tamil" not in _engines:
             notes.append("Tamil could not be read: its reader is not installed yet.")
     if cut:
-        notes.append(f"Only the first {cut} pages were read.")
-    return text, notes
+        pages = "page was" if cut == 1 else f"{cut} pages were"
+        notes.append(f"Only the first {pages} read.")
+    if len(text) > MAX_TEXT:
+        notes.append("This file has a very long text. Only the first part was read.")
+    return text[:MAX_TEXT], notes
 
 
 # ---- Text to details ----
+
+# Python cannot do anything else while it looks for one pattern, so a slow pattern
+# stops the server for everyone. Two rules keep the time in step with the length of the
+# text: long gaps are shortened first, and a number or a name starts at one place and
+# has a longest length. HostileFileTests tries this.
+GAP = re.compile(r"\s{9,}")
+
+
+def _shorter(gap):
+    return "\n\n" if "\n" in gap[0] else "\t" if "\t" in gap[0] else "  "
+
 
 # Scans can lose the spaces between words, so spaces are optional here.
 NATURES = [
@@ -214,12 +312,14 @@ UNIT = (
     r"(?:sq\.?\s*(?:ft|feet|mts?|m|met(?:re|er)s?)\b\.?|square\s+(?:feet|met(?:re|er)s?)"
     r"|cents?\b|grounds?\b|acres?\b|hectares?\b)"
 )
-AREA = rf"(\d[\d,]*(?:\.\d+)?)\s*({UNIT})"
+# Not from the middle of a longer number, which would be another figure.
+FIGURE = r"(?<!\d)(?<!\d[,.])(\d[\d,]{0,15}(?:\.\d+)?)"
+AREA = rf"{FIGURE}\s*({UNIT})"
 ONE = rf"\d+(?:\s?/\s?\w+)?\b(?!,\d{{3}}\s*{UNIT})(?!\.\d)(?!\s*{UNIT})"
 SURVEYS = rf"({ONE}(?:\s*(?:,|&|\band\b)\s*{ONE})*)"
 ROAD = r"(?:Street|Road|Salai|Avenue|Lane|STREET|ROAD|SALAI|AVENUE|LANE)"
 AREA_NAME = r"(?:Nagar|Colony|Layout|Enclave|NAGAR|COLONY|LAYOUT|ENCLAVE)"
-NAME = r"((?:(?:[A-Z][\w']*\.?|\d+(?:st|nd|rd|th))[ ]){1,4}"
+NAME = r"((?:(?:[A-Z][\w']{0,40}\.?|\d+(?:st|nd|rd|th))[ ]){1,4}"
 LABELS = (
     r"(?:(?:registration|revenue|guideline)\s+)?village(?:\s+name)?|street(?:\s+name)?"
     r"|nature(?:\s+of\s+(?:the\s+)?document)?|extent|built[- ]?up(?:\s+area)?|floor"
@@ -299,7 +399,7 @@ def _schedule(text):
 SHORT = str.maketrans("ேோ", "ெொ")
 TA_NO = r"\s*(?:எண்கள்|எண்|நெ|நம்பர்)\s*\.?\s*[:\-]?\s*"
 TA_UNIT = r"(?:சதுர\s*(?:அடி|மீட்டர்)|செ?ன்ட்|செண்ட்|கிரவுண்டு?|ஏக்கர்|ஹெக்டெர்)"
-TA_AREA = rf"(\d[\d,]*(?:\.\d+)?)\s*({TA_UNIT})"
+TA_AREA = rf"{FIGURE}\s*({TA_UNIT})"
 TA_ONE = (
     rf"\d+(?:\s?/\s?[A-Za-z0-9]+)?(?![\d/.])(?!,\d{{3}}\s*{TA_UNIT})(?!\s*{TA_UNIT})"
 )
@@ -364,7 +464,8 @@ def _find_tamil(text):
     )
     out["built"] = first(rf"கட்ட[ிட]+[^\n\d]{{0,40}}({TA_AREA})")
     for match in re.finditer(TA_AREA, folded):
-        if not re.search(r"கட்ட[ிட]+[^\n\d]{0,40}$", folded[: match.start()]):
+        before = folded[max(0, match.start() - 60) : match.start()]
+        if not re.search(r"கட்ட[ிட]+[^\n\d]{0,40}$", before):
             out["extent"] = _clean(text[match.start() : match.end()])
             break
     out["floor"] = first(r"((?:தரை|முதல்|இரண்டாம்|மூன்றாம்|நான்காம்|ஐந்தாம்)\s*தளம்)")
@@ -378,6 +479,7 @@ def _find_tamil(text):
 def find_details(text):
     """Returns the work list fields found, and notes for the person."""
     text = re.sub(r"[ \u00a0]", " ", text)
+    text = GAP.sub(_shorter, text)
     notes, out = [], {}
 
     tps = _unique(

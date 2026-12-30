@@ -24,5 +24,18 @@ for(const [d,w] of [['2025-08-15',1],['2025-08-16',0],['2026-08-15',0],['2026-08
  const n=f.locator('#rateNote');await f.fill('#f_date','');const off=await n.isHidden();await f.fill('#f_date',d);ok('rate period '+d+(w?' warned':' not warned')+' on screen',off&&await n.isVisible()===!!w,[off,await n.textContent()]);}
 await set({f:{date:''},rows:[]});r=await run('b_empty');ok('empty form flagged',/Not entered: document no., village, street/.test(r.t)&&/No building component/.test(r.t),r.t.slice(0,900));
 await set({doc:'9999',f:{...base,extent:'123456',dland:'1',dbldg:'1'},rows:Array.from({length:22},(_,i)=>({desc:'Block name '+i,area:'12345.67',age:'1'}))});r=await run('b_long');
+// Odd numbers: a report is refused, or it has none of these words.
+const refused='a figure is too large or cannot be worked out';
+for(const [k,values] of Object.entries({extent:['1e15','1e21','1e300','-5','-1e300'],gv:['1e300','-1'],dland:['1e21','1e300','-1'],sn:['-1','1e300'],area:['1e15','1e21','1e300','1e999','-1'],age:['1e300','-5','1e999']}))for(const v of values){
+ const own=k==='area'||k==='age';
+ await set({doc:'5',f:{...base,dland:'1',dbldg:'1',sn:'1',sd:'6',...(own?{}:{[k]:v})},share:k==='sn',rows:own?[{...R[0],[k]:v}]:R});
+ let saved=null;const seen=d=>{saved=d;};p.on('download',seen);await p.waitForTimeout(110); // Chromium drops downloads above 10 in a second
+ await f.locator('#wordBtn').click();const said=await f.textContent('#saveMsg'),no=said.includes(refused);
+ for(let i=0;!no&&!saved&&i<250;i++)await p.waitForTimeout(20);p.off('download',seen);
+ if(saved)await saved.saveAs(OUT+'inspection-report_odd.docx');const t=saved?text(OUT+'inspection-report_odd.docx'):'';
+ if(v[0]==='-'&&(k==='extent'||k==='sn'))ok('odd input, '+k+' '+v+': below zero is said',t.includes('Below zero, and used as entered: '+(k==='sn'?'share':'extent')+'.'),t.slice(0,900));
+ if(k==='sn'&&v==='-1')ok('a total below zero is written in words',/\(Rupees Minus Eighteen Lakh Seventy Six Thousand Six Only\)/.test(t),t.match(/Rupees.*/g));
+ ok('odd input, '+k+' '+v,saved?!/NaN|Infinity|∞|undefined/.test(t):no,[said,t.match(/.{0,60}(NaN|Infinity|∞|undefined).{0,20}/g)]);
+}
 await f.locator('#wordBtn').scrollIntoViewIfNeeded();await p.screenshot({path:OUT+'inspection-report_bibtn.png'});
 ok('no page errors',!errs.length,errs);if(bad)process.exitCode=1;await b.close();})().catch(e=>{console.error(e);process.exit(1)});

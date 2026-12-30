@@ -740,6 +740,8 @@ $("#f_loc").addEventListener("change",update);
 /* Indian number to words */
 function words(num){
   num=Math.round(num);if(num===0)return"Zero";
+  if(!isFinite(num))return"(too large)";
+  if(num<0)return"Minus "+words(-num);
   const a=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
   const b=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
   const two=n=>n<20?a[n]:b[Math.floor(n/10)]+(n%10?" "+a[n%10]:"");
@@ -1169,6 +1171,8 @@ document.addEventListener("wheel",e=>{
     const miss=[];if(!docRaw)miss.push("document no.");if(!S.village)miss.push("village");if(!S.street)miss.push("street");
     if(miss.length)p.push("Not entered: "+miss.join(", ")+".");
     if(!S.ext||!S.gv)p.push(`${!S.ext&&!S.gv?"The extent and guideline value are":!S.ext?"The extent is":"The guideline value is"} not entered, so the land value is 0.`);
+    const low=[S.ext<0&&"extent",$("#f_share").checked&&shareInfo().f<0&&"share"].filter(Boolean); /* the value boxes take no minus */
+    if(low.length)p.push("Below zero, and used as entered: "+low.join(", ")+".");
     const nm=(r,i)=>`${i+1}${r.desc?" ("+expandDesc(r.desc)+")":""}`,list=f=>rows.map((r,i)=>f(r)?nm(r,i):"").filter(Boolean).join(", ");
     if(!rows.length)p.push("No building component is entered.");
     const a=list(r=>!(parseFloat(r.area)>0)),g=list(r=>r.age===""),l=list(r=>r.type==="lig"&&calc(r).area>1500);
