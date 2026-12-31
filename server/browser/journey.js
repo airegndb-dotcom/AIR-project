@@ -816,6 +816,15 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     }
     ok('all nine tabs of the sheet fit at 390 px', tabs.length === 9 && !wideTabs.length, wideTabs);
 
+    // ---- Disabling a login ----
+    await admin.page.goto(site + '/admin/'); await admin.page.click('table a:has-text("Demo Registrar Office")');
+    const row = admin.page.locator('tr:has-text("Demo Viewer")');
+    await viewer.page.goto(site + '/records/'); const before = viewer.page.url();
+    await row.locator('text="Disable"').click(); await admin.page.click('#confirm-yes'); await row.locator('text="Enable"').waitFor();
+    ok('a disabled login can be enabled again', /Disabled/.test(await row.textContent()));
+    await viewer.page.goto(site + '/records/');
+    ok('and its open window is signed out', /\/records\/$/.test(before) && /\/login\//.test(viewer.page.url()), [before, viewer.page.url()]);
+
     ok('no script errors', !errors.length, errors);
     const fault = log.search(/" 500 /); ok('no server errors', fault < 0, log.slice(Math.max(0, fault - 300), fault + 3500));
   } catch (error) {

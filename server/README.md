@@ -146,7 +146,7 @@ the other pages.
 Scans are read in English and Tamil, and every value should be checked by a person.
 PDF pages with Tamil text are read as pictures, because PDFs often store Tamil
 letters out of order. The Tamil reader is one 8 MB file. `manage.py get_reader`
-downloads it once from modelscope.cn; after that no internet is needed. Without it,
+downloads it once from modelscope.cn; nothing else ever tries to. Without it,
 scans are read in English only and a note says so. The server log has the reason.
 
 ### The saved work list
