@@ -1530,6 +1530,74 @@
    }
   ]
  ],
+ "streets": [
+  [
+   "NOLAMBUR",
+   "DR.J.J.NAGAR PHASE I (JASWANTH NAGAR TO VEMBULIAMMAN KOIL ST) | ₹7100/sq.ft | Residential Special Type - I",
+   "7100",
+   "Residential Special Type - I",
+   "Guideline value ₹ 7,100/sq.ft · Residential Special Type - I"
+  ],
+  [
+   "NOLAMBUR",
+   "GAJALAKSHMI NAGAR EXTN | ₹3700/sq.ft | Residential Class II Type - I",
+   "3700",
+   "Residential Class II Type - I",
+   "Guideline value ₹ 3,700/sq.ft · Residential Class II Type - I"
+  ],
+  [
+   "KORATTUR",
+   "A.R.N. NAGAR | ₹2700/sq.ft | Residential Class I Type - III",
+   "2700",
+   "Residential Class I Type - III",
+   "Guideline value ₹ 2,700/sq.ft · Residential Class I Type - III"
+  ],
+  [
+   "KORATTUR",
+   "ANDAL NAGAR | ₹1300/sq.ft | Residential Class IV Type - I",
+   "1300",
+   "Residential Class IV Type - I",
+   "Guideline value ₹ 1,300/sq.ft · Residential Class IV Type - I"
+  ],
+  [
+   "PADI",
+   "BALAJI NAGAR (PADI) | ₹4400/sq.ft | Residential Class III Type - III",
+   "4400",
+   "Residential Class III Type - III",
+   "Guideline value ₹ 4,400/sq.ft · Residential Class III Type - III"
+  ],
+  [
+   "PADI",
+   "DR.AMBEDKAR NAGAR \"BHARATHI STREET\" | ₹2500/sq.ft | Residential Class V Type - I",
+   "2500",
+   "Residential Class V Type - I",
+   "Guideline value ₹ 2,500/sq.ft · Residential Class V Type - I"
+  ]
+ ],
+ "inspections": [
+  [
+   "12/2026 | 10-05-2026 | — | — | 1,201 | 1,254.50 | 85,30,703 | 27,35,812 | 1,12,66,515 | Correct",
+   "11/2026 | 10-05-2026 | — | — | 1,201 | 1,254.50 | 85,30,703 | 27,35,812 | 1,12,66,515 | 514"
+  ],
+  [
+   [
+    "12/2026",
+    1254.5,
+    2735812,
+    8530703,
+    11266515,
+    0
+   ],
+   [
+    "11/2026",
+    1254.5,
+    2735812,
+    8530703,
+    11266515,
+    514
+   ]
+  ]
+ ],
  "life": [
   [
    "2026-10-01",
@@ -1603,13 +1671,29 @@
    "Entry | TP No | Nature of Document | Saved | Patta No | Town Survey No | Survey No | Sub Div No | Old Survey Sub Division | Nature of Land | Extent (ares) | Extent (sq.mt.) | Street Name | Document No | Date of Registration | Nature of Deed | First Party | Second Party | Parties (name | age | gender | type | contact) | Representatives (name | representation by | party type | represented party | contact) | GPA (party | name | representative | document no | authority | date) | Witnesses (name | age | gender | type | contact | id type | id no) | Property (type | SRO | village | UDS | extent | survey no | market value | sale type) | Survey (type | survey no | total extent | all shareholders | conveyed | market value) | Building (door no | name | age) | Property Remark | Presenter / Signature sheet | Authority (option | registered in | doc no | date | as on | life certificate) | Executant Verification (schedule | survey no | executant name | revenue owner | % match | match) | Authority (option | registered in | doc no | date | as on | life certificate) | ",
    "1 | TP/5/2026 | Settlement | now | P22 | P3 | P6 | P7 | P8 | P11 | 2 | 45.5 | P26 |  |  |  |  |  | Person \"One\", A | 50 | Male | Individual | 0000000001 |  |  |  | Land | S | V | 0 | 1200 Sq.Ft | 10/1 | 50,00,000 | Full ; Land | S | V | 0 | 1300 Sq.Ft | 10/2 | 20,00,001 | Full |  |  |  |  |  |  |  |  |  | 2026-12-31 | | "
   ],
+  "workPrint": [
+   "Sub Registrar Office, Villivakkam · 4 document(s)",
+   "# | TP No. | Nature | PR Nos | Village | Street | T.S.No / S.No | Extent | Reg. No | Status | Refusal slip",
+   "1 | TP/100000001/2026 | Sale |  | SAMPLE VILLAGE | First Street | 1/1 · 10/1 | 1200 | 1001 | Registered | ",
+   "2 | TP/11/2026 |  |  |  |  |  |  | 1234 | Registered | ",
+   "3 | TP/12/2026 |  |  |  |  |  |  | 1234/2026 | Registered | ",
+   "4 | TP/23/2026 |  |  |  |  |  |  |  | Registered | RFL/1"
+  ],
   "report": [
    "S.No | TP Number | Nature of Document | Remark",
    "1 | TP/2/2026 | Gift | ",
    "S.No | TP Number | Nature of Document | Remark",
    "1 | TP/1/2026 | Sale | ",
    "2 | TP/3/2026 | Sale | ",
-   null
+   "3 documents · 2 days"
+  ],
+  "tokenPrint": [
+   "Sub Registrar Office, Villivakkam · 3 documents",
+   "S.No | TP Number | Nature of Document | Remark",
+   "1 | TP/2/2026 | Gift | ",
+   "S.No | TP Number | Nature of Document | Remark",
+   "1 | TP/1/2026 | Sale | ",
+   "2 | TP/3/2026 | Sale | "
   ],
   "tokens": [
    "Date | S.No | TP Number | Nature of Document | Remark | ",

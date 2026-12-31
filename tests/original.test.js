@@ -150,6 +150,32 @@ const worksheets = [
     return [of, parts, kind, Object.fromEntries([...document.querySelectorAll('[id^="sh_"],[id^="o_"]')].map(e => [e.id, e.textContent.replace(/\s+/g, ' ').trim()]))];
   }));
 
+  // A street of the list brings its guideline value and class.
+  seen.streets = await page.evaluate(() => {
+    const $ = s => document.querySelector(s), set = (s, v, event) => { $(s).value = v; $(s).dispatchEvent(new Event(event, { bubbles: true })); };
+    window.confirm = () => true; $('#resetBtn').click();
+    const out = [];
+    for (const village of [...$('#f_village').options].map(o => o.value).filter(Boolean).slice(0, 3)) for (const i of [0, 5]) {
+      set('#f_village', village, 'change'); set('#f_street', 'nagar', 'input');
+      document.querySelectorAll('#streetList li')[i].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      out.push([village, $('#f_street').value, $('#f_gv').value.replace(/,/g, ''), $('#f_street').dataset.cls, $('#streetNote').textContent]);
+    }
+    return out;
+  });
+
+  // Two saved inspections, one of them short: the list of entries and what is kept for the office.
+  seen.inspections = await page.evaluate(async () => {
+    const $ = s => document.querySelector(s), set = (s, v, event = 'input') => { const e = $(s); if (e.type === 'checkbox') e.checked = v; else e.value = v; e.dispatchEvent(new Event(event, { bubbles: true })); };
+    window.print = () => {}; window.confirm = () => true;
+    for (const [doc, land, building] of [['11', '10,00,000', '5,00,000'], ['12', '9,99,00,000', '9,99,00,000']]) {
+      $('#resetBtn').click(); set('#f_doc', doc); set('#f_date', '2026-05-10', 'change'); set('#f_btype', 'house', 'change'); set('#f_extent', '1201'); set('#f_gv', '7103'); set('#f_dland', land); set('#f_dbldg', building);
+      $('#addRow').click(); [['851.5', '11'], ['403', '4']].forEach((v, i) => ['area', 'age'].forEach((f, k) => { const e = document.querySelectorAll('#items tbody tr')[i].querySelector(`[data-f="${f}"]`); e.value = v[k]; e.dispatchEvent(new Event('input', { bubbles: true })); }));
+      $('#saveBtn').click(); await new Promise(r => setTimeout(r, 100));
+    }
+    return [[...document.querySelectorAll('#entries tbody tr')].map(r => [...r.cells].slice(0, -1).map(c => c.textContent.replace(/\s+/g, ' ').trim()).join(' | ')),
+      entries.map(e => [e.docFull, e.area, e.value, e.land, e.total, e.comp])];
+  });
+
   // From here on: what a document adds up to, the lists and their files.
   const press = s => p.evaluate(s => document.querySelector(s).click(), s);
   const type = (s, v, event = 'input') => p.evaluate(([s, v, event]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event(event, { bubbles: true })); }, [s, v, event]);
@@ -177,9 +203,12 @@ const worksheets = [
     document.getElementById('dcSearch').dispatchEvent(new Event('input'));
   }, statuses);
   seen.lists = { count: (await p.textContent('#dcStats')).replace(/\s+/g, ' ').trim(), work: await csv('#dcCsv'), entries: await csv('#seCsv') };
+  const printed = () => p.evaluate(() => [document.querySelector('#dcPrintArea p').textContent, ...[...document.querySelectorAll('#dcPrintArea tr')].map(r => [...r.cells].map(c => c.textContent.trim()).join(' | '))]);
+  await type('#dcStatus', 'Registered', 'change'); await press('#dcPrint'); seen.lists.workPrint = await printed(); await type('#dcStatus', '', 'change');
   await p.evaluate(() => { const l = window.__tokens(); l.length = 0; });
   await type('#tkPaste', 'TP/1/2026\tSale\tPending\t2-Dec-2026\nTP/2/2026\tGift\tPending\t1-Dec-2026\nTP/3/2026\tSale\tRegistered\t2-Dec-2026'); await press('#tkAdd');
-  await press('#tkGen'); seen.lists.report = await p.evaluate(() => [...document.querySelectorAll('#tkReport tr')].map(r => [...r.cells].map(c => c.textContent.trim()).join(' | ')).concat(document.querySelector('#tkReport').textContent.match(/total[^\d]*\d+/i)?.[0] ?? null));
+  await press('#tkGen'); seen.lists.report = await p.evaluate(() => [...document.querySelectorAll('#tkReport tr')].map(r => [...r.cells].map(c => c.textContent.trim()).join(' | ')).concat(document.querySelector('#tkReport').textContent.match(/\d+ documents \u00b7 \d+ days/)?.[0] ?? null));
+  await press('#tkRepPrint'); seen.lists.tokenPrint = await printed();
   seen.lists.tokens = await csv('#tkRepCsv');
 
   // Target and Daily Feed, with another figure in every box.
@@ -188,6 +217,10 @@ const worksheets = [
   const fill = (s, first, step) => p.evaluate(([s, first, step]) => { const n = document.querySelectorAll(s).length; for (let i = 0; i < n; i++) { const e = document.querySelectorAll(s)[i]; e.value = String(first + i * step); e.dispatchEvent(new Event('input', { bubbles: true })); } return n; }, [s, first, step]);
   const state = () => p.evaluate(() => [targetPeriod.value, dailyDaySelect.options.length, ...[targetDocsRows, targetStampRows, targetFeeRows].map(rows => rows.map(r => [r.v1, r.v2]))]);
   const T = seen.target = {}, NEW_TARGET = '#targetDocsBody tr td:nth-child(2) input, #targetStampBody tr td:nth-child(2) input, #targetFeeBody tr td:nth-child(2) input';
+  const now = new Date(), month = String(now.getMonth() + 1).padStart(2, '0');
+  await p.evaluate(() => { dailyDaySelect.innerHTML = ''; }); await type('#targetPeriod', `01-${month}-${now.getFullYear()} to`);
+  ok('Daily Feed opens on today in the month of today', await p.inputValue('#dailyDaySelect') === String(now.getDate()), await p.inputValue('#dailyDaySelect'));
+  await p.evaluate(() => { dailyDaySelect.value = '1'; });
   await type('#targetPeriod', '01-10-2026 to 31-10-2026 (October 2026)');
   await press('#target .subtab-btn:nth-child(2)'); await press('#dailyViewMonthBtn');
   T.boxes = await fill('#dailyMonthView tbody input', 3, 7); T.month = await text('#dailyMonthView');
@@ -239,9 +272,11 @@ print(json.dumps([len(r),r[:4],r[-1]]))`, await file('#gvXlsx')));
     kept.guideline.forEach((c, i) => same('Guideline Value: ' + (c.slice(0, 3).filter(Boolean).join(', ') || 'no filter'), c, seen.guideline[i]));
     kept.worksheets.forEach((c, i) => same(`Check worksheet ${i + 1}: ${c.kind}, place ${c.place}`, c, seen.worksheets[i]));
     kept.shares.forEach((c, i) => same(`Building Inspection, share ${c[0] || '-'}/${c[1] || '-'}, ${c[2]}: every figure on the screen`, c, seen.shares[i]));
+    same('Building Inspection: the guideline value of a street', kept.streets, seen.streets);
+    same('Building Inspection: the list of saved entries', kept.inspections, seen.inspections);
     kept.life.forEach((c, i) => same(`life certificate, power of ${c[0]} on ${c[1]}`, c, seen.life[i]));
     for (const k in kept.property) same('two properties and a patta: ' + k, kept.property[k], seen.property[k]);
-    for (const k in kept.lists) same({ count: 'Work List: the counts', work: 'Work List: the CSV file', entries: 'Saved entries: the CSV file', report: 'Today Token: the report', tokens: 'Today Token: the CSV file' }[k], kept.lists[k], seen.lists[k]);
+    for (const k in kept.lists) same({ count: 'Work List: the counts', work: 'Work List: the CSV file', entries: 'Saved entries: the CSV file', report: 'Today Token: the report', tokens: 'Today Token: the CSV file', workPrint: 'Work List: the printed list, filtered', tokenPrint: 'Today Token: the printed report' }[k], kept.lists[k], seen.lists[k]);
     for (const k in kept.target) same('Target and Daily Feed: ' + k, kept.target[k], seen.target[k]);
     same('Guideline Value: the rows of the Excel file', kept.excel, seen.excel);
     kept.act.forEach((c, i) => same(`Act search: ${c[0] || 'nothing'}`, c, seen.act[i]));

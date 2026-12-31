@@ -179,7 +179,7 @@ const ok = (name, good, seen) => console.log((good ? 'PASS ' : 'FAIL ') + name +
   await p.click('[data-dcsub="dcTokenPanel"]'); await p.click('[data-tkedit="1"]'); await p.fill(box(1, 'tp'), 'TP/503/2026'); await p.click('[data-tksave="1"]'); ok('a new number is taken', (await tokens())[1] === 'TP/503/2026,typed', await tokens());
   await p.evaluate(() => { document.getElementById('tkGen').disabled = true; }); await p.waitForTimeout(300);
   const off = await p.evaluate(() => { const s = getComputedStyle(document.getElementById('tkGen')); return [s.backgroundColor, s.color]; });
-  await p.evaluate(() => { document.getElementById('tkGen').disabled = false; }); const on = await p.evaluate(() => { const s = getComputedStyle(document.getElementById('tkGen')); return [s.backgroundColor, s.color]; });
+  await p.evaluate(() => { document.getElementById('tkGen').disabled = false; }); await p.waitForTimeout(300); const on = await p.evaluate(() => { const s = getComputedStyle(document.getElementById('tkGen')); return [s.backgroundColor, s.color]; });
   ok('a button that cannot be used does not look like one that can', off[0] !== on[0] && off[1] !== on[1], [off, on]);
 
   // ---- The Check worksheet is kept like the unfinished inspection ----
