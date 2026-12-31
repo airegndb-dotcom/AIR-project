@@ -22,7 +22,8 @@ const TABS=['docCheck','buildInsp','lease','stampSlab','heir','target','guidelin
   await head.focus();await p.keyboard.press(key);await wait(p);ok(`Boundary Details: ${key} closes`,!await p.isVisible('#bnCard')&&await head.getAttribute('aria-expanded')==='false');}
  await head.dblclick();ok('Boundary Details: a double click opens',await p.isVisible('#bnCard'));
  await p.click('[data-dcsub=dcWorkPanel]');await p.locator('.dc-open').first().focus();await p.keyboard.press('Enter');ok('work list: Enter opens a row',await p.isVisible('#dcEditor'));
- await tab(p,'calc');await p.fill('#ccExpr','5');await p.press('#ccExpr','Enter');await p.locator('.cc-x').first().focus();await p.keyboard.press('Enter');ok('calculator: Enter removes a line',await p.waitForFunction(()=>!document.querySelector('.cc-x')).then(()=>true,()=>false));
+ await tab(p,'calc');await p.waitForFunction(()=>document.activeElement.id==='ccExpr'); // the tab puts the cursor there a moment after it opens
+ await p.fill('#ccExpr','5');await p.press('#ccExpr','Enter');await p.locator('.cc-x').first().focus();await p.keyboard.press('Enter');ok('calculator: Enter removes a line',await p.waitForFunction(()=>!document.querySelector('.cc-x')).then(()=>true,()=>false));
  await tab(p,'lease');await p.focus('#goStampTab');await p.keyboard.press('Enter');ok('Enter goes to the stamp duty tab',await p.isVisible('#stampSlab'));
  ok('only the open tab is marked',await p.evaluate(()=>[...document.querySelectorAll('[aria-current]')].map(x=>x.dataset.tab).join())==='stampSlab');
  await tab(p,'lease');await p.focus('#inStartDate');await p.keyboard.press('Shift+Tab');await p.keyboard.press('Tab');

@@ -182,6 +182,19 @@ if (form) {
     if (now) bar.append(now.cloneNode(true));
     reach();
   };
+  // What is wrong stands under its box, as after a refused save. A date is not marked while the form is being filled in.
+  const say = (box, text) => {
+    const row = box.closest('.field,.pay'); let note = row.querySelector('.err');
+    if (text && !note && box.type === 'date') return;
+    row.classList.toggle('bad', !!text);
+    if (!text) { note?.remove(); box.removeAttribute('aria-invalid'); } else {
+      if (!note) { note = document.createElement('div'); note.className = 'err'; if (row.matches('.pay')) row.append(note); else box.after(note); }
+      note.id = box.id + '_error'; if (note.textContent.trim() !== text) { note.innerHTML = '<span></span>'; note.firstChild.textContent = text; }
+      box.setAttribute('aria-invalid', 'true');
+    }
+    const ids = [text && note.id, document.getElementById(box.id + '_helptext')?.id].filter(Boolean).join(' ');
+    if (ids) box.setAttribute('aria-describedby', ids); else box.removeAttribute('aria-describedby');
+  };
   const refresh = async () => {
     const mine = ++latest;
     let html = '<p class="err">Could not update the figures. Check your connection, or sign in again.</p>';
@@ -193,11 +206,8 @@ if (form) {
     if (mine !== latest) return;
     result.innerHTML = html; // our own server's escaped template
     // The boxes named there are marked, and the others are not any more.
-    const wrong = [...result.querySelectorAll('.err a')].map(a => a.hash.slice(1));
-    for (const box of form.querySelectorAll('[inputmode]')) {
-      const bad = wrong.includes(box.id);
-      if (bad) box.setAttribute('aria-invalid', 'true'); else box.removeAttribute('aria-invalid');
-    }
+    const wrong = new Map([...result.querySelectorAll('.err a')].map(a => [a.hash.slice(1), a.dataset.said || a.textContent.replace(/^Payment \d+: /, '')]));
+    for (const box of form.querySelectorAll('[inputmode],[type=date]')) say(box, wrong.get(box.id));
     show(); total();
   };
   const number = () => document.querySelectorAll('#payments [name=pay_amount]').forEach((x, i) => { x.id = 'pay-' + (i + 1); });

@@ -563,7 +563,7 @@
   .num-note{color:var(--red);font-size:12px;font-weight:400;font-family:var(--font);line-height:1.35;text-align:left;white-space:normal;}
   input[data-num][aria-invalid]{border-color:var(--red) !important;}
   .num-bad :is(.total-row,.grand-row) td:first-child::after,.num-bad .stat:has(#statGrandTotal,#statStampDuty2,#statRegFee2,#statTotalPayable2) .label::after,
-  .num-bad .kv:has(#dayViewTotal) .k::after,.num-bad .final-view-table tfoot td:first-child::after{content:" (not complete)";color:var(--red);}
+  .num-bad .final-view-table tfoot td:first-child::after{content:" (not complete)";color:var(--red);}
   .form-grid .field{justify-content:flex-end;}
   .form-grid + .note,.legend + .note{margin-top:12px;}
   .form-grid + .flow-tree{margin-top:20px;}
@@ -1854,7 +1854,7 @@
     t=t.replace(/[0-9.][0-9., \u00a0\u202f]*/g,function(x){var y=x.trim(),n=/[, \u00a0\u202f]/.test(y)?window.__num.read(y):y;if(n===null)throw 0;return n+' ';}).replace(/\u00d7/g,'*').replace(/\u00f7/g,'/').replace(/\u2212/g,'-').replace(/\s+/g,''),p=0;
     if(!t)return null;
     function peek(){return t.charAt(p);}
-    function num(){var m=/^\d*\.?\d+(?:e[+-]?\d+)?|^\d+\.?/i.exec(t.slice(p));if(!m)throw 0;p+=m[0].length;var v=parseFloat(m[0]),u=/^(cr|c|l|k)/i.exec(t.slice(p));if(u){p+=u[0].length;var w=u[0].toLowerCase();v*=(w==='l'?1e5:(w==='k'?1e3:1e7));}return v;}
+    function num(){var m=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i.exec(t.slice(p));if(!m)throw 0;p+=m[0].length;var v=parseFloat(m[0]),u=/^(cr|c|l|k)/i.exec(t.slice(p));if(u){p+=u[0].length;var w=u[0].toLowerCase();v*=(w==='l'?1e5:(w==='k'?1e3:1e7));}return v;}
     function prim(){
       var v;
       if(peek()==='('){p++;v=expr();if(peek()!==')')throw 0;p++;}
@@ -3224,6 +3224,10 @@
     return indianNumber.format(rounded);
   }
 
+  // A sum, named as not complete when one of its figures cannot be read.
+  function sumText(n, figures){ return numFmt(n) + (figures.some(window.__num.wrong) ? ' (not complete)' : ''); }
+  function pick(rows, keys){ return [].concat.apply([], rows.map(function(r){ return keys.map(function(k){ return r[k]; }); })); }
+
   // Renders one section's rows as editable Category/Previous/This Period
   // cells with an auto-computed (Previous + This Period) Total, plus a
   // bold total-row summing the whole section. Returns the section's totals
@@ -3243,9 +3247,9 @@
     function recalcTotalRow(){
       var t1 = rows.reduce(function(s,r){ return s + (parseFloat(r.v1)||0); }, 0);
       var t2 = rows.reduce(function(s,r){ return s + (parseFloat(r.v2)||0); }, 0);
-      totalV1Cell.textContent = numFmt(t1);
-      totalV2Cell.textContent = numFmt(t2);
-      totalV3Cell.textContent = numFmt(t1+t2);
+      totalV1Cell.textContent = sumText(t1, pick(rows, ['v1']));
+      totalV2Cell.textContent = sumText(t2, pick(rows, ['v2']));
+      totalV3Cell.textContent = sumText(t1+t2, pick(rows, ['v1','v2']));
       return {v1:t1, v2:t2, v3:t1+t2};
     }
 
@@ -3264,7 +3268,7 @@
       function recalcRow(){
         row.v1 = window.__num.keep(v1Input.value);
         row.v2 = window.__num.keep(v2Input.value);
-        totalCell.textContent = numFmt((parseFloat(row.v1)||0) + (parseFloat(row.v2)||0));
+        totalCell.textContent = sumText((parseFloat(row.v1)||0) + (parseFloat(row.v2)||0), [row.v1, row.v2]);
         recalcTotalRow();
         renderTargetGrand();
       }
@@ -3288,9 +3292,9 @@
       v2: targetFeeRows.reduce(function(s,r){ return s + (parseFloat(r.v2)||0); }, 0)
     };
     var g1 = stampTotal.v1 + feeTotal.v1, g2 = stampTotal.v2 + feeTotal.v2;
-    var body = document.getElementById('targetGrandBody');
+    var body = document.getElementById('targetGrandBody'), both = targetStampRows.concat(targetFeeRows);
     body.innerHTML = '<tr class="grand-row"><td>Grand Total (Stamp Duty + Registration Fee)</td>'+
-      '<td class="num">'+numFmt(g1)+'</td><td class="num">'+numFmt(g2)+'</td><td class="num">'+numFmt(g1+g2)+'</td></tr>';
+      '<td class="num">'+sumText(g1, pick(both, ['v1']))+'</td><td class="num">'+sumText(g2, pick(both, ['v2']))+'</td><td class="num">'+sumText(g1+g2, pick(both, ['v1','v2']))+'</td></tr>';
   }
 
   function renderTargetRef(){
@@ -3346,20 +3350,25 @@
     if (!parseFloat(targetCrores)) return null;
     return (grandRupees / 1e7) / targetCrores * 100;
   }
-  function pctCell(p){ return p === null ? '—' : numFmt(p) + '%'; }
+  function pctCell(p, figures){ return p === null ? '—' : numFmt(p) + '%' + sumText(NaN, figures); }
+  // The three cells of a total row.
+  function sumCells(sum, rows){
+    return [['v1'], ['v2'], ['v1','v2']].map(function(keys, i){ return '<td class="num">'+sumText(sum['v'+(i+1)], pick(rows, keys))+'</td>'; }).join('');
+  }
 
   function buildTargetReportHtml(data){
     function reportRows(rows){
       return rows.map(function(r, idx){
         var total = (parseFloat(r.v1)||0) + (parseFloat(r.v2)||0);
         return '<tr><td class="sno">'+(idx+1)+'</td><td>'+gvEscapeHtml(r.label)+'</td>'+
-          '<td class="num">'+numFmt(r.v1)+'</td><td class="num">'+numFmt(r.v2)+'</td><td class="num">'+numFmt(total)+'</td></tr>';
+          '<td class="num">'+numFmt(r.v1)+'</td><td class="num">'+numFmt(r.v2)+'</td><td class="num">'+sumText(total, [r.v1, r.v2])+'</td></tr>';
       }).join('');
     }
     var stampTotal = sectionTotal(data.stampRows);
     var feeTotal = sectionTotal(data.feeRows);
     var grand = {v1:stampTotal.v1+feeTotal.v1, v2:stampTotal.v2+feeTotal.v2, v3:stampTotal.v3+feeTotal.v3};
     var docsBooksTotal = sectionTotal(data.docsBooks);
+    var both = data.stampRows.concat(data.feeRows);
 
     var html = '<div class="tr-report">';
     html += '<div class="tr-refno">'+gvEscapeHtml(data.refNo||'')+'</div>';
@@ -3370,15 +3379,15 @@
     html += '<table><thead><tr><th class="sno">வ.எண்</th><th>விவரம்</th><th class="num">சென்ற மாதம் முடிய</th><th class="num">இம் மாதம்</th><th class="num">இந்த மாதம் வரை</th></tr></thead><tbody>';
     html += '<tr class="tr-section-head"><td colspan="5">I. முத்திரை தீர்வை</td></tr>';
     html += reportRows(data.stampRows);
-    html += '<tr class="tr-total"><td></td><td>கூடுதல்</td><td class="num">'+numFmt(stampTotal.v1)+'</td><td class="num">'+numFmt(stampTotal.v2)+'</td><td class="num">'+numFmt(stampTotal.v3)+'</td></tr>';
+    html += '<tr class="tr-total"><td></td><td>கூடுதல்</td>'+sumCells(stampTotal, data.stampRows)+'</tr>';
     html += '<tr class="tr-section-head"><td colspan="5">II. பதிவுக் கட்டணம்</td></tr>';
     html += reportRows(data.feeRows);
-    html += '<tr class="tr-total"><td></td><td>கூடுதல்</td><td class="num">'+numFmt(feeTotal.v1)+'</td><td class="num">'+numFmt(feeTotal.v2)+'</td><td class="num">'+numFmt(feeTotal.v3)+'</td></tr>';
-    html += '<tr class="tr-grand"><td></td><td>I &amp; II கூடுதல்</td><td class="num">'+numFmt(grand.v1)+'</td><td class="num">'+numFmt(grand.v2)+'</td><td class="num">'+numFmt(grand.v3)+'</td></tr>';
+    html += '<tr class="tr-total"><td></td><td>கூடுதல்</td>'+sumCells(feeTotal, data.feeRows)+'</tr>';
+    html += '<tr class="tr-grand"><td></td><td>I &amp; II கூடுதல்</td>'+sumCells(grand, both)+'</tr>';
     html += '<tr><td></td><td>இலக்கு</td><td class="num">'+numFmt(data.target.v1)+'</td><td class="num">'+numFmt(data.target.v2)+'</td><td class="num">'+numFmt(data.target.v3)+'</td></tr>';
     html += '<tr><td></td><td>சதவீதம்</td><td class="num">'+numFmt(data.enteredPct.v1)+'</td><td class="num">'+numFmt(data.enteredPct.v2)+'</td><td class="num">'+numFmt(data.enteredPct.v3)+'</td></tr>';
     if (data.achieved){
-      html += '<tr class="tr-total"><td></td><td>அடைந்த சதவீதம் (live)</td><td class="num">'+pctCell(data.achieved.v1)+'</td><td class="num">'+pctCell(data.achieved.v2)+'</td><td class="num">'+pctCell(data.achieved.v3)+'</td></tr>';
+      html += '<tr class="tr-total"><td></td><td>அடைந்த சதவீதம் (live)</td><td class="num">'+pctCell(data.achieved.v1, pick(both, ['v1']))+'</td><td class="num">'+pctCell(data.achieved.v2, pick(both, ['v2']))+'</td><td class="num">'+pctCell(data.achieved.v3, pick(both, ['v1','v2']))+'</td></tr>';
     }
     html += '</tbody></table>';
     if (data.achieved && [data.target, data.enteredPct].some(function(x){ return x.v1 || x.v2 || x.v3; }))
@@ -3386,7 +3395,7 @@
 
     html += '<table><thead><tr><th class="sno">வ.எண்</th><th>பதிவான ஆவணங்கள் எண்ணிக்கை</th><th class="num">சென்ற மாதம் முடிய</th><th class="num">இம் மாதம்</th><th class="num">இந்த மாதம் வரை</th></tr></thead><tbody>';
     html += reportRows(data.docsBooks);
-    html += '<tr class="tr-total"><td></td><td>கூடுதல்</td><td class="num">'+numFmt(docsBooksTotal.v1)+'</td><td class="num">'+numFmt(docsBooksTotal.v2)+'</td><td class="num">'+numFmt(docsBooksTotal.v3)+'</td></tr>';
+    html += '<tr class="tr-total"><td></td><td>கூடுதல்</td>'+sumCells(docsBooksTotal, data.docsBooks)+'</tr>';
     html += reportRows(data.docsExtra);
     html += '</tbody></table>';
 
@@ -3526,7 +3535,7 @@
         return '<td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-num class="tbl-input" value="'+typedText(v)+'" min="0" step="any"></td>';
       }).join('');
       var dayTotal = dayObj.values.reduce(function(s,v){ return s + (parseFloat(v)||0); }, 0);
-      tr.innerHTML = '<td>'+formatDayDMY(dayObj.day)+'</td>'+cellsHtml+'<td class="num tbl-total">'+numFmt(dayTotal)+'</td>';
+      tr.innerHTML = '<td>'+formatDayDMY(dayObj.day)+'</td>'+cellsHtml+'<td class="num tbl-total">'+sumText(dayTotal, dayObj.values)+'</td>';
       tbody.appendChild(tr);
       var inputs = tr.querySelectorAll('input');
       var totalCell = tr.querySelector('.tbl-total');
@@ -3534,7 +3543,7 @@
         inp.addEventListener('input', function(){
           dayObj.values[idx] = window.__num.keep(inp.value);
           var t = dayObj.values.reduce(function(s,v){ return s + (parseFloat(v)||0); }, 0);
-          totalCell.textContent = numFmt(t);
+          totalCell.textContent = sumText(t, dayObj.values);
           refreshDailyMonthlyRow(bodyId, days, categoryRows.length);
         });
       });
@@ -3546,7 +3555,7 @@
     var catTotals = [];
     for (var i = 0; i < catCount; i++){ catTotals.push(dailyCategoryTotal(days, i)); }
     var grand = catTotals.reduce(function(s,v){ return s+v; }, 0);
-    return '<td>Monthly Total</td>'+catTotals.map(function(t){ return '<td class="num">'+numFmt(t)+'</td>'; }).join('')+'<td class="num">'+numFmt(grand)+'</td>';
+    return '<td>Monthly Total</td>'+catTotals.map(function(t, i){ return '<td class="num">'+sumText(t, days.map(function(d){ return d.values[i]; }))+'</td>'; }).join('')+'<td class="num">'+sumText(grand, [].concat.apply([], days.map(function(d){ return d.values; })))+'</td>';
   }
   function appendDailyMonthlyRow(tbody, days, catCount){
     var totalRow = document.createElement('tr');
@@ -3629,7 +3638,7 @@
     var day = parseInt(dailyDaySelect.value, 10) || 1;
     var sumDay = function(days){ return days[day-1].values.reduce(function(s,v){ return s + (parseFloat(v)||0); }, 0); };
     var total = sumDay(dailyDocs) + sumDay(dailyStamp) + sumDay(dailyFee);
-    document.getElementById('dayViewTotal').textContent = numFmt(total);
+    document.getElementById('dayViewTotal').textContent = sumText(total, dailyDocs[day-1].values.concat(dailyStamp[day-1].values, dailyFee[day-1].values));
   }
 
   function renderDayView(){
@@ -4641,8 +4650,9 @@
     };
     window.__lnGet=function(){var x=$('lnAmt').value;return {paste:pasted,amt:window.__num.wrong(x)?x:dg(x),ok:ok};};
     window.__lnSet=function(o){o=o||{};pasted=o.paste||'';ok=!!o.ok;$('lnAmt').value=o.amt||'';toggle();};
-    window.__lnText=function(){var a=pasted||dg($('lnAmt').value);return isRec()&&a?'Loan Details:\nLoan Amount as per Registered Document (\u20b9): '+fmt(a):'';};
-    window.__lnHtml=function(){var a=pasted||dg($('lnAmt').value);return isRec()&&a?'<div class="pv-h3">Loan Details</div><table class="pv-t"><tbody><tr><th style="width:340px">Loan Amount as per Registered Document (\u20b9)</th><td>'+esc(fmt(a))+'</td></tr></tbody></table>':'';};
+    function said(){var x=$('lnAmt').value;return pasted?fmt(pasted):window.__num.wrong(x)?'Not read: \u201c'+window.__num.text(x)+'\u201d':fmt(dg(x));}
+    window.__lnText=function(){var a=said();return isRec()&&a?'Loan Details:\nLoan Amount as per Registered Document (\u20b9): '+a:'';};
+    window.__lnHtml=function(){var a=said();return isRec()&&a?'<div class="pv-h3">Loan Details</div><table class="pv-t"><tbody><tr><th style="width:340px">Loan Amount as per Registered Document (\u20b9)</th><td>'+esc(a)+'</td></tr></tbody></table>':'';};
   })();
   (function(){
     var $=function(i){return document.getElementById(i);};
@@ -5111,7 +5121,7 @@
           var right=(o.num||[]).indexOf(col)>-1&&!(k===0),label=o.label&&k===0;
           return '<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/>'+(gs>1?'<w:gridSpan w:val="'+gs+'"/>':'')+
             (hd?'<w:shd w:val="clear" w:color="auto" w:fill="1F3A5F"/>':tot?'<w:shd w:val="clear" w:color="auto" w:fill="E9EEF5"/>':'')+'<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr>'+(i<data.length-1&&(data.length<14||(o.keepEnd&&i>data.length-4))?'<w:keepNext/>':'')+'<w:spacing w:before="0" w:after="0"/>'+
-            (right?'<w:jc w:val="right"/>':'')+'</w:pPr>'+run(c+(k===named?' (not complete)':''),hd||tot||label,hd?'FFFFFF':'',o.sz)+'</w:p></w:tc>';
+            (right?'<w:jc w:val="right"/>':'')+'</w:pPr>'+run(c+(k===named&&!/\(not complete\)/.test(r.join())?' (not complete)':''),hd||tot||label,hd?'FFFFFF':'',o.sz)+'</w:p></w:tc>';
         }).join('')+'</w:tr>';
       }).join('')+'</w:tbl>';
   }
@@ -5349,7 +5359,7 @@
   function table(d,o){return W.table(d,o).replace(/<w:b\/>/g,'<w:b/><w:bCs/>');}
   function head(t){return W.para(t,'Heading1').replace('<w:rPr></w:rPr>','<w:rPr><w:bCs/><w:szCs w:val="24"/></w:rPr>');}
   function sign(lines){return lines.map(function(t,i){return W.para(t).replace('<w:p>','<w:p><w:pPr>'+(i<lines.length-1?'<w:keepNext/>':'')+'<w:spacing w:before="'+(i?0:700)+'" w:after="40"/><w:jc w:val="right"/></w:pPr>');}).join('');}
-  function unread(names){W.partial=names.length>0;return names.length?W.para('Points to check before using this report','Heading1')+W.bullet(window.__num.say(names)):'';}
+  function unread(names){W.partial=false; /* the sums of this tab name themselves */return names.length?W.para('Points to check before using this report','Heading1')+W.bullet(window.__num.say(names)):'';}
   function targetBody(){
     var v=$('targetReportView'),q=function(c){return txt(v.querySelector(c));},info=[['Date of report',today()]];
     if(q('.tr-refno'))info.push(['Reference No.',q('.tr-refno')]);
@@ -5691,9 +5701,23 @@
       var box=$(x[0]).querySelector('.numLine'),t=x[1].length?'The figures are not complete. '+window.__num.say(x[1]):'';
       if(!box){box=document.createElement('div');box.className='note numLine';box.setAttribute('role','status');box.hidden=true;$(x[0]).prepend(box);}
       if(box.textContent!==t)box.textContent=t;
-      box.hidden=!t;$(x[0]).classList.toggle('num-bad',!!t);
+      box.hidden=!t;$(x[0]).classList.toggle('num-bad',!!t&&x[0]!=='target'); /* Target names each sum itself */
+    });
+    level();
+  }
+  /* a message under one box of a row lifts the others of the row too, so that the boxes stay in line */
+  function level(){
+    document.querySelectorAll('.form-grid').forEach(function(g){
+      var all=[].slice.call(g.children),low={};
+      all.forEach(function(f){f.style.paddingBottom='';});
+      if(!g.querySelector('.num-note')||!g.offsetParent)return;
+      all=all.map(function(f){var box=f.querySelector('input,select'),r=f.getBoundingClientRect();return {f:f,row:Math.round(r.top),under:box?Math.round(r.bottom-box.getBoundingClientRect().bottom):0};});
+      all.forEach(function(x){low[x.row]=Math.max(low[x.row]||0,x.under);});
+      all.forEach(function(x){if(low[x.row]>x.under)x.f.style.paddingBottom=(low[x.row]-x.under)+'px';});
     });
   }
+  window.addEventListener('resize',level);
+  document.querySelector('nav.tabs').addEventListener('click',function(){setTimeout(level);});
   window.__num.onmark=unread;
   /* the arrow keys go one step up or down, as in a number box of the browser */
   document.addEventListener('keydown',function(e){
