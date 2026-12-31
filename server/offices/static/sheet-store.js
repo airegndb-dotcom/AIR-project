@@ -152,7 +152,7 @@
     if (!ask(question + ' The lists of your office stay as they are.' + replace)) return false;
     openAgain(() => {
       for (const area of areas) singles[area].local = pack(copy.data[area]);
-      after = { does: clear ? 'undo clear' : 'undo restore', names: formNames(areas), forms: Object.fromEntries(areas.map(area => [area, singles[area].local])) };
+      after = { does: clear ? 'undo clear' : 'undo restore', at: copy.at, names: formNames(areas), forms: Object.fromEntries(areas.map(area => [area, singles[area].local])) };
     });
     return false;
   }
@@ -186,10 +186,10 @@
     for (const area in after.forms) if (has(singles[area], after.forms[area])) delete after.forms[area];
     const open = Object.keys(after.forms);
     if (open.some(area => unsettled(singles[area])) || every().some(x => x.restored && unsettled(x))) return;
-    const { does, names } = after;
+    const { does, names, at } = after, copy = singles[UNDO].local && unpack(singles[UNDO].local);
     after = null;
     if (open.length || unreadable()) return; // the person chose the other text: nothing came back
-    if (does.startsWith('undo')) {
+    if (does.startsWith('undo') && copy?.at === at) { // not a newer one, from another window
       singles[UNDO].local = null;
       document.getElementById('svUndo').hidden = true;
     }

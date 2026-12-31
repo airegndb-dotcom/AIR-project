@@ -212,9 +212,11 @@ def _parse(body):
     }
 
 
-def _log(user, item, action):
+def _log(user, item, action, before=""):
+    """before: the number or name the item had until now, if that was another one."""
     if item.owner_id is None:
-        record(user, action, detail=f"{item.kind}: {item.title}")
+        detail = f"{item.kind}: {item.title}" + (f", before: {before}" if before else "")
+        record(user, action, detail=detail)
 
 
 def follows(user, item, version, prev, clean):
@@ -310,13 +312,11 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         item.deleted = True
     else:
         if not recent:
-            action = "Changed in the sheet"
-            if item.deleted:
-                action = "Brought back in the sheet"
-            elif title != item.title:
-                action = f"Changed in the sheet, before: {item.title}"[:60]
+            back = "Brought back in the sheet"
+            action = back if item.deleted else "Changed in the sheet"
+            before = item.title if title != item.title else ""
             item.title, item.logged_at = title, now
-            _log(user, item, action)
+            _log(user, item, action, before)
         item.data, item.deleted = data, False
     item.version += 1
     item.content_version = item.version

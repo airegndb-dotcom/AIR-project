@@ -193,7 +193,8 @@ class SheetStoreTests(Base):
         # A new number is always written down, and so is the first edit after reopening.
         self.save(item.area, ENTRY | {"tp": "TP/9/2026"}, version + 1, item.key)
         last = HistoryEntry.objects.first()
-        self.assertIn(f"before: {ENTRY['tp']}", last.action)
+        self.assertEqual(last.action, "Changed in the sheet")
+        self.assertIn(f"before: {ENTRY['tp']}", last.detail)
         self.assertIn("TP/9/2026", last.detail)
         self.sign_in("officer")
         self.save(item.area, ENTRY, version + 2, item.key)
@@ -220,7 +221,10 @@ class SheetStoreTests(Base):
                 ("Deleted in the sheet", name),
                 ("Brought back in the sheet", name),
                 ("Deleted in the sheet", name),
-                ("Brought back in the sheet", "Saved entry: TP/9"),
+                (
+                    "Brought back in the sheet",
+                    f"Saved entry: TP/9, before: {ENTRY['tp']}",
+                ),
             ],
         )
 
