@@ -717,9 +717,17 @@ class CaseTests(Base):
             ]
             for x in r["rent"]
         ]
-        self.assertEqual(tables[:2], items)
         self.assertEqual(
-            tables[2],
+            tables[0],
+            [
+                ["Item", "Amount"],
+                ["Grand Total", inr(r["grand_total"])],
+                [r["duty"][-1]["label"], inr(r["total_payable"])],
+            ],
+        )
+        self.assertEqual(tables[1:3], items)
+        self.assertEqual(
+            tables[3],
             [
                 ["Year", "Increase", "Monthly rent", "Months", "Days", "Amount"],
                 *rent,
@@ -731,7 +739,7 @@ class CaseTests(Base):
             rent[-1], ["Year 6 (partial)", "0%", "₹ 11,025", "10", "27", "₹ 1,20,173"]
         )
         self.assertEqual(
-            tables[3],
+            tables[4],
             [
                 ["Item", "Extent / count", "Rate", "Months", "Amount"],
                 ["Car Parking (count × rate × months)", "2", "₹ 99.5", "70", "₹ 13,930"],
@@ -743,7 +751,7 @@ class CaseTests(Base):
             ],
         )
         self.assertEqual(
-            tables[4],
+            tables[5],
             [
                 ["Payment", "Amount"],
                 ["Advance (Lessee → Lessor)", "₹ 50,000"],
@@ -756,9 +764,48 @@ class CaseTests(Base):
                 ],
             ],
         )
-        self.assertEqual(len(tables), 5)
+        self.assertEqual(len(tables), 6)
         for said in (*self.HOW, r["slab"], "Other charges (70 months + 27 days)"):
             self.assertIn(said, text)
+
+    def test_the_word_report_keeps_short_tables_whole_and_numbers_its_pages(self):
+        def kept(table):
+            """For each row: whether it stays with the next one."""
+            rows = [[c.paragraphs[0] for c in row.cells] for row in table.rows]
+            return [all(p.paragraph_format.keep_with_next for p in row) for row in rows]
+
+        def read(**changes):
+            case = self.make(**self.FULL | changes)
+            reply = self.client.get(reverse("case_report", args=[case.pk]))
+            return Document(BytesIO(reply.content))
+
+        doc = read()
+        for table in doc.tables:
+            rows = len(table.rows)
+            self.assertEqual(kept(table), [True] * (rows - 1) + [False])
+            xml = table._tbl.xml
+            self.assertEqual(xml.count("<w:cantSplit/>"), rows)
+        # From each heading to its table, every paragraph stays with the next one.
+        for block in doc.element.body.iterchildren():
+            if block.tag.endswith("}tbl"):
+                above = block.getprevious()
+                heading = "Heading" in above.xml
+                self.assertTrue(heading or "<w:keepNext/>" in above.xml, above.xml[:300])
+        footer = doc.sections[0].footer
+        self.assertEqual(footer.paragraphs[-1]._p.xml.count("w:fldSimple w:instr"), 2)
+        for code in ('"PAGE"', '"NUMPAGES"'):
+            self.assertIn(code, footer.paragraphs[-1]._p.xml)
+        # The total of a long table is never alone on a page either.
+        rent = kept(read(end_date="2055-03-31").tables[3])
+        self.assertEqual(rent, [True] * 3 + [False] * 25 + [True] * 2 + [False])
+
+    def test_an_old_increase_of_one_and_a_half_years_is_explained(self):
+        case = self.make(**self.FULL)
+        case.inputs |= {"esc_interval": 1.5, "esc_unit": "year"}
+        case.save()
+        said = "an increase every 1.5 years counts as every 2 years."
+        self.assertContains(self.client.get(reverse("case_detail", args=[case.pk])), said)
+        self.assertIn(said, "\n".join(self.report(case)[0]))
 
     def test_the_pages_say_how_the_sums_work(self):
         case = self.make(**self.FULL)
@@ -777,7 +824,7 @@ class CaseTests(Base):
         self.assertNotIn("Points to check before using this report", text)
         self.assertNotIn("Service tax is on the rent and parking.", text)
         self.assertIn("No deposits or other payments.", text)
-        self.assertEqual(len(tables), 4)
+        self.assertEqual(len(tables), 5)
         for changes, said in (
             ({"stamp_paid": "999999"}, "The net stamp duty is below zero, and this lowers"),
             ({"monthly_rent": "0"}, "The monthly rent is 0."),
