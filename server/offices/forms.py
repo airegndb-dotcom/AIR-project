@@ -171,7 +171,7 @@ class LeaseInputsForm(forms.Form):
             kinds, typed = data.getlist("pay_type"), data.getlist("pay_amount")
             payments = zip_longest(kinds, typed, fillvalue="")
         self.payment_rows = [
-            {"kind": kind, "amount": plain(amount), "wrong": False}
+            {"kind": kind, "amount": plain(amount), "wrong": ""}
             for kind, amount in payments
         ]
 
@@ -204,7 +204,7 @@ class LeaseInputsForm(forms.Form):
                     raise ValidationError("Choose the payment type.")
                 payments.append([row["kind"], field.clean(row["amount"])])
             except ValidationError as error:
-                row["wrong"] = True
+                row["wrong"] = error.messages[0]
                 text = '<a href="#pay-{}">Payment {}: {}</a>'
                 self.add_error(None, format_html(text, place, place, error.messages[0]))
         return data
@@ -226,11 +226,13 @@ def to_know(data):
         for name, why in notes
         if data[name]
     ]
-    if data["escalation"] and data["esc_unit"] == "month" and data["esc_interval"] % 12:
+    # Before whole numbers were asked for, "every 1.5 years" could be saved.
+    whole = 12 if data["esc_unit"] == "month" else 1
+    if data["escalation"] and data["esc_interval"] % whole:
         years = every_years(data)
         said.append(
             f"The rent goes up at the start of a lease year only, so an increase every "
-            f"{quantity(data['esc_interval'])} months counts as every "
+            f"{quantity(data['esc_interval'])} {data['esc_unit']}s counts as every "
             + ("year." if years == 1 else f"{years} years.")
         )
     return said

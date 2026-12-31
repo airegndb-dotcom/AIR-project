@@ -16,6 +16,14 @@ from .lease import explain, inr, inr_rate, quantity
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
+def add_field(paragraph, code):
+    """A number that Word fills in, like the page number."""
+    field = OxmlElement("w:fldSimple")
+    field.set(qn("w:instr"), code)
+    field.append(paragraph.add_run("1")._r)
+    paragraph._p.append(field)
+
+
 def add_table(doc, head, rows, widths, bold_rows=()):
     table = doc.add_table(rows=1, cols=len(head), style="Light Grid Accent 1")
     table.autofit = False
@@ -23,14 +31,18 @@ def add_table(doc, head, rows, widths, bold_rows=()):
         column.width = Cm(width)
     repeat = OxmlElement("w:tblHeader")  # head row again on each new page
     table.rows[0]._tr.get_or_add_trPr().append(repeat)
+    short = len(rows) < 13  # as in the sheet's reports: on one page, with its heading
     for index, values in enumerate([head, *rows]):
-        cells = table.rows[0].cells if index == 0 else table.add_row().cells
+        row = table.rows[0] if index == 0 else table.add_row()
+        row._tr.get_or_add_trPr().insert(0, OxmlElement("w:cantSplit"))
+        cells = row.cells
+        # A long table keeps its first rows with the heading, and its total with the rows.
+        together = short or index < 3 or index > len(rows) - 3
         for column, (cell, value) in enumerate(zip(cells, values, strict=True)):
             cell.width = Cm(widths[column])
             paragraph = cell.paragraphs[0]
             paragraph.paragraph_format.space_after = Pt(2)
-            # Keeps the first rows with the heading above them.
-            paragraph.paragraph_format.keep_with_next = index < 3 and index < len(rows)
+            paragraph.paragraph_format.keep_with_next = together and index < len(rows)
             run = paragraph.add_run(str(value))
             run.font.size = Pt(9)
             run.bold = index == 0 or (index - 1) in bold_rows
@@ -60,6 +72,12 @@ def build(case):
     section.footer.paragraphs[0].text = (
         f"{printable(case.office.name)} · {case.number} · Rules: {r['rules']}"
     )
+    pages = section.footer.add_paragraph()
+    pages.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    pages.add_run("Page ")
+    add_field(pages, "PAGE")
+    pages.add_run(" of ")
+    add_field(pages, "NUMPAGES")
     doc.add_heading("Lease Calculation Report", 0)
     if case.status != case.APPROVED:
         doc.add_paragraph().add_run("DRAFT: NOT APPROVED").bold = True
@@ -96,8 +114,17 @@ def build(case):
         for point in points:
             doc.add_paragraph(point, style="List Bullet")
 
+    doc.add_heading("Result", 1)
+    payable = "Total Payable (Stamp Duty + Registration Fee + BG Stamp Duty)"
+    add_table(
+        doc,
+        ["Item", "Amount"],
+        [("Grand Total", inr(r["grand_total"])), (payable, inr(r["total_payable"]))],
+        [12.5, 4.5],
+        [0, 1],
+    )
     doc.add_heading("Stamp duty and registration fee", 1)
-    doc.add_paragraph(r["slab"])
+    doc.add_paragraph(r["slab"]).paragraph_format.keep_with_next = True
     add_table(
         doc,
         ["Item", "Amount"],
