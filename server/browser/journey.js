@@ -564,7 +564,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       for (const f of [me.frame, second.frame]) await f.evaluate(() => { const k = 'a11yZoom', n = window.name ||= String(Math.random()); localStorage.setItem(k, n); localStorage.setItem('sheetSave.lastBackup', n); });
       await me.saved(); await second.frame.waitForFunction(() => /Saved on|also changed/.test(document.getElementById('srvState').textContent));
       ok('two windows with another text size and backup date ask nothing', /Saved on/.test(await me.state()) && /Saved on/.test(await second.frame.textContent('#srvState')), [await me.state(), await second.frame.textContent('#srvState')]);
-      await me.page.waitForTimeout(700); await second.page.close();
+      await second.page.close(); await me.frame.evaluate(() => localStorage.setItem('a11yZoom', '1')); await me.saved();
 
       // A tab whose saved text the sheet cannot read is not saved by the sheet.
       await me.frame.evaluate(() => localStorage.setItem('sheetSave.calc', '{"v":1,"d":{"tape":null}}')); await me.saved(); await me.sheet();
