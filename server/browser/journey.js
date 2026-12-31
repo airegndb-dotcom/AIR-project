@@ -495,8 +495,12 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await page.click('#add-pay'); await page.fill('[name=pay_amount]', '1,00,000/-');
     ok('a deposit written as 1,00,000/- counts', await until('₹ 1,00,000'), await figures());
     await page.fill('[name=pay_amount]', '1,5');
+    const under = (box, part) => page.$eval(box, (b, part) => { const n = document.getElementById(b.getAttribute('aria-describedby')); return n ? [n.textContent.trim(), b.closest(part).contains(n) && n.checkVisibility()] : null; }, part);
     ok('one that is not clear is named, and the old figures go', await until('Payment 1: This cannot be read') && !/Total payable/.test(await page.textContent('.side')) && await page.getAttribute('#pay-1', 'aria-invalid') === 'true', await figures());
-    await page.click('text="Save calculation"'); await page.waitForSelector('.errors');
+    const NO = 'This cannot be read as a number. Write it like 100000, 1,00,000 or 2500.50.'; let words = await under('#pay-1', '.pay'); ok('the words stand at the payment', words?.[0] === NO && words[1], words);
+    await page.fill('#id_monthly_rent', '1.00.000'); await until('Monthly rent (₹): This cannot'); words = await under('#id_monthly_rent', '.field'); ok('and under the rent box', words?.[0] === NO && words[1], words);
+    await page.fill('#id_monthly_rent', '25,000'); await page.waitForFunction(() => !document.getElementById('id_monthly_rent').hasAttribute('aria-invalid')); ok('they go when it is corrected', await under('#id_monthly_rent', '.field').catch(() => null) === null && !await page.$('.field .err'), await page.$eval('#id_monthly_rent', b => b.closest('.field').outerHTML));
+    await page.click('text="Save calculation"'); await page.waitForSelector('.errors'); words = await under('#pay-1', '.pay'); ok('the refused form says it at the payment too', words?.[0] === NO && words[1], words);
     ok('saving is refused and the text stays', await page.inputValue('#pay-1') === '1,5' && /Payment 1/.test(await page.textContent('.errors')));
     await page.fill('#pay-1', 'Rs. 1,00,000'); await until('Rent by year'); await page.fill('[name=end_date]', '');
     ok('without the end date no old figures stay beside Save', await until('Enter the start date') && !/Total payable/.test(await page.textContent('.side')), await figures());
