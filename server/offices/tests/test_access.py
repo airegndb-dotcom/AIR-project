@@ -15,9 +15,11 @@ from axes.models import AccessAttempt
 from django.apps import apps
 from django.conf import settings
 from django.contrib.sessions.backends.db import SessionStore
+from django.contrib.sessions.models import Session
 from django.core.management import CommandError, call_command
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from docx import Document
 
 from offices.lease import inr
@@ -856,6 +858,21 @@ class ProductionTests(SimpleTestCase):
 
 
 class SessionTests(Base):
+    def test_every_page_starts_the_hour_again(self):
+        self.sign_in("staff")
+        half = timezone.now() + timedelta(minutes=30)
+        Session.objects.update(expire_date=half)
+        self.client.get(reverse("case_list"))
+        left = Session.objects.get().expire_date - half
+        self.assertGreater(left, timedelta(minutes=29))
+
+    def test_the_sign_out_address_opened_as_a_page(self):
+        """Only the button signs out, so another site cannot do it with a link."""
+        self.sign_in("staff")
+        answer = self.client.get(reverse("logout"), follow=True)
+        self.assertEqual(answer.status_code, 200)
+        self.assertEqual(self.client.get(reverse("case_list")).status_code, 200)
+
     def check_signed_out(self, name, *args, **data):
         """The administrator works on another computer, so nobody signs out here."""
         self.sign_in("staff")

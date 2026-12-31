@@ -1,0 +1,480 @@
+"""Finds the work list details in the text of a deed. It never guesses a value."""
+
+import re
+
+from .patterns import (
+    ABOUT_A_DEED,
+    AGAIN,
+    AREA,
+    AREA_NAME,
+    BEFORE_A_NAME,
+    BROKEN_NUMBER,
+    END,
+    GAP,
+    HEADING,
+    ITEM,
+    LABELS,
+    MORE_AFTER,
+    MORE_BEFORE,
+    NATURES,
+    NO,
+    NOT_AN_AREA,
+    NOT_A_VILLAGE,
+    NOT_THIS,
+    PART_SOLD,
+    PERSON,
+    PROPERTY,
+    ROAD,
+    SHORT,
+    SURVEYS,
+    TA_ABOUT_A_DEED,
+    TA_NAME,
+    TA_NATURES,
+    TA_NO,
+    UNIT,
+)
+
+
+def _shorter(gap):
+    return "\n\n" if "\n" in gap[0] else "\t" if "\t" in gap[0] else "  "
+
+
+def _clean(value):
+    return re.sub(r"\s+", " ", value).strip(" \t.,;:-–(")
+
+
+def _labels(text, names):
+    """The values beside or under a label, as office pages and forms show them."""
+    values = []
+    for match in re.finditer(
+        rf"(?im)^(?:[^\w\n]|\d)*(?:{names})[ ]*\*?(?:[ ]*[:\-–]+[ \t]*|\t+|[ ]{{2,}}|[ ]*\n)"
+        r"[ \t]*([^\n\t]+)",
+        text,
+    ):
+        value = _clean(re.split(rf"(?i)\s{{2,}}|,\s*(?:{LABELS})\W", match[1])[0])
+        if value and not re.fullmatch(rf"(?i)(?:{LABELS})\W*", value):
+            values.append(value[:120])
+    return values
+
+
+def _label(text, names):
+    return next(iter(_labels(text, names)), "")
+
+
+def _unique(values):
+    """Each value once, whatever its capitals and spaces."""
+    first = {}
+    for value in values:
+        first.setdefault(re.sub(r"\s", "", value).lower(), value)
+    return list(first.values())
+
+
+def _nature(text):
+    value = _label(text, r"nature(?:\s+of\s+(?:the\s+)?document)?")
+    if value:
+        return _known_nature(value, re.search) or value
+    # Then the title: the first line that is only the name of a deed. What the text says
+    # about "this sale deed" can be about an earlier one.
+    start = text[:3000]
+    for line in start.split("\n"):
+        line = _clean(line)
+        if name := _known_nature(line, re.fullmatch):
+            return name
+        words = re.sub(r"\([^)]*\)", "", line).split()
+        if (
+            1 < len(words) <= 10
+            and re.search(r"(?i)deeds?\b|agreement|attorney|receipt", line)
+            and not re.search(r"(?i)\d|[.,:;]|\b(?:this|the|by|is|made|dated)\b", line)
+            and all(w[0].isupper() or w in ("of", "for", "and", "cum") for w in words)
+        ):
+            return _known_nature(line, None) or line.title()[:60]
+    known = "|".join(p for p, _ in ABOUT_A_DEED + NATURES)
+    made = re.search(
+        rf"\bthis\s+((?:\w+\s+(?:of\s+)?)?(?:{known}))\s+(?:is\s+|was\s+)?"
+        r"(?:made|executed|entered|witness)",
+        start,
+        re.I,
+    )
+    return _known_nature(made[1], re.search) if made else ""
+
+
+def _known_nature(name, matches):
+    for pattern, nature in ABOUT_A_DEED:
+        if matches is not re.fullmatch and re.search(pattern, name, re.I):
+            return nature
+    for pattern, nature in NATURES if matches else []:
+        title = rf"(?:this\s+)?(?:draft\s+)?(?:general\s+|special\s+)?{pattern}"
+        if matches(title, name, re.I) or nature.lower() == name.lower():
+            return nature
+    return ""
+
+
+def _tamil_nature(folded):
+    for line in folded[:3000].split("\n"):
+        line = line.strip(" .:-")
+        if (
+            len(line) < 45
+            and re.search(r"(?:பத்திரம்|ஆவணம்|ரசீது|ஒப்பந்தம்|உடன்படிக்கை)$", line)
+            and not re.search(r"\d", line)
+        ):
+            for pattern, name in TA_ABOUT_A_DEED:
+                if re.search(pattern, line):
+                    return name
+            names = [name for pattern, name in TA_NATURES if re.search(pattern, line)]
+            return names[0] if len(names) == 1 else ""
+    return ""
+
+
+# ---- The property, without the people and the neighbours ----
+
+
+def _is_heading(line):
+    line = line.strip()
+    if not 6 <= len(line) <= 90 or not (line[0].isupper() or not line[0].islower()):
+        return False
+    if line[-1] in ".," and not line.isupper():  # the end of a sentence
+        return False
+    line = re.sub(r"(?<=[a-z])0(?=[a-z])", "o", line.lower())  # from a scan
+    words = re.sub(r"\([^)]*\)|[^\w\u0b80-\u0bff]|[\d_]", " ", line).split()
+    words = [w for w in words if len(w) > 1 and not re.fullmatch(r"[ivx]+", w)]
+    return bool(HEADING.fullmatch("".join(words).translate(SHORT)))
+
+
+def _schedule(text):
+    """The lines of every schedule of property, or none."""
+    lines, on = [], False
+    for line in text.split("\n"):
+        head, colon, rest = line.partition(":")
+        if _is_heading(line) or colon and _is_heading(head):
+            on = not re.search(r"(?i)wrong|incorrect|original|earlier", head)
+            if lines and on:
+                lines += ["", line]
+            elif rest and on:
+                lines.append(rest)
+        elif END.match(line):
+            on = False
+        elif on:
+            lines.append(line)
+    return lines
+
+
+def _joined(lines):
+    """Puts a sentence that runs over several lines on one line."""
+    out, last = [], ""
+    for line in lines:
+        if (
+            len(last) >= 40
+            and line.strip()
+            and "\t" not in last + line
+            and not re.search(r":\s*$|(?:\w{4}|\d)\.\s*$", last)
+            and not NOT_THIS.match(line.translate(SHORT))
+            and not ITEM.match(line)
+            and not AGAIN.match("\n" + line[:200].translate(SHORT))
+        ):
+            out[-1].append(line.strip())
+        else:
+            out.append([line])
+        last = line
+    return [" ".join(parts) for parts in out]
+
+
+def _only_this_property(text):
+    """Leaves out the boundaries, which name the neighbours' numbers, streets and villages."""
+    text = ITEM.sub(r"\n\n\g<0>", text)
+    folded = text.translate(SHORT)
+    marks = list(NOT_THIS.finditer(folded))
+    parts, at = [], 0
+    for number, mark in enumerate(marks, 1):
+        following = marks[number] if number < len(marks) else None
+        end = following.start() if following else len(text)
+        close = following and end - mark.end() < 250
+        if not close or "\n\n" in folded[mark.end() : end]:
+            again = AGAIN.search(folded, mark.end(), end)
+            end = again.start() if again else end
+        parts += [text[at : mark.start()], "\n"]
+        at = end
+    return "".join([*parts, text[at:]])
+
+
+# ---- The values ----
+
+
+def _names(kind, text, *others):
+    """Names such as "Lakshmi Nagar". Others: kinds of name that can stand before it."""
+    found = []
+    word = r"(?:[A-Z](?:[\w']|\.(?=\w)){0,40}\.?|\d{1,3}(?:st|nd|rd|th|ST|ND|RD|TH))"
+    for match in re.finditer(rf"\b(?:{word}[ ]){{1,4}}{kind}\b", text):
+        before = text[max(0, match.start() - 20) : match.start()]
+        if re.search(r"(?i)\b(?:abutting|adjoining|facing|near|off|to|from)\s+(?:the\s+)?$", before):
+            continue  # a road or a village beside it
+        words = match[0].split(" ")
+        for n in range(len(words) - 2, -1, -1):
+            other = n < len(words) - 2 and any(re.fullmatch(o, words[n]) for o in others)
+            if (
+                other
+                or words[n].lower().strip(".") in BEFORE_A_NAME
+                or re.match(r"(?i)nos?\b", words[n])
+            ):
+                words = words[n + 1 :]
+                break
+        if len(words) > 1:
+            found.append(" ".join(words))
+    return found
+
+
+def _villages(text):
+    found = _names(r"(?:V[il1]{3}age|VILLAGE)", text, ROAD, AREA_NAME)
+    names = [name.rpartition(" ")[0] for name in found]
+    return [n for n in names if n.split()[0].lower() not in NOT_A_VILLAGE]
+
+
+def _tamil_places(folded, text, kind):
+    places = []
+    for match in re.finditer(
+        rf"(?m)(?:^|,)[ \t]*({TA_NAME}\s(?:{kind}))(?=[\s,.]|$)", folded
+    ):
+        # A name without a comma before it follows the village or the taluk.
+        before = re.match(r".*(?:கிராமம்|வட்டம்|மாவட்டம்)\s", match[1])
+        start = match.start(1) + (before.end() if before else 0)
+        places.append(_clean(text[start : match.end(1)]))
+    return places
+
+
+def _surveys(label, text):
+    """The best survey numbers, the others, those that go on, and a note about them."""
+    kinds = {"new": [], "": [], "old": []}
+    new, old = r"(?:new|present|current|revised|புதிய)", r"(?:old|former|previous|பழைய)"
+    folded, unclear, note = text.translate(SHORT), {}, ""
+    for match in re.finditer(
+        rf"({new}|{old})?\W{{0,3}}(?:{label})\s*[:\-]?\s*(?:({new}|{old})\W{{0,3}})?({SURVEYS})"
+        rf"(?:\s*[,(/]?\s*{new}(?:{NO}|{TA_NO})\s*[:\-]?\s*({SURVEYS}))?",
+        folded,
+        re.I,
+    ):
+        word = match[1] or match[2] or ""
+        kind = "new" if re.match(new, word, re.I) else "old" if word else ""
+        kinds[kind if not match[4] else "old"].append(_clean(match[3]))
+        if match[4]:
+            kinds["new"].append(_clean(match[4]))
+        after = folded[match.end() : match.end() + 40]
+        if re.match(r"[ ]*[/\\]|[-.]\d", after):
+            unclear[_clean(match[4] or match[3])] = _clean(match[0] + after[:15])
+        if re.match(rf"\s*,\s*\d+\b(?!\s*{UNIT}){NOT_AN_AREA}", after, re.I):
+            note = "The list of the %s may go on, so check it."
+    best = kinds["new"] or kinds[""] or kinds["old"]
+    if kinds["old"] and best is kinds["old"]:
+        note = "Only an old %s was found, so look for the new one."
+    others = [v for kind in kinds.values() if kind is not best for v in kind]
+    return _unique(best), others, unclear, note
+
+
+def _areas(text):
+    """The extents of the land, with the best first, and those of the building.
+
+    Then those of which only a part was understood, with their text, and whether one of
+    them is the total of all the land.
+    """
+    folded = text.translate(SHORT)
+    share, whole, land, other, total, built, unclear = [], [], [], [], [], [], {}
+    end = 0
+    for match in re.finditer(AREA, folded, re.I):
+        between = folded[end : match.start()]
+        same = end and re.fullmatch(
+            r"\s*(?:[,(\[]?\s*(?:or|i\.?\s?e\.?|equal\s+to|equivalent\s+to|அதாவது|இதற்கு)[\s,=/(]"
+            r"|[=/(\[])[\s(]*",
+            between[:40],
+            re.I,
+        )
+        if same:
+            end = match.end()
+            continue  # the extent before it in another unit
+        before, after = between[-80:].split("\n\n")[-1], folded[match.end() :][:30]
+        end = match.end()
+        words = re.findall(
+            r"((?:built|plinth|carpet|construct|கட்ட)\S*(?:\s*up)?(?:\s+(?:area|extent"
+            r"|பரப்பு|விஸ்\S*))?|(?:floor|flat|shop|house|building|தளம்)\b(?=[^,;\n]*$))"
+            r"|(undivided|\buds\b)|(extent|\bland\b|\bsite\b|\bplot\b|vacant|மனை|நில|விஸ்தீ)",
+            before,
+            re.I,
+        )
+        of_building, of_share, of_land = words[-1] if words else ("", "", "")
+        if re.search(r"\bper\s*$|\bpark(?:ing)?\b[^,;\n]{0,20}$", before, re.I):
+            continue
+        if re.search(r"\bout\s+of\s*(?:(?:the|a|an|total|extent|of)\s+){0,5}$", before, re.I):
+            group = total
+        elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:super\s*)?(?:built|plinth|carpet|கட்ட)", after):
+            group = built
+        elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:undivided|uds)\b", after):
+            group = share
+        elif of_building:
+            group = built
+        elif of_share or any(w[1] for w in words) or PART_SOLD.search(before):
+            group = share
+        elif re.search(r"(?:\btotal(?:\s+extent)?|\bin\s+all|மொத்த\S*)[\s:,]*(?:of\s+)?$", before, re.I):
+            group = whole
+        else:
+            group = land if of_land else other
+        value = _clean(text[match.start() : end])
+        group.append(value)
+        broken = re.match(r"\d{3}(?!\d)", match[0]) and BROKEN_NUMBER.search(before)
+        if broken or MORE_BEFORE.search(before) or MORE_AFTER.match(after):
+            unclear[value] = _clean(text[max(0, match.start() - 25) : end + 15])
+    return [*share, *whole, *land, *other, *total], built, unclear, len(whole) == 1
+
+
+def _floor(text):
+    flats = re.findall(rf"\bflat{NO}\s*[:\-]?\s*([\w/-]{{1,8}})", text, re.I)
+    level = (
+        r"(?:ground|stilt|basement|first|second|third|fourth|fifth|sixth|seventh|eighth"
+        r"|ninth|tenth|\d{1,2}(?:st|nd|rd|th))(?:\s+floors?)?"
+    )
+    floor = re.search(
+        rf"\b{level}(?:\s*(?:,|&|\band\b)\s*{level}){{0,5}}(?<=floor|loors)", text, re.I
+    )
+    parts = [f"Flat No. {flats[0]}"] if flats else []
+    if floor:
+        parts.append(_clean(floor[0]))
+    if not parts:
+        order = r"(?:தரை|முதல்|இரண்டாம்|மூன்றாம்|நான்காம்|ஐந்தாம்)"
+        floor = re.search(rf"{order}\s*தளம்", text)
+        parts = [_clean(floor[0])] if floor else []
+    return ", ".join(parts), _unique(flats)[1:]
+
+
+def _earlier(text):
+    """The documents that this one names, as number/year."""
+    year = r"((?:19|20)\d\d)\b"
+    number = r"(\d{1,6}(?:\s*(?:,|&|\band\b)\s*\d{1,6}){0,9})\s*(?:/|of)\s*(?:the\s+year\s+)?"
+    start = rf"(?:\bdoc(?:ument)?s?\.?{NO}?|\b(?:deed|registered\s+as){NO}|(?:ஆவண|பத்திர)(?:ம்)?{TA_NO})"
+    found = []
+    for match in re.finditer(rf"{start}\s*[:\-]?\s*{number}{year}", text, re.I):
+        found += [f"{n}/{match[2]}" for n in re.findall(r"\d+", match[1])]
+        at, more = match.end(), re.compile(rf"\s*(?:,|&|\band\b|மற்றும்)\s*(\d{{1,6}})\s*/\s*{year}")
+        while following := more.match(text, at):
+            found.append(f"{following[1]}/{following[2]}")
+            at = following.end()
+    for match in re.finditer(
+        rf"\bR\s*/[^/\n]{{2,40}}/\s*BOOK\s*\d\s*/\s*(\d{{1,6}})\s*/\s*{year}", text, re.I
+    ):
+        found.append(f"{match[1]}/{match[2]}")
+    for pattern in (  # "2004 ஆம் ஆண்டு 345 ஆம் எண்" and "345/2004 ஆவண எண்"
+        r"(?P<y>(?:19|20)\d\d)\s*(?:ஆம்|ம்)?\s*(?:ஆண்டு|ஆண்டின்|வருடம்|வருட)\s*"
+        r"(?P<n>\d{1,6})\s*(?:ஆம்|ம்)?\s*(?:எண்|நம்பர்)",
+        r"(?<![\d/])(?P<n>\d{1,6})\s*/\s*(?P<y>(?:19|20)\d\d)\s*(?:ஆம்\s*)?(?:ஆவண|பத்திர)",
+    ):
+        found += [f"{m['n']}/{m['y']}" for m in re.finditer(pattern, text)]
+    return list(dict.fromkeys(found))
+
+
+def find_details(text):
+    """Returns the work list fields found, and notes for the person."""
+    text = GAP.sub(_shorter, re.sub(r"[ \u00a0]", " ", text))
+    folded = text.translate(SHORT)
+    notes, out = [], {}
+
+    tps = _unique(
+        f"TP/{a}/{b}"
+        for a, b in re.findall(r"\bTP\s*/\s*(\d{6,12})\s*/\s*(20\d\d)\b", text, re.I)
+    )
+    out["tp"] = tps[0] if tps else ""
+    if len(tps) > 1:
+        notes.append("More than one TP No. in this file: " + ", ".join(tps[:5]) + ".")
+    out["nature"] = _nature(text) or _tamil_nature(folded)
+
+    registered = re.search(
+        r"(?im)^[^\w\n]*(?:registered|registration)\s+(?:document\s+)?(?:no|number)\b\.?\s*"
+        r"[:\-]?\s*(\d{1,6})\s*(?:/|of)\s*(?:the\s+year\s+)?((?:19|20)\d\d)\b",
+        text,
+    )
+    out["regno"] = f"{registered[1]}/{registered[2]}" if registered else ""
+    out["pr"] = ", ".join(n for n in _earlier(folded) if n != out["regno"])
+    refusal = re.search(r"\bRFL\s*/\s*([A-Za-z ]+?)\s*/\s*(\d+)\s*/\s*(20\d\d)\b", text)
+    out["refusal"] = f"RFL/{refusal[1]}/{refusal[2]}/{refusal[3]}" if refusal else ""
+
+    # The place and the area come from the schedule alone. The rest of a deed names other
+    # places too: the homes of the parties and what they owned before.
+    schedule = _schedule(text)
+    in_schedule = bool("".join(schedule).strip())
+    others = [n for n in _joined(text.split("\n")) if not PERSON.search(n.translate(SHORT))]
+    if in_schedule:
+        labelled = prose = _only_this_property("\n".join(_joined(schedule)))
+    else:
+        labelled = _only_this_property("\n".join(others))
+        prose = _only_this_property(
+            "\n".join(n for n in others if PROPERTY.search(n.translate(SHORT)))
+        )
+    folded = prose.translate(SHORT)
+    if sum(bool(PROPERTY.search(part)) for part in ITEM.split(folded)[1:]) > 1:
+        notes.append("This file has more than one property, so check every value.")
+
+    def choose(name, title, values, unclear=()):
+        """The first value, unless only a part of it was understood."""
+        values = _unique(values)
+        if values and values[0] in unclear:
+            text = unclear[values[0]]
+            notes.append(f"The {title} is not clear, so it was left empty: “…{text}…”.")
+            out[name] = ""
+            return
+        if len(values) > 1:
+            listed = ", ".join(values[:8]) + (" …" if len(values) > 8 else "")
+            notes.append(f"More than one {title} in this file, so check it: {listed}.")
+        # Outside a schedule nothing tells which one belongs to the property.
+        out[name] = values[0] if values and (in_schedule or len(values) == 1) else ""
+
+    office = r"(?:registration|revenue|guideline)\s+village(?:\s+name)?"
+    choose(
+        "village",
+        "village",
+        _labels(labelled, rf"{office}|village(?:\s+name)?")
+        or _labels(labelled, r"கிராமம்(?:\s*பெயர்)?")
+        or _villages(prose)
+        + [
+            prose[m.start(1) : m.end(1)]
+            for m in re.finditer(
+                r"(?<![^\s,])([^\s,.:;\d]{3,30})\s+கிராம(?:ம்|த்தில்)", folded
+            )
+            if m[1] not in NOT_A_VILLAGE
+        ]
+        or _labels("\n".join(others), office),
+    )
+    side = r"(?:\s(?i:east|west|north|south|extension))?"
+    nagars = _names(rf"{AREA_NAME}{side}(?!\s+(?i:village|taluk|district))", prose, ROAD)
+    nagars += _tamil_places(folded, prose, "நகர்")
+    streets = (
+        _labels(labelled, r"street(?:\s+name)?|தெரு(?:வின்)?(?:\s*பெயர்)?")
+        or _names(ROAD, prose) + _tamil_places(folded, prose, "தெரு|சாலை|வீதி")
+    )
+    nagars = [n for n in nagars if not any(n.lower() in s.lower() for s in streets)]
+    choose("street", "street", streets)
+    choose("street2", "area name", nagars)
+
+    town = rf"(?:\bT\.?\s*S\.?|\btown\s+survey){NO}|(?:நகர|டவுன்)\s*(?:சர்வெ|(?:நில\s*)?அளவை){TA_NO}"
+    # "S.No. 5" is often just a serial number, so that short form needs a "/".
+    survey = (
+        rf"(?:\bR\.?\s*S\.?|\bS\.?\s*F\.?|(?<!town )\b(?:re-?\s?)?survey){NO}"
+        rf"|(?<!T\.)(?<!T\. )(?<!T)\bS\.?{NO}(?=\s*[:\-]?\s*\d+\s?/)"
+        rf"|(?:(?<=old )|(?<=new ))s\.\s?{NO}"
+        rf"|(?<!நகர )(?<!டவுன் )(?:சர்வெ|நில\s*அளவை|புல|(?<!ந\.)ச\.){TA_NO}|க\.\s?ச\."
+    )
+    extents, built, unclear, total = _areas(prose)
+    for name, title, label in [("ts", "T.S. No.", town), ("sno", "Survey No.", survey)]:
+        best, others, goes_on, note = _surveys(label, prose)
+        if total:  # and that is the land of all these numbers
+            best = [", ".join(best)] if best else []
+        choose(name, title, best + others, goes_on)
+        if note:
+            notes.append(note % title)
+    choose("extent", "extent", extents, unclear)
+    choose("built", "built-up area", built, unclear)
+    out["floor"], flats = _floor(prose)
+    if flats:
+        notes.append("There are more flats in this file: " + ", ".join(flats[:8]) + ".")
+    name = _label(labelled, r"(?:apartment|building|project)(?:\s+name)?")
+    out["ref"] = "" if re.search(AREA, name, re.I) else name
+    if not in_schedule and any(out[n] for n in ("village", "street", "ts", "sno", "extent")):
+        notes.append(
+            "No schedule of property was found. The place and the extent come from the"
+            " rest of the text, so check them."
+        )
+    out["remark"] = re.sub(r"[ \t]+", " ", "\n".join(schedule)).strip()[:1000]
+    return {key: value for key, value in out.items() if value}, notes
