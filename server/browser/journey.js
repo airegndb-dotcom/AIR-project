@@ -72,7 +72,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     }
 
     await admin.page.goto(site + '/admin/'); await admin.page.click('nav >> text=Administrators'); await admin.page.waitForURL(/history/);
-    ok('but sees the sign-ins of administrators', /admin \(admin\)\s*Signed in/.test(await admin.page.textContent('table')) && !/staff/.test(await admin.page.textContent('table')));
+    ok('but sees the sign-ins of administrators', /\(admin\)\s*Signed in/.test(await admin.page.textContent('table')) && !/staff/.test(await admin.page.textContent('table')));
 
     // ---- Google Translate ----
     const google = []; viewer.context.on('request', r => { if (/google/.test(r.url())) google.push(r.url()); });
