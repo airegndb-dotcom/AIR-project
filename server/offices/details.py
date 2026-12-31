@@ -11,27 +11,39 @@ from .patterns import (
     BROKEN_NUMBER,
     END,
     GAP,
+    GOES_ON,
+    GONE,
+    GONE_AFTER,
+    GONE_BEFORE,
     HEADING,
     ITEM,
+    KEPT,
     LABELS,
+    LEFT_OUT,
     MORE_AFTER,
     MORE_BEFORE,
     NATURES,
     NO,
-    NOT_AN_AREA,
     NOT_A_VILLAGE,
     NOT_THIS,
+    PART_SHARE,
     PART_SOLD,
+    PASSAGE,
     PERSON,
     PROPERTY,
+    REST,
     ROAD,
+    SHARE_DEALT_WITH,
+    SHARE_OF,
     SHORT,
     SURVEYS,
     TA_ABOUT_A_DEED,
     TA_NAME,
     TA_NATURES,
     TA_NO,
+    TA_WELL,
     UNIT,
+    WELL,
 )
 
 
@@ -240,11 +252,17 @@ def _tamil_places(folded, text, kind):
     return places
 
 
-def _surveys(label, text):
-    """The best survey numbers, the others, those that go on, and a note about them."""
+def _surveys(label, text, more):
+    """The best survey numbers, the others, those that go on, and a note about them.
+
+    More: what also shows, right after a number, that the list goes on.
+    """
     kinds = {"new": [], "": [], "old": []}
     new, old = r"(?:new|present|current|revised|புதிய)", r"(?:old|former|previous|பழைய)"
     folded, unclear, note = text.translate(SHORT), {}, ""
+    # Or a letter alone follows: "45/2A and B".
+    letter = r"(?<=[A-Z])\s*(?:,|&|\band\b)\s*(?-i:[B-Z])\b(?!\.)"
+    going_on = re.compile(rf"{GOES_ON}|{more}|{letter}", re.I)
     for match in re.finditer(
         rf"({new}|{old})?\W{{0,3}}(?:{label})\s*[:\-]?\s*(?:({new}|{old})\W{{0,3}})?({SURVEYS})"
         rf"(?:\s*[,(/]?\s*{new}(?:{NO}|{TA_NO})\s*[:\-]?\s*({SURVEYS}))?",
@@ -257,9 +275,9 @@ def _surveys(label, text):
         if match[4]:
             kinds["new"].append(_clean(match[4]))
         after = folded[match.end() : match.end() + 40]
-        if re.match(r"[ ]*[/\\]|[-.]\d", after):
+        if re.match(r"(?i)[ ]*[/\\]|[-.]\d|[ ]?\([ ]*(?:\d|[A-Z]|\d[A-Z])[ ]*\)", after):
             unclear[_clean(match[4] or match[3])] = _clean(match[0] + after[:15])
-        if re.match(rf"\s*,\s*\d+\b(?!\s*{UNIT}){NOT_AN_AREA}", after, re.I):
+        if going_on.match(folded, match.end(), match.end() + 80):
             note = "The list of the %s may go on, so check it."
     best = kinds["new"] or kinds[""] or kinds["old"]
     if kinds["old"] and best is kinds["old"]:
@@ -271,14 +289,18 @@ def _surveys(label, text):
 def _areas(text):
     """The extents of the land, with the best first, and those of the building.
 
-    Then those of which only a part was understood, with their text, and whether one of
-    them is the total of all the land.
+    Then those of which only a part was understood, with their text, whether one of
+    them is the total of all the land, and those that are themselves a share of the land.
     """
     folded = text.translate(SHORT)
-    share, whole, land, other, total, built, unclear = [], [], [], [], [], [], {}
+    rest, share, whole, land, other, total, gone = [], [], [], [], [], [], []
+    built, unclear, shared = [], {}, False
+    # The last number of a list, as in "45/2 and 46, 600 sq.ft", is no part of the extent.
+    numbers = rf"(?:\b{NO}|{TA_NO})\s*[:\-]?\s*{SURVEYS}"
+    plain = re.sub(numbers, lambda m: re.sub(r"\d", "x", m[0]), folded, flags=re.I)
     end = 0
     for match in re.finditer(AREA, folded, re.I):
-        between = folded[end : match.start()]
+        between = plain[end : match.start()]
         same = end and re.fullmatch(
             r"\s*(?:[,(\[]?\s*(?:or|i\.?\s?e\.?|equal\s+to|equivalent\s+to|அதாவது|இதற்கு)[\s,=/(]"
             r"|[=/(\[])[\s(]*",
@@ -300,7 +322,24 @@ def _areas(text):
         of_building, of_share, of_land = words[-1] if words else ("", "", "")
         if re.search(r"\bper\s*$|\bpark(?:ing)?\b[^,;\n]{0,20}$", before, re.I):
             continue
-        if re.search(r"\bout\s+of\s*(?:(?:the|a|an|total|extent|of)\s+){0,5}$", before, re.I):
+        of_all = SHARE_OF.search(before)
+        shared = shared or bool(of_all)
+        behind = folded[match.end() :][:80]
+        if KEPT.match(behind) or PASSAGE.match(behind):
+            group = gone
+        elif REST.search(before):
+            group = rest
+        elif (
+            GONE_BEFORE.search(before)
+            or GONE_AFTER.match(behind)
+            or (LEFT_OUT.search(before) and GONE.match(behind))
+        ):
+            group = gone
+        elif of_all:
+            group = land
+        elif shared and re.search(r"(?i)\b(?:being|i\.?\s?e\.?)[^\d\n]{0,15}$", before):
+            group = share
+        elif match[0].endswith("ில்") or re.search(r"\bout\s+of\s*(?:(?:the|a|an|total|extent|of)\s+){0,5}$", before, re.I):
             group = total
         elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:super\s*)?(?:built|plinth|carpet|கட்ட)", after):
             group = built
@@ -319,11 +358,23 @@ def _areas(text):
         broken = re.match(r"\d{3}(?!\d)", match[0]) and BROKEN_NUMBER.search(before)
         if broken or MORE_BEFORE.search(before) or MORE_AFTER.match(after):
             unclear[value] = _clean(text[max(0, match.start() - 25) : end + 15])
-    return [*share, *whole, *land, *other, *total], built, unclear, len(whole) == 1
+    extents = [*rest, *share, *whole, *land, *other, *total, *gone]
+    return extents, built, unclear, len(whole) == 1, share
+
+
+def _is_shared(text, whole_text):
+    """Whether only a share of the land is dealt with."""
+    return bool(SHARE_DEALT_WITH.search(whole_text)) or any(
+        not WELL.match(text, match.end()) and not TA_WELL.search(text[: match.start()][-60:])
+        for match in re.finditer(PART_SHARE, text, re.I)
+    )
 
 
 def _floor(text):
-    flats = re.findall(rf"\bflat{NO}\s*[:\-]?\s*([\w/-]{{1,8}})", text, re.I)
+    """The flat and the floor, the other flats, and whether the list of flats may go on."""
+    flat = rf"\bflat{NO}\s*[:\-]?\s*([\w/-]{{1,8}})"
+    flats = re.findall(flat, text, re.I)
+    goes_on = re.search(rf"{flat}(?:{GOES_ON}|\s*(?:,|&|\band\b)\s*[A-Z]-?\d)", text, re.I)
     level = (
         r"(?:ground|stilt|basement|first|second|third|fourth|fifth|sixth|seventh|eighth"
         r"|ninth|tenth|\d{1,2}(?:st|nd|rd|th))(?:\s+floors?)?"
@@ -338,21 +389,23 @@ def _floor(text):
         order = r"(?:தரை|முதல்|இரண்டாம்|மூன்றாம்|நான்காம்|ஐந்தாம்)"
         floor = re.search(rf"{order}\s*தளம்", text)
         parts = [_clean(floor[0])] if floor else []
-    return ", ".join(parts), _unique(flats)[1:]
+    return ", ".join(parts), _unique(flats)[1:], bool(goes_on)
 
 
 def _earlier(text):
-    """The documents that this one names, as number/year."""
+    """The documents that this one names, as number/year, and whether there may be more."""
+    goes_on = False
     year = r"((?:19|20)\d\d)\b"
     number = r"(\d{1,6}(?:\s*(?:,|&|\band\b)\s*\d{1,6}){0,9})\s*(?:/|of)\s*(?:the\s+year\s+)?"
     start = rf"(?:\bdoc(?:ument)?s?\.?{NO}?|\b(?:deed|registered\s+as){NO}|(?:ஆவண|பத்திர)(?:ம்)?{TA_NO})"
     found = []
     for match in re.finditer(rf"{start}\s*[:\-]?\s*{number}{year}", text, re.I):
         found += [f"{n}/{match[2]}" for n in re.findall(r"\d+", match[1])]
-        at, more = match.end(), re.compile(rf"\s*(?:,|&|\band\b|மற்றும்)\s*(\d{{1,6}})\s*/\s*{year}")
+        at, more = match.end(), re.compile(rf"\s*(?:,|&|\band\b|மற்றும்)\s*{NO}?\s*(\d{{1,6}})\s*/\s*{year}", re.I)
         while following := more.match(text, at):
             found.append(f"{following[1]}/{following[2]}")
             at = following.end()
+        goes_on = goes_on or bool(re.match(GOES_ON, text[at:][:80], re.I))
     for match in re.finditer(
         rf"\bR\s*/[^/\n]{{2,40}}/\s*BOOK\s*\d\s*/\s*(\d{{1,6}})\s*/\s*{year}", text, re.I
     ):
@@ -363,7 +416,7 @@ def _earlier(text):
         r"(?<![\d/])(?P<n>\d{1,6})\s*/\s*(?P<y>(?:19|20)\d\d)\s*(?:ஆம்\s*)?(?:ஆவண|பத்திர)",
     ):
         found += [f"{m['n']}/{m['y']}" for m in re.finditer(pattern, text)]
-    return list(dict.fromkeys(found))
+    return list(dict.fromkeys(found)), goes_on
 
 
 def find_details(text):
@@ -387,7 +440,10 @@ def find_details(text):
         text,
     )
     out["regno"] = f"{registered[1]}/{registered[2]}" if registered else ""
-    out["pr"] = ", ".join(n for n in _earlier(folded) if n != out["regno"])
+    earlier, goes_on = _earlier(folded)
+    out["pr"] = ", ".join(n for n in earlier if n != out["regno"])
+    if goes_on:
+        notes.append("The list of the earlier documents may go on, so check it.")
     refusal = re.search(r"\bRFL\s*/\s*([A-Za-z ]+?)\s*/\s*(\d+)\s*/\s*(20\d\d)\b", text)
     out["refusal"] = f"RFL/{refusal[1]}/{refusal[2]}/{refusal[3]}" if refusal else ""
 
@@ -456,17 +512,34 @@ def find_details(text):
         rf"|(?:(?<=old )|(?<=new ))s\.\s?{NO}"
         rf"|(?<!நகர )(?<!டவுன் )(?:சர்வெ|நில\s*அளவை|புல|(?<!ந\.)ச\.){TA_NO}|க\.\s?ச\."
     )
-    extents, built, unclear, total = _areas(prose)
-    for name, title, label in [("ts", "T.S. No.", town), ("sno", "Survey No.", survey)]:
-        best, others, goes_on, note = _surveys(label, prose)
+    extents, built, unclear, total, shares = _areas(prose)
+    # After another number, "S.No. 46" without a "/" is one too.
+    alone = rf"\s*(?:[,&]|\band\b)?\s*(?:others\b|etc\b|பிற|முதலிய)|\s*(?:[,;&]|\band\b)\s*(?:and\s+)?\bS\.?{NO}\s*\d+\b(?!\s?/)"
+    for name, title, label, more in [
+        ("ts", "T.S. No.", town, "(?!)"),
+        ("sno", "Survey No.", survey, alone),
+    ]:
+        best, others, goes_on, note = _surveys(label, prose, more)
+        # "S.No. 45/2, 10 cents and 45/3, 20 cents"
+        later = name == "sno" and re.search(rf"{UNIT}\s*\)?{GOES_ON}\d+\s?/\s?\d", prose, re.I)
+        if best and later and not note:
+            note = "The list of the %s may go on, so check it."
         if total:  # and that is the land of all these numbers
             best = [", ".join(best)] if best else []
         choose(name, title, best + others, goes_on)
-        if note:
+        if note and not (out.get("ts") and note.startswith("Only an old") and name == "sno"):
             notes.append(note % title)
     choose("extent", "extent", extents, unclear)
+    if (
+        out["extent"]
+        and out["extent"] not in shares
+        and _is_shared(folded, text.translate(SHORT))
+    ):
+        notes.append("Only a share of this land is dealt with, so check the extent.")
     choose("built", "built-up area", built, unclear)
-    out["floor"], flats = _floor(prose)
+    out["floor"], flats, goes_on = _floor(prose)
+    if goes_on:
+        notes.append("The list of the flats may go on, so check it.")
     if flats:
         notes.append("There are more flats in this file: " + ", ".join(flats[:8]) + ".")
     name = _label(labelled, r"(?:apartment|building|project)(?:\s+name)?")
