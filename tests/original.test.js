@@ -1,7 +1,7 @@
 // The rules the owner did not ask to change must give what the original sheet gave. original_cases.json
 // holds the figures of original/Original.html, taken once. To take them again:
 // node tests/original.test.js take. All names and numbers are invented.
-const path = require('path'), fs = require('fs'), { chromium } = require('playwright');
+const path = require('path'), fs = require('fs'), { chromium } = require('playwright'), python = require('./python.js');
 const take = process.argv[2] === 'take', KEPT = path.join(__dirname, 'original_cases.json');
 const SHEET = path.join(__dirname, take ? '../original/Original.html' : '../dist/Lease_Calculation_Sheet.html');
 const ok = (name, good, seen) => console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen)));
@@ -141,6 +141,92 @@ const worksheets = [
       total: ['ck_area', 'ck_cnt', 'ck_bv', 'ck_land', 'ck_val', 'ck_words'].map(i => $('#' + i).textContent), says: $('#ck_cmp').textContent.replace(/\s+/g, ' ').trim() };
   }), worksheets);
 
+  // Building Inspection with a part share: every figure on the screen, not only the printed ones.
+  seen.shares = await page.evaluate(() => [['1', '3', 'house'], ['2', '7', 'apartment'], ['5', '3', 'house'], ['', '', 'house']].map(([of, parts, kind]) => {
+    const $ = s => document.querySelector(s), set = (s, v, event = 'input') => { const e = $(s); if (e.type === 'checkbox') e.checked = v; else e.value = v; e.dispatchEvent(new Event(event, { bubbles: true })); };
+    window.confirm = () => true; $('#resetBtn').click(); set('#f_btype', kind, 'change');
+    set('#f_extent', '1201'); set('#f_gv', '7103'); set('#f_share', true, 'change'); set('#f_sn', of); set('#f_sd', parts);
+    $('#addRow').click(); [['851.5', '11'], ['403', '4']].forEach((v, i) => ['area', 'age'].forEach((f, k) => { const e = document.querySelectorAll('#items tbody tr')[i].querySelector(`[data-f="${f}"]`); e.value = v[k]; e.dispatchEvent(new Event('input', { bubbles: true })); }));
+    return [of, parts, kind, Object.fromEntries([...document.querySelectorAll('[id^="sh_"],[id^="o_"]')].map(e => [e.id, e.textContent.replace(/\s+/g, ' ').trim()]))];
+  }));
+
+  // From here on: what a document adds up to, the lists and their files.
+  const press = s => p.evaluate(s => document.querySelector(s).click(), s);
+  const type = (s, v, event = 'input') => p.evaluate(([s, v, event]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event(event, { bubbles: true })); }, [s, v, event]);
+  const file = async s => { const [d] = await Promise.all([p.waitForEvent('download'), press(s)]); return d.path(); };
+  // A leading ' that keeps a spreadsheet from running a text as a formula is no change of the figures.
+  const csv = async s => fs.readFileSync(await file(s), 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/).map(l => (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) || [])
+    .map(c => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"').replace(/^'(?=[=+\-@\t])/, '').replace(/\d\d-\d\d-\d{4},? \d\d:\d\d.*/, 'now')).join(' | '));
+  await press('.tab-btn[data-tab="docCheck"]'); await fresh('Settlement');
+  seen.life = await p.evaluate(() => [['2026-10-01', '2026-10-31'], ['2026-10-01', '2026-11-01'], ['2026-10-01', '2026-10-01'], ['2026-10-02', '2026-10-01'], ['2028-02-01', '2028-03-03']].map(([date, asOn]) => {
+    window.__raSet({ opt: '1', date, asOn }); return [date, asOn, document.getElementById('raResult').textContent, document.getElementById('raLifeWrap').hidden];
+  }));
+  await p.evaluate(patta => {
+    window.__raSet({});
+    window.__pvSet([patta.map((v, i) => i === 18 ? '2' : i === 19 ? '45.5' : v)]);
+    window.__prSet([['1', 'Land', 'S', 'V', '0', '1200 Sq.Ft', '10/1', '50,00,000', 'Full'], ['2', 'Land', 'S', 'V', '0', '1300 Sq.Ft', '10/2', '20,00,001', 'Full']]);
+    window.__ptSet([['1', 'Person "One", A', '50', 'Male', 'Individual', '0000000001']]);
+    document.getElementById('pvTp').value = 'TP/5/2026';
+  }, patta);
+  await p.waitForTimeout(900); // the fee follows the properties a moment later
+  seen.property = { extent: (await p.textContent('#pvOut')).match(/[\d,.]+\s*(?:sq\.?\s*ft|sq\.?\s*m\w*|ares?)/gi), value: await p.inputValue('#feVal'), ...await fee() };
+  await press('#pvSave');
+  await p.evaluate(rows => {
+    const list = window.__dcRows(); while (list.length > 1) list.pop();
+    rows.forEach((r, i) => { document.getElementById('dcAdd').click(); Object.assign(list[list.length - 1], { tp: 'TP/' + (i + 10) + '/2026', remark: 'remark ' + i, ...r }); });
+    document.getElementById('dcSearch').dispatchEvent(new Event('input'));
+  }, statuses);
+  seen.lists = { count: (await p.textContent('#dcStats')).replace(/\s+/g, ' ').trim(), work: await csv('#dcCsv'), entries: await csv('#seCsv') };
+  await p.evaluate(() => { const l = window.__tokens(); l.length = 0; });
+  await type('#tkPaste', 'TP/1/2026\tSale\tPending\t2-Dec-2026\nTP/2/2026\tGift\tPending\t1-Dec-2026\nTP/3/2026\tSale\tRegistered\t2-Dec-2026'); await press('#tkAdd');
+  await press('#tkGen'); seen.lists.report = await p.evaluate(() => [...document.querySelectorAll('#tkReport tr')].map(r => [...r.cells].map(c => c.textContent.trim()).join(' | ')).concat(document.querySelector('#tkReport').textContent.match(/total[^\d]*\d+/i)?.[0] ?? null));
+  seen.lists.tokens = await csv('#tkRepCsv');
+
+  // Target and Daily Feed, with another figure in every box.
+  await press('.tab-btn[data-tab="target"]');
+  const text = s => p.evaluate(s => [...document.querySelectorAll(s + ' tr')].map(r => [...r.cells].map(c => c.querySelector('input') ? c.querySelector('input').value : c.textContent.replace(/\s+/g, ' ').trim()).join(' | ')), s);
+  const fill = (s, first, step) => p.evaluate(([s, first, step]) => { const n = document.querySelectorAll(s).length; for (let i = 0; i < n; i++) { const e = document.querySelectorAll(s)[i]; e.value = String(first + i * step); e.dispatchEvent(new Event('input', { bubbles: true })); } return n; }, [s, first, step]);
+  const state = () => p.evaluate(() => [targetPeriod.value, dailyDaySelect.options.length, ...[targetDocsRows, targetStampRows, targetFeeRows].map(rows => rows.map(r => [r.v1, r.v2]))]);
+  const T = seen.target = {}, NEW_TARGET = '#targetDocsBody tr td:nth-child(2) input, #targetStampBody tr td:nth-child(2) input, #targetFeeBody tr td:nth-child(2) input';
+  await type('#targetPeriod', '01-10-2026 to 31-10-2026 (October 2026)');
+  await press('#target .subtab-btn:nth-child(2)'); await press('#dailyViewMonthBtn');
+  T.boxes = await fill('#dailyMonthView tbody input', 3, 7); T.month = await text('#dailyMonthView');
+  await press('#dailyViewDayBtn'); await type('#dailyDaySelect', '5', 'change'); T.day = [await text('#dailyDayView'), await p.textContent('#dayViewTotal')];
+  await fill('#dailyDayView tbody input', 1000.25, 3); T.dayTyped = [await text('#dailyDayView'), await p.textContent('#dayViewTotal')];
+  await press('#dailyViewMonthBtn'); T.monthAgain = (await text('#dailyMonthView')).filter(x => /^Monthly Total|^05-/.test(x));
+  await press('#pushToTargetBtn'); await press('#target .subtab-btn:nth-child(1)'); T.pushed = await state();
+  await fill(NEW_TARGET, 50021, 101); await fill('#targetRefBody tr:nth-child(1) td.num input', 1.5, 2); await fill('#targetRefBody tr:nth-child(2) td.num input', 11, 3);
+  T.edit = await text('#targetEditView');
+  await press('#generateTargetReportBtn'); T.report = await text('#targetReportView'); await press('#editTargetReportBtn');
+  await press('#startNewMonthBtn'); T.november = await state(); T.closed = await text('#targetEditView');
+  await type('#targetPeriod', '01-12-2026 to 31-12-2026 (December 2026)');
+  await press('#target .subtab-btn:nth-child(2)'); await press('#dailyViewMonthBtn'); T.emptied = await text('#dailyMonthView');
+  await fill('#dailyMonthView tbody input', 2, 5); await press('#pushToTargetBtn'); await press('#target .subtab-btn:nth-child(1)');
+  await press('#startNewMonthBtn'); T.january = await state();
+  T.days = [];
+  for (const m of ['02-2027', '02-2028', '04-2027', '12-2027']) { await type('#targetPeriod', `01-${m} to`); T.days.push([m, (await state())[1]]); }
+
+  // The Excel file of Guideline Value, read back: its size, the first rows and one with a composite value.
+  await press('.tab-btn[data-tab="guideline"]'); await p.evaluate(() => { for (const i of ['gvAreaFilter', 'gvClassFilter']) { const e = document.getElementById(i); e.selectedIndex = 0; e.dispatchEvent(new Event('change')); } });
+  await type('#gvStreetSearch', 'avenue');
+  seen.excel = JSON.parse(python.read(`import zipfile,sys,json
+import xml.etree.ElementTree as E
+z=zipfile.ZipFile(sys.argv[1]);W='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+one=lambda c:''.join(x.text or '' for x in c.iter() if x.tag in (W+'t',W+'v'))
+r=[[c.get('r','')+'='+one(c) for c in x.iter(W+'c')] for x in E.fromstring(z.read('xl/worksheets/sheet1.xml')).iter(W+'row')]
+print(json.dumps([len(r),r[:4],r[-1]]))`, await file('#gvXlsx')));
+
+  // The Act is not in this copy, so a search is tried on invented pages.
+  const ACT = path.join(__dirname, '../dist/test-output/act-' + (take ? 'original' : 'now') + '.html'), html = fs.readFileSync(SHEET, 'utf8'), at = /(id="actRegData">)[\s\S]*?(<\/script>)/;
+  if (!at.test(html)) throw new Error('the pages of the Act were not found');
+  const pages = [{ p: 1, s: '1', t: 'A lease of a house' }, { p: 2, s: '2', t: 'A House and its register' }, { p: 3, s: '', t: 'The register of a LEASE and a house' }];
+  fs.mkdirSync(path.dirname(ACT), { recursive: true }); fs.writeFileSync(ACT, html.replace(at, (_, a, b) => a + JSON.stringify(pages) + b));
+  await p.goto('file://' + ACT); await press('.tab-btn[data-tab="acts"]'); seen.act = [];
+  for (const q of ['lease house', 'register', 'house REGISTER', 'lease sale', '']) {
+    await type('#actSearch', q);
+    seen.act.push([q, await p.evaluate(() => [...document.querySelectorAll('#actBody .act-page')].map(e => [e.id, [...e.querySelectorAll('mark')].map(m => m.textContent)]))]);
+  }
+
   if (take) fs.writeFileSync(KEPT, JSON.stringify(seen, null, 1) + '\n');
   else {
     const kept = JSON.parse(fs.readFileSync(KEPT, 'utf8')), same = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), { original: a, now: b });
@@ -152,6 +238,13 @@ const worksheets = [
     kept.sums.forEach((c, i) => same('Calculator: ' + c[0].join(' and '), c, seen.sums[i]));
     kept.guideline.forEach((c, i) => same('Guideline Value: ' + (c.slice(0, 3).filter(Boolean).join(', ') || 'no filter'), c, seen.guideline[i]));
     kept.worksheets.forEach((c, i) => same(`Check worksheet ${i + 1}: ${c.kind}, place ${c.place}`, c, seen.worksheets[i]));
+    kept.shares.forEach((c, i) => same(`Building Inspection, share ${c[0] || '-'}/${c[1] || '-'}, ${c[2]}: every figure on the screen`, c, seen.shares[i]));
+    kept.life.forEach((c, i) => same(`life certificate, power of ${c[0]} on ${c[1]}`, c, seen.life[i]));
+    for (const k in kept.property) same('two properties and a patta: ' + k, kept.property[k], seen.property[k]);
+    for (const k in kept.lists) same({ count: 'Work List: the counts', work: 'Work List: the CSV file', entries: 'Saved entries: the CSV file', report: 'Today Token: the report', tokens: 'Today Token: the CSV file' }[k], kept.lists[k], seen.lists[k]);
+    for (const k in kept.target) same('Target and Daily Feed: ' + k, kept.target[k], seen.target[k]);
+    same('Guideline Value: the rows of the Excel file', kept.excel, seen.excel);
+    kept.act.forEach((c, i) => same(`Act search: ${c[0] || 'nothing'}`, c, seen.act[i]));
     ok('every kind is there', Object.keys(kept).every(k => Object.keys(kept[k]).length === Object.keys(seen[k]).length));
   }
   if (take || errors.length) console.log(errors);

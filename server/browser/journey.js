@@ -342,6 +342,15 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     });
     ok('a list of 1500 entries is taken over at once', many[0] < 2000 && many[1] === 1500, many);
 
+    // ---- The Check worksheet, and a closed month ----
+    await staff.sheet(); await staff.tab('buildInsp'); let check = await inspect(staff);
+    await check.evaluate(() => { document.querySelector('.tab[data-tab="check"]').click(); ck_gv.value = '7100'; ck_gv.dispatchEvent(new Event('input', { bubbles: true })); }); await staff.saved();
+    await staff.sheet(); await staff.tab('buildInsp'); check = await inspect(staff); await check.waitForFunction(() => ck_gv.value !== '', null, { timeout: 4000 }).catch(() => {});
+    ok('the Check worksheet is back after a reload', /^7,?100$/.test(await check.inputValue('#ck_gv')));
+    await staff.tab('target'); staff.answers = ['Month one']; await staff.frame.click('#srvKeep'); await staff.saved(); await staff.frame.click('#startNewMonthBtn'); await staff.saved();
+    staff.asked = []; staff.answers = ['']; await staff.frame.click('#srvKeep');
+    ok('a closed month takes its name with it', staff.asked.length === 1 && /^Save this tab for your office/.test(staff.asked[0]), staff.asked);
+
     // ---- Clearing a tab ----
     await staff.tab('lease'); await staff.type('lrLessor', 'To clear'); await staff.saved();
     await staff.reopens(() => staff.frame.click('#svClear'));
