@@ -123,7 +123,7 @@ sudo systemctl reload caddy
 Check it:
 
 ```bash
-curl --retry 10 --retry-connrefused http://127.0.0.1:8000/health/    # ok
+curl -fsS --retry 15 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/health/    # ok
 curl https://lease.example.in/health/    # ok
 ```
 
@@ -310,7 +310,7 @@ sudo python3 ../build.py
 sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html private/sheet.html
 sudo deploy/manage.sh migrate
 sudo systemctl start airoffice
-curl --retry 10 --retry-connrefused http://127.0.0.1:8000/health/
+curl -fsS --retry 15 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/health/
 )
 ```
 
