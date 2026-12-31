@@ -151,7 +151,7 @@ ANY_FRACTION = (
 )
 PART_SHARE = (
     rf"(?:{ANY_FRACTION}\s*{SHARE}|\bundivided\s+(?:{ANY_FRACTION}\s+)?(?:right|interest)\b"
-    r"|\bundivided\s+shares?\s+in\b)"
+    r"|\bundivided\s+shares?\s+in\b|பாதி(?![\u0b80-\u0bff]))"
 )
 # A share of these goes with the land and does not make the land smaller.
 WELL = re.compile(

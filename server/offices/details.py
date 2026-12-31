@@ -260,6 +260,9 @@ def _surveys(label, text, more):
     kinds = {"new": [], "": [], "old": []}
     new, old = r"(?:new|present|current|revised|புதிய)", r"(?:old|former|previous|பழைய)"
     folded, unclear, note = text.translate(SHORT), {}, ""
+    # Or a letter alone follows: "45/2A and B".
+    letter = r"(?<=[A-Z])\s*(?:,|&|\band\b)\s*(?-i:[B-Z])\b(?!\.)"
+    going_on = re.compile(rf"{GOES_ON}|{more}|{letter}", re.I)
     for match in re.finditer(
         rf"({new}|{old})?\W{{0,3}}(?:{label})\s*[:\-]?\s*(?:({new}|{old})\W{{0,3}})?({SURVEYS})"
         rf"(?:\s*[,(/]?\s*{new}(?:{NO}|{TA_NO})\s*[:\-]?\s*({SURVEYS}))?",
@@ -274,8 +277,7 @@ def _surveys(label, text, more):
         after = folded[match.end() : match.end() + 40]
         if re.match(r"(?i)[ ]*[/\\]|[-.]\d|[ ]?\([ ]*(?:\d|[A-Z]|\d[A-Z])[ ]*\)", after):
             unclear[_clean(match[4] or match[3])] = _clean(match[0] + after[:15])
-        # "S.No. 45" without a "/" is not looked for, but after another number it is one.
-        if re.match(rf"{GOES_ON}|{more}", folded[match.end() :][:80], re.I):
+        if going_on.match(folded, match.end(), match.end() + 80):
             note = "The list of the %s may go on, so check it."
     best = kinds["new"] or kinds[""] or kinds["old"]
     if kinds["old"] and best is kinds["old"]:
@@ -511,6 +513,7 @@ def find_details(text):
         rf"|(?<!நகர )(?<!டவுன் )(?:சர்வெ|நில\s*அளவை|புல|(?<!ந\.)ச\.){TA_NO}|க\.\s?ச\."
     )
     extents, built, unclear, total, shares = _areas(prose)
+    # After another number, "S.No. 46" without a "/" is one too.
     alone = rf"\s*(?:[,&]|\band\b)?\s*(?:others\b|etc\b|பிற|முதலிய)|\s*(?:[,;&]|\band\b)\s*(?:and\s+)?\bS\.?{NO}\s*\d+\b(?!\s?/)"
     for name, title, label, more in [
         ("ts", "T.S. No.", town, "(?!)"),
@@ -518,7 +521,7 @@ def find_details(text):
     ]:
         best, others, goes_on, note = _surveys(label, prose, more)
         # "S.No. 45/2, 10 cents and 45/3, 20 cents"
-        later = name == "sno" and re.search(rf"{UNIT}{GOES_ON}\d+\s?/\s?\d", prose, re.I)
+        later = name == "sno" and re.search(rf"{UNIT}\s*\)?{GOES_ON}\d+\s?/\s?\d", prose, re.I)
         if best and later and not note:
             note = "The list of the %s may go on, so check it."
         if total:  # and that is the land of all these numbers

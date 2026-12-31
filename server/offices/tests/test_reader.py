@@ -407,6 +407,9 @@ class DeedTests(SimpleTestCase):
             ("Survey No. 45/2, 12, Main Road", ("sno", "45/2"), "Survey No."),
             ("Survey No. 45/2, 12B, Main Road", ("sno", "45/2"), "Survey No."),
             ("Survey No. 45/2 and others", ("sno", "45/2"), "Survey No."),
+            ("Survey No. 45/2A and B", ("sno", "45/2A"), "Survey No."),
+            ("Survey No. 45/2A,B", ("sno", "45/2A"), "Survey No."),
+            ("S.No. 45/2 (5 cents), 45/3 (6 cents)", ("sno", "45/2"), "Survey No."),
             ("S.No. 45/2 and S.No. 46", ("sno", "45/2"), "Survey No."),
             ("S.No. 45/2, 10 cents and in 45/3, 9 cents", ("sno", "45/2"), "Survey No."),
             ("சர்வே எண் 45/2 அல்லது 45/3", ("sno", "45/2"), "Survey No."),
@@ -445,6 +448,7 @@ class DeedTests(SimpleTestCase):
             ("10 cents of land, my undivided 1/3rd share therein", "10 cents"),
             ("10 சென்ட் நிலத்தில் பிரிபடாத 1/2 பாகம்", "10 சென்ட்"),
             ("10 சென்ட் நிலத்தில் மூன்றில் ஒரு பங்கு", "10 சென்ட்"),
+            ("10 சென்ட் நிலத்தில் சரிபாதி", "10 சென்ட்"),
         ]:
             with self.subTest(text=text):
                 fields, notes = self.look(f"S.No. 5/1, {text}")
