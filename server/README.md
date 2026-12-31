@@ -228,6 +228,13 @@ APP_DEV=1 .venv/bin/python manage.py test offices
 
 In the Windows Command Prompt: `set APP_DEV=1`, then `.venv\Scripts\python manage.py test offices`.
 
+Without PostgreSQL some tests are skipped; GitHub runs them. To run them here, name a
+PostgreSQL login that may create databases:
+
+```bash
+APP_DEV=1 APP_DB_NAME=postgres APP_DB_USER=… APP_DB_PASSWORD=… .venv/bin/python manage.py test offices
+```
+
 The browser journey uses the whole application with four logins, a running server and a
 temporary database. Run it in the main folder:
 
@@ -237,6 +244,7 @@ npm run test:server
 
 It builds the sheet from `src/` into its own temporary folder, so nothing has to be copied
 before. It needs `npm install` and `npx playwright install chromium` once.
+With the same settings and `JOURNEY_DB=name-of-an-empty-database` it uses PostgreSQL.
 
 `offices/tests/lease_cases.json` holds results taken from the sheet
 (`node tests/make-lease-cases.js`), for `offices/lease.py`.
