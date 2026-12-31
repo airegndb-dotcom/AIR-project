@@ -33,6 +33,7 @@ class Reply:
     usage: dict = field(default_factory=lambda: dict(USAGE))
     wait: float = 0  # before the first word
     pause: float = 0  # between the pieces
+    hang: float = 0  # after the first words
     size: int = 20  # letters of a piece
     cut: bool = False  # ends without its last lines
     raw: bytes | None = None  # sent in place of all this
@@ -109,6 +110,8 @@ class Service:
             http.wfile.write(f"event: {event['type']}\ndata: {data}\n\n".encode())
             http.wfile.flush()
             self.sent += 1
+            if event["type"] == "content_block_delta":
+                time.sleep(reply.hang)
             time.sleep(reply.pause)
 
     def _error(self, kind):

@@ -262,7 +262,9 @@ def write(setup, sent, used):
     job = _Job()
     used.requests += 1
     client = _client(setup.key, setup.url)
-    threading.Thread(target=_read, args=(client, sent, job), daemon=True).start()
+    work = threading.Thread(target=_read, args=(client, sent, job), daemon=True)
+    work.name = "assistant"
+    work.start()
     try:
         while True:
             try:

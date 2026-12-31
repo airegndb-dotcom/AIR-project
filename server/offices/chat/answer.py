@@ -287,8 +287,6 @@ class Answer:
             self.found = {k: v for turn in turns for k, v in turn.found.items()}
             self.sources = Sources(self.found)
             first = provider.letters(self._request(True))
-            if first > MAX_IN:
-                raise provider.Failed(provider.TOO_LONG)
             most = limits.worst(self.setup, first, STEP_LETTERS, STEPS + 1)
             self.use = limits.start(self.user, most)
         self.until = time.monotonic() + SECONDS

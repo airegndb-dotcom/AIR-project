@@ -420,6 +420,18 @@ class StopTests(Asking, TransactionTestCase):
         self.assertIn(b"stopped", list(parts)[-1])
         self.assertLess(time.monotonic() - began, 2)
 
+    def test_stop_ends_the_connection_of_a_silent_service(self):
+        """Without waiting for its next word, which may never come."""
+        page, _ = self.start(say("One word, then nothing", pause=0, size=3, hang=20))
+        page.close()
+        until = time.monotonic() + 3
+        while time.monotonic() < until and self.reading():
+            time.sleep(0.02)
+        self.assertFalse(self.reading())
+
+    def reading(self):
+        return [t for t in threading.enumerate() if t.name == "assistant"]
+
     def test_a_few_at_once_and_one_for_each_person(self):
         slow = say("Word by word " * 100, pause=0.03)
         open_pages = [self.start(slow)[0]]
@@ -627,6 +639,7 @@ class WhoTests(Asking, TestCase):
             self.client.get(talk).json()["turns"][0]["text"], "Only for me."
         )
         self.assertIn("SECRET", self.client.get("/chat/").json()["talks"][0]["title"])
+        asked = len(self.service.requests)
         others = [*self.people.values(), self.person("officer", self.other)]
         for person in others:
             if person == self.staff:
@@ -638,6 +651,8 @@ class WhoTests(Asking, TestCase):
                 if not person.is_admin:
                     self.assertEqual(self.client.get("/chat/").json(), {"talks": []})
                     self.fails("lost", talk=end["talk"])
+        # Nothing of it went to the service for somebody else either.
+        self.assertEqual(len(self.service.requests), asked)
         self.assertEqual(ChatTurn.objects.count(), 1)
         for role, address in (("officer", "/history/"), ("officer", "/dashboard/")):
             self.client.force_login(self.people[role])
