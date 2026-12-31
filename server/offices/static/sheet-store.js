@@ -230,7 +230,7 @@
     },
     removeItem(area) {
       area = String(area);
-      if (lists[area]) { if (!adding()) setList(area, []); }
+      if (lists[area]) setList(area, []); // which removes nothing while a backup is restored
       else if (singles[area]) { if (area !== TARGET || !adding()) singles[area].local = null; }
       else delete other[area];
       later();
