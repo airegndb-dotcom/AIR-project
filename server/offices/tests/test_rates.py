@@ -464,11 +464,22 @@ class RateAdminTests(RateBase):
         self.assertContains(page, ORDER, status_code=400)
         self.assertNotContains(page, "Discard this draft?", status_code=400)
         self.assertIsNone(rates.draft())
+        self.assertContains(page, "To keep it as a new draft, press Save", status_code=400)
         # The form shown now can be saved as a new draft, unless there is one again.
         self.assertContains(page, 'name="again"', status_code=400)
         other = rates.new_draft(draft.created_by)
-        page = self.client.post(url, typed | {"again": "1"})
-        self.assertContains(page, "There is another draft now", status_code=400)
+        for again in ({}, {"again": "1"}):
+            page = self.client.post(url, typed | again)
+            name = draft.created_by.display_name
+            for text in (
+                f"There is another draft now, started by {name}.",
+                "Publish or discard that draft first, then press Save draft here.",
+                f'<a href="{self.url("detail", other)}" target="_blank">',
+                'value="2135"',
+                'name="again"',
+            ):
+                self.assertContains(page, text, status_code=400)
+            self.assertNotContains(page, "To keep it as a new draft", status_code=400)
         other.discard(draft.created_by)
         page = self.client.post(url, typed | {"again": "1", "rcc-0-0": "x"})
         self.assertContains(page, "1 of the rates below", status_code=400)

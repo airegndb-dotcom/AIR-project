@@ -290,9 +290,10 @@ def as_uuid(text):
         return None
 
 
-def other_tab(words):
-    """A link to this page as it is saved now. What is typed here stays."""
-    return format_html('<a href="?" target="_blank">{}</a>', words)
+def other_tab(words, rate=None):
+    """A link to this page as it is saved now, or to a rate draft. The typing here stays."""
+    url = reverse("rate_detail", args=[rate]) if rate else "?"
+    return format_html('<a href="{}" target="_blank">{}</a>', url, words)
 
 
 @editor
@@ -1110,14 +1111,25 @@ def rate_detail(request, pk=None):
         valid = form.is_valid()
         typed, wrong = rates.read(request.POST)
         clash = rates.overlapping(form.instance) if valid else None
-        if lost and "again" not in request.POST:
+        draft = rates.draft() if lost else None
+        if draft:
+            form.add_error(
+                None,
+                format_html(
+                    "{} Nothing was saved. There is another draft now, started by {}. What "
+                    "you typed is still below. Publish or discard that draft first, then "
+                    "press Save draft here. {}",
+                    lost,
+                    draft.created_by.display_name,
+                    other_tab("Open that draft in another tab", draft.pk),
+                ),
+            )
+        elif lost and "again" not in request.POST:
             form.add_error(
                 None,
                 f"{lost} Nothing was saved. What you typed is still below. To keep it as "
                 "a new draft, press Save draft.",
             )
-        elif lost and rates.draft():
-            form.add_error(None, "Nothing was saved. There is another draft now.")
         elif not lost and version != str(s.version):
             now = (s.start, s.end, s.reference, s.rates)
             if valid and (*form.cleaned_data.values(), typed) == now:
