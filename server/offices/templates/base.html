@@ -17,6 +17,7 @@
   <nav id="menu" aria-label="Main">
     {% if user.is_admin %}{% navlink "admin_home" "building" "Offices and logins" "admin_" %}
     {% navlink "rate_list" "calculator" "Building rates" "rate_" %}
+    {% navlink "history" "history" "Administrators" %}
     {% else %}{% navlink "dashboard" "layout-dashboard" "Overview" %}
     {% navlink "sheet" "table" "Full sheet" %}
     {% navlink "case_list" "file-text" "Lease register" "case_" %}

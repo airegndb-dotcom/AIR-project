@@ -9,6 +9,8 @@ from datetime import timedelta
 from importlib import import_module
 from io import BytesIO, StringIO
 from pathlib import Path
+from threading import Thread
+from time import sleep
 from urllib.parse import urlencode
 
 from axes.models import AccessAttempt
@@ -17,7 +19,15 @@ from django.conf import settings
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.core.management import CommandError, call_command
-from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.db import connection, transaction
+from django.test import (
+    Client,
+    SimpleTestCase,
+    TestCase,
+    TransactionTestCase,
+    override_settings,
+    skipUnlessDBFeature,
+)
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document
@@ -147,7 +157,7 @@ class AccessTests(Base):
             "officer": (200, 200, 200, 200, 403),
             "staff": (200, 200, 200, 403, 403),
             "viewer": (200, 403, 403, 403, 403),
-            "boss": (403, 403, 403, 403, 200),
+            "boss": (403, 403, 403, 200, 200),
         }
         for name, codes in expected.items():
             self.sign_in(name)
@@ -187,7 +197,8 @@ class AccessTests(Base):
             "sheet sheet_file records record_heirs": office,
             "case_new case_edit preview": {"officer", "staff"},
             "sheet_read sheet_store work_list_save": {"officer", "staff"},
-            "case_status record_status history": {"officer"},
+            "case_status record_status": {"officer"},
+            "history": {"officer", "boss"},
             "admin_home admin_office admin_office_status admin_user": {"boss"},
             "rate_list rate_new rate_built_in rate_detail": {"boss"},
             "rate_publish rate_withdraw rate_discard": {"boss"},
@@ -357,7 +368,7 @@ class AdminPortalTests(Base):
             url = reverse("admin_office_status", args=[office.pk])
             self.client.post(url, {"active": active})
             self.assertEqual(newest(), (boss, said, "", office))
-        self.assertEqual(HistoryEntry.objects.count(), 7)
+        self.assertEqual(HistoryEntry.objects.exclude(office=None).count(), 7)
 
         password = reply.context["password"]
         self.sign_in("newuser", password)
@@ -378,10 +389,51 @@ class AdminPortalTests(Base):
 
     def test_disable_signs_the_person_out(self):
         staff = User.objects.get(username="staff")
+        url = reverse("admin_user", args=[staff.pk])
         self.sign_in("staff")
-        User.objects.filter(pk=staff.pk).update(is_active=False)
-        self.assertEqual(self.client.get(reverse("case_list")).status_code, 302)
-        self.assertEqual(self.sign_in("staff").status_code, 200)
+        theirs, self.client = self.client, Client()
+        self.sign_in("boss")
+        self.client.post(url, {"action": "disable"})
+        staff.refresh_from_db()
+        self.assertFalse(staff.is_active)
+        answer = theirs.get(reverse("case_list"))
+        self.assertRedirects(answer, f"{reverse('login')}?next={reverse('case_list')}")
+        # Enabling the login again does not bring the old window back to life.
+        self.client.post(url, {"action": "enable"})
+        self.assertEqual(theirs.get(reverse("case_list")).status_code, 302)
+        self.client.post(url, {"action": "disable"})
+        refused = self.sign_in("staff")
+        self.assertContains(refused, "the login has been disabled")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_administrators_see_their_own_sign_ins_and_locks(self):
+        for name in ("staff", "boss", "nobody"):
+            for _ in range(7):
+                self.sign_in(name, "wrong")
+        elsewhere = Client(REMOTE_ADDR="192.0.2.7")
+        elsewhere.post(reverse("login"), {"username": "boss", "password": PASSWORD})
+        new = {"new_password1": PASSWORD + "2", "new_password2": PASSWORD + "2"}
+        elsewhere.post(reverse("password_change"), {"old_password": PASSWORD} | new)
+        call_command("create_admin", "boss", stdout=StringIO())
+        entries = HistoryEntry.objects.order_by("pk").values_list("who", "action")
+        done = ["Sign-in locked", "Signed in", "Changed own password"]
+        done += ["Password set on the server"]
+        self.assertEqual(
+            list(entries),
+            [("staff (staff)", done[0])] + [("boss (boss)", text) for text in done],
+        )
+        self.sign_in("officer")
+        page = self.client.get(reverse("history"))
+        self.assertContains(page, "staff (staff)")
+        self.assertNotContains(page, "boss (boss)")
+        User.objects.filter(username="boss").update(must_change_password=False)
+        self.client.force_login(
+            User.objects.get(username="boss"), "django.contrib.auth.backends.ModelBackend"
+        )
+        page = self.client.get(reverse("history"))
+        for text in done:
+            self.assertContains(page, f"<b>{text}</b>", count=1)
+        self.assertNotContains(page, "staff (staff)")
 
     def test_create_admin_command(self):
         out = StringIO()
@@ -392,6 +444,115 @@ class AdminPortalTests(Base):
             reverse("home"),
             fetch_redirect_response=False,
         )
+
+
+@skipUnlessDBFeature("has_select_for_update")  # SQLite allows one writer at a time
+class SameMomentTests(TransactionTestCase):
+    """Something is done to a login while another request about it waits for the row."""
+
+    def setUp(self):
+        self.office = Office.objects.create(name="Office A")
+        people = [("boss", None, "admin"), ("staff", self.office, "staff")]
+        for name, office, role in people:
+            user = User(username=name, office=office, role=role)
+            user.must_change_password = False
+            user.set_password(PASSWORD)
+            user.save()
+        self.staff = user
+
+    def browser(self, name="staff"):
+        client = Client()
+        client.force_login(
+            User.objects.get(username=name), "django.contrib.auth.backends.ModelBackend"
+        )
+        return client
+
+    def while_waiting(self, posts, change, row=None):
+        """Sends every (client, url, data) and calls `change` when all of them wait."""
+        answers, row = [], row or self.staff
+
+        def send(client, url, data):
+            answers.append(client.post(url, data))
+            connection.close()
+
+        with transaction.atomic():
+            type(row).objects.select_for_update(no_key=True).get(pk=row.pk)
+            threads = [Thread(target=send, args=post) for post in posts]
+            for thread in threads:
+                thread.start()
+            waiting = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'"
+            waiting += " AND datname = current_database()"
+            for _ in range(100):
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_stat_clear_snapshot()")
+                    if cursor.execute(waiting).fetchone()[0] >= len(posts):
+                        break
+                sleep(0.05)
+            else:
+                self.fail("The requests did not wait for the row.")
+            change()
+        for thread in threads:
+            thread.join()
+        self.staff.refresh_from_db()
+        return answers
+
+    def new_password(self, old=PASSWORD):
+        new = {"new_password1": PASSWORD + "2", "new_password2": PASSWORD + "2"}
+        return reverse("password_change"), {"old_password": old} | new
+
+    def test_a_new_password_does_not_undo_what_an_administrator_did(self):
+        def disable():
+            User.objects.filter(pk=self.staff.pk).update(is_active=False)
+
+        def reset():
+            self.staff.set_password("Temporary-1234")
+            self.staff.save()
+
+        for change in (disable, reset):
+            with self.subTest(change.__name__):
+                self.staff.is_active = True
+                self.staff.set_password(PASSWORD)
+                self.staff.save()
+                post = (self.browser(), *self.new_password())
+                [answer] = self.while_waiting([post], change)
+                self.assertRedirects(
+                    answer, reverse("login"), fetch_redirect_response=False
+                )
+                self.assertEqual(self.staff.is_active, change is reset)
+                self.assertFalse(self.staff.check_password(PASSWORD + "2"))
+        self.assertFalse(HistoryEntry.objects.exists())
+
+    def test_two_administrators_do_not_undo_each_other(self):
+        url = reverse("admin_user", args=[self.staff.pk])
+
+        def disable():
+            User.objects.filter(pk=self.staff.pk).update(is_active=False)
+
+        post = (self.browser("boss"), url, {"action": "password"})
+        [answer] = self.while_waiting([post], disable)
+        self.assertFalse(self.staff.is_active)
+        self.assertTrue(self.staff.check_password(answer.context["password"]))
+
+    def test_an_office_is_closed_after_a_change_that_came_first(self):
+        def rename():
+            Office.objects.filter(pk=self.office.pk).update(name="Renamed")
+
+        url = reverse("admin_office_status", args=[self.office.pk])
+        self.while_waiting(
+            [(self.browser("boss"), url, {"active": "0"})], rename, self.office
+        )
+        self.office.refresh_from_db()
+        self.assertEqual((self.office.name, self.office.active), ("Renamed", False))
+
+    def test_tries_at_the_same_moment_are_all_counted(self):
+        one, two = self.browser(), self.browser()
+        posts = [(one if i % 2 else two, *self.new_password("wrong")) for i in range(8)]
+        answers = self.while_waiting(posts, lambda: None)
+        shown = [a for a in answers if a.status_code == 200]
+        self.assertEqual(len(shown), 4)
+        for browser in (one, two):
+            self.assertEqual(browser.get(reverse("home")).url, "/login/?next=/")
+        self.assertEqual(self.staff.wrong_passwords, 0)
 
 
 class DemoTests(TestCase):
@@ -915,6 +1076,27 @@ class SessionTests(Base):
             answer = self.client.post(reverse("password_change"), form)
         self.assertRedirects(answer, reverse("login"))
         self.assertEqual(self.client.get(reverse("case_list")).status_code, 302)
+
+    def test_a_second_browser_gives_no_more_tries(self):
+        wrong = {"old_password": "wrong", "new_password1": "x", "new_password2": "x"}
+        browsers = [Client(), Client()]
+        for browser in browsers:
+            browser.post(reverse("login"), {"username": "staff", "password": PASSWORD})
+        answers = [
+            browsers[i % 2].post(reverse("password_change"), wrong) for i in range(5)
+        ]
+        self.assertEqual([a.status_code for a in answers], [200] * 4 + [302])
+        for browser in browsers:  # both are signed out
+            self.assertEqual(browser.get(reverse("case_list")).status_code, 302)
+        # Then it starts again: one slip is no reason to be signed out.
+        self.sign_in("staff")
+        answer = self.client.post(reverse("password_change"), wrong)
+        self.assertEqual(answer.status_code, 200)
+
+    def test_page_titles_name_nobody(self):
+        self.sign_in("boss")
+        page = self.client.get(reverse("admin_office", args=[self.a.pk]))
+        self.assertContains(page, "<title>Office</title>")
 
     def test_control_characters_do_not_break_the_report(self):
         case = self.make()
