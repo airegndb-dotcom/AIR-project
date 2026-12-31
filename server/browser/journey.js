@@ -268,7 +268,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     seen = await upload(toNew, 'new.txt', deed('TP/100000023/2026')); await staff.saved();
     ok('a file fills in a new row', await field(staff, 'tp') === 'TP/100000023/2026' && await field(staff, 'village') === 'Samplevakkam' && (await rowsOf(staff)).length === 2, [seen, await rowsOf(staff)]);
     let refusals = 2;
-    await staff.page.route('**/sheet/read/', route => refusals-- > 0 ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Busy"}' }) : route.continue());
+    await staff.page.route('**/sheet/read/', route => refusals-- > 0 ? route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"Busy"}' }) : route.continue());
     const waits = staff.frame.waitForFunction(() => /Waiting for another file to finish/.test(document.getElementById('upPanel').textContent) && !!document.getElementById('upCancel'));
     seen = await upload(toNew, 'waits.txt', 'Nothing of use here.'); await waits;
     ok('a file waits for another one and is then read by itself', refusals === -1 && /no row was added/.test(seen) && !await staff.frame.isVisible('#upCancel'), [seen, refusals]);
@@ -276,6 +276,10 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const cancelled = staff.frame.click('#upCancel');
     seen = await upload(toNew, 'cancelled.txt', deed('TP/100000098/2026')); await cancelled;
     ok('a waiting file can be cancelled', /Cancelled\. This file was not read/.test(seen) && (await rowsOf(staff)).length === 2, [seen, await rowsOf(staff)]);
+    await staff.page.unroute('**/sheet/read/');
+    await staff.page.route('**/sheet/read/', route => route.fulfill({ status: 503, contentType: 'text/html', body: '' }));
+    seen = await upload(toNew, 'restart.txt', deed('TP/100000097/2026'));
+    ok('a file sent while the server restarts says what to do', /The server is not ready\. Try again in a minute/.test(seen) && (await rowsOf(staff)).length === 2, [seen, await rowsOf(staff)]);
     await staff.page.unroute('**/sheet/read/');
     seen = await upload(toRow('TP/100000021'), 'same.txt', deed('TP/100000021/2026'));
     ok('a file fills in only the empty fields of a row', await field(staff, 'sno') === '45/2A' && await field(staff, 'village') === 'Staff village' && /row has “Staff village”, file has “Samplevakkam”/.test(seen), [seen, await field(staff, 'sno'), await field(staff, 'village')]);
@@ -486,9 +490,49 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/);
     ok('there is one question, not two', questions === 1, questions);
     await page.goto(site + '/lease/new/'); await page.fill('[name=lessor]', 'Typed before Back'); stay = false; await page.goBack(); await page.goForward();
-    const back1 = await page.inputValue('[name=lessor]'); await page.click('#menu a:has-text("Records")');
-    ok('text that comes back with Forward is not lost either', questions === 2 && back1 === 'Typed before Back' && await dialog.count() === 1, [questions, back1]);
-    await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/); await page.goto(site + '/lease/new/');
+    ok('Back asks first, and then the form is empty as a whole', questions === 2 && await page.inputValue('[name=lessor]') === '', questions);
+    // Back never fills a form by halves: names and dates without the rent would give a wrong duty.
+    {
+      const shown = () => page.evaluate(() => ({ typed: [...document.querySelectorAll('#lease [name]:not([type=hidden])')].filter(x => x.type !== 'select-one').map(x => x.value).join('|'), figures: (document.querySelector('#result .stats .main b') || document.querySelector('#result p')).textContent, unsaved: 'unsaved' in document.getElementById('lease').dataset }));
+      const settled = async () => { await page.waitForLoadState(); await page.waitForTimeout(900); return shown(); };
+      const typeAll = async rent => {
+        for (const [k, v] of Object.entries({ lessor: 'Back Lessor', lessee: 'Back Lessee', start_date: '2026-04-01', end_date: '2029-03-31', monthly_rent: rent })) await page.fill(`[name=${k}]`, v);
+        await page.click('#add-pay'); await page.locator('[name=pay_amount]').last().fill('1,00,000/-'); await page.waitForTimeout(900);
+      };
+      const leases = async () => { const other = await staff.context.newPage(); await other.goto(site + '/lease/?q=Back+Lessor'); const n = await other.locator('td.lead a').count(); await other.close(); return n; };
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      await page.goto(site + '/records/'); await page.goto(site + '/lease/new/'); const empty = await settled();
+      const filled = { }; await typeAll('25000'); Object.assign(filled, await shown());
+      await page.reload(); ok('after Reload the form is empty', same(await settled(), empty), await shown());
+      await typeAll('25000'); await page.click('#menu a:has-text("Records")'); await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/);
+      await page.goBack(); ok('after Discard and Back the form is empty', same(await settled(), empty), await shown());
+      // Typed on a slow line, before the script has come.
+      await page.route('**/app.js', async r => { await new Promise(d => setTimeout(d, 1500)); await r.continue(); });
+      page.goto(site + '/lease/new/', { waitUntil: 'commit' }); await page.waitForURL(/new/, { waitUntil: 'commit' }); await page.fill('[name=lessor]', 'Early'); await page.waitForLoadState(); await page.waitForTimeout(600); await page.unroute('**/app.js');
+      ok('text typed before the script is there is kept, and leaving asks', await page.inputValue('[name=lessor]') === 'Early' && (await shown()).unsaved, await shown());
+      await page.fill('[name=lessor]', '');
+      // Refused once, then saved: Back must not end at the browser's "send again?" page.
+      await typeAll('x'); await page.click('text="Save calculation"'); await page.waitForSelector('.errors'); await page.fill('[name=monthly_rent]', '25000');
+      await page.click('text="Save calculation"'); await page.waitForURL(/lease\/\d+\/$/); const lease = page.url();
+      await page.goBack(); ok('after Save and Back a new form is empty', /new/.test(page.url()) && same(await settled(), empty) && filled.figures !== empty.figures, await shown());
+      await page.click('text="Save calculation"'); await page.waitForSelector('.errors');
+      ok('and Save there makes no second lease', await leases() === 1);
+      // A browser that fills the boxes by itself, whatever the page asks.
+      await page.goto(lease); await page.goto(lease + 'edit/'); const stored = await settled();
+      await page.addInitScript(() => { if (performance.getEntriesByType('navigation')[0].type === 'back_forward') document.addEventListener('DOMContentLoaded', () => { const x = document.querySelector('[name=end_date]'); if (x) x.value = '2031-03-31'; }); });
+      await typeAll('31000'); await page.click('text="Save calculation"'); await page.waitForURL(lease); await page.goBack();
+      const now1 = await settled(); ok('after Save and Back an edited lease is complete as saved', /31000/.test(now1.typed) && /2029-03-31/.test(now1.typed) && now1.typed.split('100000').length === 3 && !now1.unsaved && now1.figures !== stored.figures, now1);
+      await page.fill('[name=lessee]', 'Left by a link'); await page.click('.savebar a'); await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(lease); await page.goBack();
+      ok('after a link and Back it is as saved too', same(await settled(), now1), await shown());
+      await page.click('text="Save calculation"'); await page.waitForURL(lease); ok('and Save changes nothing', await leases() === 1 && /31,000/.test(await page.textContent('main')));
+      // A page that the browser kept as it was is loaded again.
+      await page.goto(lease + 'edit/'); await settled(); await page.evaluate(() => { document.querySelector('[name=lessor]').value = 'Kept'; document.getElementById('lease').dataset.unsaved = ''; });
+      await Promise.all([page.waitForNavigation(), page.evaluate(() => { dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); })]);
+      ok('a page kept by the browser is loaded again without a question', same(await settled(), now1) && questions === 4, [questions, await shown()]);
+      await page.fill('[name=car_count]', '5'); await page.click('text="Save calculation"'); await page.waitForURL(lease); await page.emulateMedia({ media: 'print' });
+      ok('a warning is printed too, a message that something was saved is not', await page.isVisible('.msg.warn') && !await page.isVisible('.msg.success') && await page.locator('.msg').count() === 2); await page.emulateMedia({ media: null });
+    }
+    questions = 2; await page.goto(site + '/lease/new/');
     await page.fill('[name=lessor]', 'Typed before signing out'); await page.fill('[name=lessee]', 'Sample Lessee');
     await page.fill('[name=start_date]', '2026-04-01'); await page.fill('[name=end_date]', '2029-03-31'); await page.fill('[name=monthly_rent]', '10000');
     await page.click('.savebar a');
@@ -509,8 +553,12 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await page.click('#add-pay'); await page.fill('[name=pay_amount]', '1,00,000/-');
     ok('a deposit written as 1,00,000/- counts', await until('₹ 1,00,000'), await figures());
     await page.fill('[name=pay_amount]', '1,5');
+    const under = (box, part) => page.$eval(box, (b, part) => { const n = document.getElementById(b.getAttribute('aria-describedby')); return n ? [n.textContent.trim(), b.closest(part).contains(n) && n.checkVisibility()] : null; }, part);
     ok('one that is not clear is named, and the old figures go', await until('Payment 1: This cannot be read') && !/Total payable/.test(await page.textContent('.side')) && await page.getAttribute('#pay-1', 'aria-invalid') === 'true', await figures());
-    await page.click('text="Save calculation"'); await page.waitForSelector('.errors');
+    const NO = 'This cannot be read as a number. Write it like 100000, 1,00,000 or 2500.50.'; let words = await under('#pay-1', '.pay'); ok('the words stand at the payment', words?.[0] === NO && words[1], words);
+    await page.fill('#id_monthly_rent', '1.00.000'); await until('Monthly rent (₹): This cannot'); words = await under('#id_monthly_rent', '.field'); ok('and under the rent box', words?.[0] === NO && words[1], words);
+    await page.fill('#id_monthly_rent', '25,000'); await page.waitForFunction(() => !document.getElementById('id_monthly_rent').hasAttribute('aria-invalid')); ok('they go when it is corrected', await under('#id_monthly_rent', '.field').catch(() => null) === null && !await page.$('.field .err'), await page.$eval('#id_monthly_rent', b => b.closest('.field').outerHTML));
+    await page.click('text="Save calculation"'); await page.waitForSelector('.errors'); words = await under('#pay-1', '.pay'); ok('the refused form says it at the payment too', words?.[0] === NO && words[1], words);
     ok('saving is refused and the text stays', await page.inputValue('#pay-1') === '1,5' && /Payment 1/.test(await page.textContent('.errors')));
     await page.fill('#pay-1', 'Rs. 1,00,000'); await until('Rent by year'); await page.fill('[name=end_date]', '');
     ok('without the end date no old figures stay beside Save', await until('Enter the start date') && !/Total payable/.test(await page.textContent('.side')), await figures());

@@ -28,7 +28,7 @@
     <div class="drop">
       <p><b>{{ user.display_name }}</b><br><small>{{ user.username }} · {{ user.role|title }}</small></p>
       <a href="{% url 'password_change' %}">{% icon "key" %}Change password</a>
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>{% icon "logout" %}Sign out</button></form>
+      <form autocomplete="off" method="post" action="{% url 'logout' %}">{% csrf_token %}<button>{% icon "logout" %}Sign out</button></form>
     </div>
   </details>
 </header>

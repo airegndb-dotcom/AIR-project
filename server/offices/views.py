@@ -10,7 +10,7 @@ from axes.utils import reset
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
-from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView
 from django.contrib.sessions.models import Session
 from django.core.exceptions import (
     PermissionDenied,
@@ -162,6 +162,14 @@ class SignIn(LoginView):
         return response
 
 
+class SignOut(LogoutView):
+    http_method_names = ["get", "post"]
+
+    def get(self, request):
+        """Typed, or kept by the browser. Only the button signs out."""
+        return redirect("home")
+
+
 class ChangePassword(PasswordChangeView):
     form_class = NewPasswordForm
     success_url = reverse_lazy("home")
@@ -290,9 +298,10 @@ def as_uuid(text):
         return None
 
 
-def other_tab(words):
-    """A link to this page as it is saved now. What is typed here stays."""
-    return format_html('<a href="?" target="_blank">{}</a>', words)
+def other_tab(words, rate=None):
+    """A link to this page as it is saved now, or to a rate draft. The typing here stays."""
+    url = reverse("rate_detail", args=[rate]) if rate else "?"
+    return format_html('<a href="{}" target="_blank">{}</a>', url, words)
 
 
 @editor
@@ -912,7 +921,8 @@ def sheet_read(request):
         who = request.user.office_id, request.user.pk
         text, notes, fields = reader.read(file.name, file.read(), who)
     except reader.Busy as error:
-        return JsonResponse({"error": str(error)}, status=503)
+        # Not 503: every waiting file would be in the log as an error.
+        return JsonResponse({"error": str(error)}, status=429)
     except reader.ReadError as error:
         return JsonResponse({"error": str(error)}, status=400)
     return JsonResponse({"fields": fields, "notes": notes, "text": text[:50000]})
@@ -1110,14 +1120,25 @@ def rate_detail(request, pk=None):
         valid = form.is_valid()
         typed, wrong = rates.read(request.POST)
         clash = rates.overlapping(form.instance) if valid else None
-        if lost and "again" not in request.POST:
+        draft = rates.draft() if lost else None
+        if draft:
+            form.add_error(
+                None,
+                format_html(
+                    "{} Nothing was saved. There is another draft now, started by {}. What "
+                    "you typed is still below. Publish or discard that draft first, then "
+                    "press Save draft here. {}",
+                    lost,
+                    draft.created_by.display_name,
+                    other_tab("Open that draft in another tab", draft.pk),
+                ),
+            )
+        elif lost and "again" not in request.POST:
             form.add_error(
                 None,
                 f"{lost} Nothing was saved. What you typed is still below. To keep it as "
                 "a new draft, press Save draft.",
             )
-        elif lost and rates.draft():
-            form.add_error(None, "Nothing was saved. There is another draft now.")
         elif not lost and version != str(s.version):
             now = (s.start, s.end, s.reference, s.rates)
             if valid and (*form.cleaned_data.values(), typed) == now:

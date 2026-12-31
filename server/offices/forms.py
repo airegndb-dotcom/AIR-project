@@ -53,10 +53,12 @@ def short(label):
 class NewPasswordForm(PasswordChangeForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["old_password"].label = "Current password"
+        # The first one was given to them by an administrator.
+        kind = "temporary" if self.user.must_change_password else "current"
+        self.fields["old_password"].label = f"{kind.capitalize()} password"
         self.fields["new_password2"].label = "New password again"
         self.fields["new_password2"].help_text = "Type the new password again."
-        ask(self, old_password="your current password", new_password1="a new password")
+        ask(self, old_password=f"your {kind} password", new_password1="a new password")
 
     def validate_password_for_user(self, user, password_field_name=None):
         # A weak password is explained at the first box, where it has to be changed.
@@ -99,7 +101,7 @@ class NumberField(forms.FloatField):
             min_value=minimum,
             max_value=maximum,
             error_messages=limits(minimum, maximum),
-            widget=PlainNumber(attrs={"inputmode": "decimal", "autocomplete": "off"}),
+            widget=PlainNumber(attrs={"inputmode": "decimal"}),
             **kwargs,
         )
 
@@ -169,7 +171,7 @@ class LeaseInputsForm(forms.Form):
             kinds, typed = data.getlist("pay_type"), data.getlist("pay_amount")
             payments = zip_longest(kinds, typed, fillvalue="")
         self.payment_rows = [
-            {"kind": kind, "amount": plain(amount), "wrong": False}
+            {"kind": kind, "amount": plain(amount), "wrong": ""}
             for kind, amount in payments
         ]
 
@@ -202,7 +204,7 @@ class LeaseInputsForm(forms.Form):
                     raise ValidationError("Choose the payment type.")
                 payments.append([row["kind"], field.clean(row["amount"])])
             except ValidationError as error:
-                row["wrong"] = True
+                row["wrong"] = error.messages[0]
                 text = '<a href="#pay-{}">Payment {}: {}</a>'
                 self.add_error(None, format_html(text, place, place, error.messages[0]))
         return data
@@ -224,11 +226,13 @@ def to_know(data):
         for name, why in notes
         if data[name]
     ]
-    if data["escalation"] and data["esc_unit"] == "month" and data["esc_interval"] % 12:
+    # Before whole numbers were asked for, "every 1.5 years" could be saved.
+    whole = 12 if data["esc_unit"] == "month" else 1
+    if data["escalation"] and data["esc_interval"] % whole:
         years = every_years(data)
         said.append(
             f"The rent goes up at the start of a lease year only, so an increase every "
-            f"{quantity(data['esc_interval'])} months counts as every "
+            f"{quantity(data['esc_interval'])} {data['esc_unit']}s counts as every "
             + ("year." if years == 1 else f"{years} years.")
         )
     return said

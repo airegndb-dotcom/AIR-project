@@ -1,7 +1,9 @@
+import contextlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import tracemalloc
 import zipfile
@@ -241,6 +243,43 @@ class DeedTests(SimpleTestCase):
             "Hectares 0-12-50",
             "2½ grounds",
             "1/2 acre",
+            "Acre 1.52 cents",
+            "Acres 2.40 cents",
+            "Ac. 0.47 cents",
+            "Ac. 3-25 cents",
+            "Acre 3 cents 25",
+            "Acre 0.52",
+            "2 Ac 14 cents",
+            "ஏக்கர் 1.52 சென்ட்",
+            "ஏக்கர் 1 சென்ட் 52",
+            "1 ஏக்கர் 52 செண்டு",
+            "ஏக்கர் 0.47",
+            "ஹெக்டேர் 0.40.5 ஏர்ஸ்",
+            "Hec. 0.20.50 Ares",
+            "0 Hectare 20.5 Ares",
+            "0.20.50 Ares",
+            "H.0.20.50",
+            "2 Grounds and400 Sq.ft",
+            "3 grounds 5 kuzhi",
+            "1200 S.Ft",
+            "200 sq.yards",
+            "2400 சதுரடி",
+            "2400 ச.அடி",
+            "1 கிரவுண்ட் 300 சதுரடி",
+            "1 கிரவுண்டு 300 சதுர அடி",
+            "1 கிரௌண்ட் 300 சது. அடி",
+            "1 கிரவுண்டும் 300 சதுர அடியும்",
+            "2 ஏக்கரும் 5 சென்டும்",
+            "2 ஏக்கர் 5 சென்ட்டு",
+            "5 ஸெண்ட்",
+            "150 சதுர மீ",
+            "150 சதுர மீட்டர்",
+            "2 maa 30 kuzhi",
+            "3 maa and 25 kuzhi",
+            "5 ma 20 kuli",
+            "1 veli 3 maa 30 kuzhi",
+            "2 மா 40 குழி",
+            "1 வேலி 3 மா 20 குழி",
         ]:
             with self.subTest(written=written):
                 fields, _ = find_details(f"Extent: {written}, land")
@@ -249,6 +288,220 @@ class DeedTests(SimpleTestCase):
         fields, notes = find_details("SCHEDULE\nExtent 200 sq. yards (1800 sq.ft)")
         self.assertEqual(fields["extent"], "200 sq. yards")
         self.assertEqual(notes, [])
+
+    def test_a_part_of_an_extent_is_never_the_extent(self):
+        for written in [
+            "1 , 350 sq.ft",
+            "1, 350 sq.ft",
+            "1 350 sq.ft",
+            "l,200 sq.ft",
+            "one acre 52 cents",
+            "two grounds and 400 sq.ft",
+            "1200 sq.ft 5 cents",
+            "1.10.5 acre 20 cents",
+            "1 , 200 சதுர அடி",
+        ]:
+            with self.subTest(written=written):
+                text = f"SCHEDULE\nBar Village, extent {written}\n"
+                fields, notes = find_details(text)
+                self.assertNotIn("extent", fields)
+                self.assertIn(f"extent {written}", notes[-1])
+        # These are whole.
+        for written in ["Plot No. 7, 600 sq.ft", "Door No. 12, 1200 sq.ft", "S.No. 5/2, 5 cents"]:
+            fields, _ = find_details(f"SCHEDULE\n{written}\n")
+            self.assertEqual(fields["extent"], written.split(", ")[1])
+
+    def test_figures_that_are_not_the_extent(self):
+        for text, extent in [
+            ("built up area of 3,400 sq.ft along with car parking of 500 sq.ft", None),
+            ("Rs. 4,500 per 1 sq.ft", None),
+            ("the total extent of 2,400 sq.ft in all; out of the total extent of 9 cents", "2,400 sq.ft"),
+            ("land, out of a total extent of 9,600 sq.ft, 480 sq.ft", "480 sq.ft"),
+            ("2,400 sq.ft, of which 1,200 sq.ft is sold", "1,200 sq.ft"),
+            ("1.10 acres and 0.75 acre, total 1.85 acres", "1.85 acres"),
+        ]:
+            with self.subTest(text=text):
+                fields, _ = find_details(f"SCHEDULE\n{text}\n")
+                self.assertEqual(fields.get("extent"), extent)
+
+    def test_a_schedule_that_was_wrong_is_not_read(self):
+        wrong = "Survey No. 9/1, Home Village, extent 900 sq.ft"
+        right = "Survey No. 9/7, Other Village, extent 990 sq.ft"
+        for word in ("wrong", "incorrect", "original", "earlier"):
+            with self.subTest(word=word):
+                fields, notes = find_details(
+                    f"SCHEDULE OF PROPERTY (as in the {word} deed)\n{wrong}\n"
+                    f"CORRECT SCHEDULE OF PROPERTY\n{right}\n"
+                )
+                self.assertEqual(fields["sno"], "9/7")
+                self.assertEqual(fields["village"], "Other")
+                self.assertEqual(notes, [])
+
+    def test_every_property_of_a_schedule(self):
+        beside = "Bounded on the North by S.No. 7/1, South by S.No. 7/2, West by S.No. 7/3"
+        for first, second in [
+            ("Item No. 1\nIn", "Item No. 2\nIn"),
+            ("Item 1:", "Item 2:"),
+            ("1. In", "2. In"),
+            ("In", "In"),
+        ]:
+            with self.subTest(first=first):
+                fields, notes = find_details(
+                    f"SCHEDULE OF PROPERTY\n{first} Bar Village, Survey No. 45/2, 5 cents\n"
+                    f"{beside}\n{second} Foo Village, Survey No. 51/4, 6 cents\n{beside}\n"
+                )
+                self.assertEqual(fields["sno"], "45/2")
+                for words in ["Bar, Foo.", "45/2, 51/4.", "5 cents, 6 cents."]:
+                    self.assertIn(words, " ".join(notes))
+                self.assertIn("more than one property", notes[0])
+        _, notes = find_details(
+            "சொத்து விவரம்\nஇனம் 1\nசர்வே எண் 1/2\nவடக்கு: சர்வே எண் 7/1\n"
+            "இனம் 2\nசர்வே எண் 3/4\nவடக்கு: சர்வே எண் 7/2\n"
+        )
+        self.assertIn("1/2, 3/4.", " ".join(notes))
+        # The total is the land of all the numbers.
+        fields, _ = find_details(
+            "SCHEDULE\nS.No. 5/1 - 2 cents\nS.No. 5/2 - 3 cents\nTotal extent 5 cents\n"
+        )
+        self.assertEqual((fields["sno"], fields["extent"]), ("5/1, 5/2", "5 cents"))
+
+    def look(self, text):
+        fields, notes = find_details(f"SCHEDULE\nBar Village, {text}\n")
+        return fields, " ".join(notes)
+
+    def test_a_list_of_survey_numbers_is_whole(self):
+        for written in [
+            "45/2(Part), 45/3(Part)",
+            "45/2 part and 45/3 part",
+            "45/2 (pt) & 46/1 pt",
+            "45/2A & 2B",
+            "45/2A, 2B",
+            "45/2A, 45/2B, 2C",
+            "45/1A, 1B and 1C",
+            "45/1A1, 1A2, 1B",
+            "45 part and 46 part",
+            "45/2, 45/3, and 45/4",
+            "45/2A பகுதி, 2B மற்றும் 2C",
+            "45/2அ, 45/2ஆ",
+        ]:
+            for label, end in [
+                ("Survey Nos.", ", extent 5 cents"),
+                ("சர்வே எண்கள்", ", 5 சென்ட்"),
+                ("T.S. No.", "; 5 cents"),
+            ]:
+                with self.subTest(written=written, label=label):
+                    fields, notes = self.look(f"{label} {written}{end}")
+                    name = "ts" if label == "T.S. No." else "sno"
+                    self.assertEqual((fields[name], notes), (written, ""))
+                    self.assertTrue(fields["extent"].startswith("5 "))
+        # The last number of a list is not the beginning of the extent.
+        fields, _ = self.look("Survey Nos. 12/3A, 3B and 13, 2 acres 5 cents")
+        self.assertEqual((fields["sno"], fields["extent"]), ("12/3A, 3B and 13", "2 acres 5 cents"))
+        self.assertEqual(self.look("சர்வே எண் 45/2ல் 5 சென்ட்")[0]["sno"], "45/2")
+
+    def test_a_list_that_goes_on_is_always_named(self):
+        for text, value, title in [
+            ("Survey No. 45/2 or 45/3", ("sno", "45/2"), "Survey No."),
+            ("Survey No. 45/2; 45/3", ("sno", "45/2"), "Survey No."),
+            ("Survey No. 45/2 + 45/3", ("sno", "45/2"), "Survey No."),
+            ("Survey No. 45/2, 12, Main Road", ("sno", "45/2"), "Survey No."),
+            ("Survey No. 45/2, 12B, Main Road", ("sno", "45/2"), "Survey No."),
+            ("Survey No. 45/2 and others", ("sno", "45/2"), "Survey No."),
+            ("Survey No. 45/2A and B", ("sno", "45/2A"), "Survey No."),
+            ("Survey No. 45/2A,B", ("sno", "45/2A"), "Survey No."),
+            ("S.No. 45/2 (5 cents), 45/3 (6 cents)", ("sno", "45/2"), "Survey No."),
+            ("S.No. 45/2 and S.No. 46", ("sno", "45/2"), "Survey No."),
+            ("S.No. 45/2, 10 cents and in 45/3, 9 cents", ("sno", "45/2"), "Survey No."),
+            ("சர்வே எண் 45/2 அல்லது 45/3", ("sno", "45/2"), "Survey No."),
+            ("T.S. No. 12 or 13", ("ts", "12"), "T.S. No."),
+            ("Flat Nos. 4 & 5", ("floor", "Flat No. 4"), "flats"),
+            ("Flat Nos. G1 and G2", ("floor", "Flat No. G1"), "flats"),
+            ("Document No. 5/2011, 6/2011 and 7", ("pr", "5/2011, 6/2011"), "earlier documents"),
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(text)
+                self.assertEqual(fields[value[0]], value[1])
+                self.assertIn(f"The list of the {title} may go on, so check it.", notes)
+        for text in [
+            "5 cents",
+            "1,200 sq.ft",
+            "1 1/2 grounds",
+            "0.12.50 hectare",
+            "2nd Street",
+            "30 feet road",
+            "1/2 share in 5 cents",
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(f"Survey No. 45/2, {text}")
+                self.assertEqual(fields["sno"], "45/2")
+                self.assertNotIn("may go on", notes)
+        fields, notes = self.look("Document No. 5/2011 and No. 6/2011")
+        self.assertEqual((fields["pr"], notes), ("5/2011, 6/2011", ""))
+        self.assertNotIn("sno", self.look("S.No. 45/2(1), 5 cents")[0])
+
+    def test_a_share_of_the_land_is_named(self):
+        note = "Only a share of this land is dealt with, so check the extent."
+        for text, extent in [
+            ("undivided half share in 2400 sq.ft", "2400 sq.ft"),
+            ("1/4 share in 88 cents", "88 cents"),
+            ("50% share of 88 cents", "88 cents"),
+            ("10 cents of land, my undivided 1/3rd share therein", "10 cents"),
+            ("10 சென்ட் நிலத்தில் பிரிபடாத 1/2 பாகம்", "10 சென்ட்"),
+            ("10 சென்ட் நிலத்தில் மூன்றில் ஒரு பங்கு", "10 சென்ட்"),
+            ("10 சென்ட் நிலத்தில் சரிபாதி", "10 சென்ட்"),
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(f"S.No. 5/1, {text}")
+                self.assertEqual((fields["sno"], fields["extent"]), ("5/1", extent))
+                self.assertIn(note, notes)
+        _, notes = find_details(
+            "RELEASE DEED\nThe Releasor gives up the undivided 1/4th share.\n"
+            "SCHEDULE\nS.No. 5/1, 5 cents\n"
+        )
+        self.assertEqual(notes, [note])
+        for text, extent in [  # the extent is itself the share, or there is none
+            ("undivided share of 480 sq.ft out of 9600 sq.ft", "480 sq.ft"),
+            ("480 sq.ft undivided share in 9600 sq.ft", "480 sq.ft"),
+            ("one-fifth undivided share of 2400 sq.ft, being 480 sq.ft", "480 sq.ft"),
+            ("1/20th undivided share measuring 480 sq.ft out of 9600 sq.ft", "480 sq.ft"),
+            ("5 cents with a 1/3 share in the common well", "5 cents"),
+            ("5 சென்ட், கிணற்றில் 1/4 பங்கு", "5 சென்ட்"),
+            ("S.No. 45/2 part of the village, 5 cents", "5 cents"),
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(text)
+                self.assertEqual(fields["extent"], extent)
+                self.assertNotIn(note, notes)
+
+    def test_what_is_left_after_a_part_was_sold(self):
+        for text, extent in [
+            ("50 cents of which 10 cents were already sold", "50 cents"),
+            ("50 cents, already sold 10 cents and the balance 40 cents", "40 cents"),
+            ("40 cents, after 15 cents gifted to the Panchayat, the balance 25 cents", "25 cents"),
+            ("3600 sq.ft, already gifted 1200 sq.ft, the remaining 2400 sq.ft", "2400 sq.ft"),
+            ("20 cents, the remaining 30 cents are retained by the Vendor", "20 cents"),
+            ("5 cents with a right in the 200 sq.ft passage", "5 cents"),
+            ("50 சென்டில் ஏற்கனவே விற்ற 20 சென்ட் போக மீதி 30 சென்ட்", "30 சென்ட்"),
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(text)
+                self.assertEqual(fields["extent"], extent)
+                self.assertIn("More than one extent", notes)
+
+    def test_an_old_survey_number_beside_a_town_survey_number(self):
+        fields, notes = self.look("T.S. No. 77, Old Survey No. 5/1")
+        self.assertEqual((fields["ts"], fields["sno"], notes), ("77", "5/1", ""))
+        self.assertIn("Only an old", self.look("Old Survey No. 5/1")[1])
+
+    def test_other_ways_to_name_an_earlier_deed(self):
+        for text in [
+            "Sale Deed No. 3902/2016",
+            "Partition Deed No. 3902/2016",
+            "document 3902 of 2016",
+            "3902/2016 ஆவண எண்",
+            "2016 ஆம் ஆண்டு 3902 ஆம் எண்",
+        ]:
+            self.assertEqual(find_details(text)[0].get("pr"), "3902/2016", text)
 
     def test_the_title_decides_what_kind_of_deed_it_is(self):
         for title, nature in [
@@ -259,6 +512,7 @@ class DeedTests(SimpleTestCase):
             ("GENERAL POWER OF ATTORNEY", "Power of Attorney"),
             ("DEED OF TRUST", "Deed Of Trust"),
             ("கிரய ரத்துப் பத்திரம்", "Cancellation"),
+            ("கிரையப் பத்திரம்", "Sale"),
             ("பிழைத்திருத்தப் பத்திரம்", "Rectification"),
         ]:
             with self.subTest(title=title):
@@ -293,7 +547,8 @@ class TurnedPageTests(SimpleTestCase):
             with self.subTest(turn=turn):
                 page = saved(picture().rotate(turn, expand=True), "PNG")
                 text, notes = read_text("a.png", page)
-                self.assertIn("SCHEDULE OF PROPERTY", text)
+                fields, _ = find_details(text)
+                self.assertEqual({k: fields.get(k) for k in EXPECTED}, EXPECTED)
                 self.assertNotIn("hardly", " ".join(notes))
 
     def test_a_page_that_cannot_be_read_says_so(self):
@@ -582,9 +837,9 @@ class UploadTests(Base):
         """The page then sends the file again by itself."""
         self.sign_in("staff")
         start = time.monotonic()
-        with reader._lock:
+        with reader._lock, self.assertNoLogs("django.request", "ERROR"):
             answer = self.upload()
-        self.assertContains(answer, "Another file", status_code=503)
+        self.assertContains(answer, "Another file", status_code=429)
         self.assertLess(time.monotonic() - start, 1)
         self.assertEqual(self.upload().status_code, 200)
 
@@ -624,9 +879,14 @@ class UploadTests(Base):
 SLOW = [
     *["1", "1,", "1.1", "1/", "A", "a", "A'", "அ", "ட", "\n", " \t", "-", ","],
     *["Survey No 1,", "T.S. No. 1 & ", "RFL/ a", "TP/ 1", "A Village ", "1st ", "A. "],
+    *["Acre 1 ", "Ac. 1-", "Item 1 ", "1. ", "1 , ", "ஏக்கர் 1 சென்ட் ", "Hec. 0.1.", "l,"],
+    *["\nA Village ", "2016 ஆம் ஆண்டு 1", "one and "],
     *["North by ", "bounded ", "SCHEDULE\n", "1 ground ", "A Street ", "க்கு ", "Old "],
     *["SCHEDULE: a.\nWest : b\n\n", "Doc No 1/2010, 1/2010 and ", "A. SALE DEED ", "- 1 "],
     *["கட்டி 1 ஏக்கர் ", "built up 1,", "அ, ", "அ\n", "S.No. 1/a", "Doc No 1 of ", '" '],
+    *["1/2A part, ", "Survey No 1/2A, 2B", ", 2B", " part", "1/2 undivided ", "undivided common "],
+    *["sell 1/2 ", "1/2 share in ", "already ", "balance ", "1 cent sold ", "Flat No 1, ", "மா 1 "],
+    *["பிரிபடாத ", "1 cent and 1/2", "less 1 cent gifted "],
 ]
 STARTS = ["S.No.", "Registered No", "சர்வே எண்", "சொத்து விவரம்\n", "கட்ட"]
 SLOW_AFTER = [" ", "\n", "1,"]
@@ -791,6 +1051,11 @@ class ProcessTests(SimpleTestCase):
         )
         self.addCleanup(waiting.stdin.close)
         self.assertNotEqual(waiting.wait(timeout=20), 0)
+
+    def test_it_starts_from_any_folder(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            Path(folder, "offices.py").write_text("raise SystemExit(1)")
+            self.assertEqual(reader.read("a.txt", b"x")[0], "x")
 
     def test_it_gets_no_name_no_text_and_no_password(self):
         with patch.dict(os.environ, APP_DB_PASSWORD="hidden"):

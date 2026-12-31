@@ -703,6 +703,9 @@ function buildReport(){
       <td>${k.c.code==="—"?k.c.desc:k.c.code+" · "+k.c.desc}</td><td class="n">${areaTxt}</td><td class="n">${k.n}</td>
       <td class="n">${inr(k.base)}</td><td class="n">${k.c.r}%</td><td class="n">${inr(k.dep)}</td><td class="n">${inr(v,0)}</td></tr>`;
   }).join("");
+  /* a value that lacks a figure is named as not complete: land, building, share, built-up area */
+  const nc=x=>x?" (not complete)":"",odd=(...ids)=>ids.some(id=>__num.wrong($(id).value));
+  const bL=odd("#f_extent","#f_gv"),bA=rows.some(r=>__num.wrong(r.area)),bB=bA||rows.some(r=>__num.wrong(r.age)),bS=$("#f_share").checked&&odd("#f_sn","#f_sd");
   $("#report").innerHTML=`
   <div class="top">
     <div><h1>Building Inspection Report</h1>
@@ -723,7 +726,7 @@ function buildReport(){
   </div>
   <table class="val">
     <tr><th>Extent (sq.ft)</th><th>Guideline value (₹/sq.ft)</th><th>Land value (₹)</th><th>Built-up area (sq.ft)</th><th>Building value (₹)</th><th>Total value (₹)</th></tr>
-    <tr><td class="n">${ar(S.ext)}</td><td class="n">${inr(S.gv)}</td><td class="n">${inr(S.land,0)}</td><td class="n">${ar(S.area)}</td><td class="n">${inr(S.bldg,0)}</td><td class="n"><b>${inr(S.total,0)}</b></td></tr>
+    <tr><td class="n">${ar(S.ext)}</td><td class="n">${inr(S.gv)}</td><td class="n">${inr(S.land,0)}${nc(bL||bS)}</td><td class="n">${ar(S.area)}${nc(bA)}</td><td class="n">${inr(S.bldg,0)}${nc(bB||bS)}</td><td class="n"><b>${inr(S.total,0)}${nc(bL||bB||bS)}</b></td></tr>
   </table>
   ${shareInfo().f!==1?`<div class="formula valnote">The land, building and total values here are for the share of ${shareInfo().txt.replace(" share","")}. The full values are ₹ ${inr(S.landFull,0)} and ₹ ${inr(S.bldgFull,0)}.</div>`:""}
   <h3 class="rh">Building components</h3>
@@ -731,7 +734,7 @@ function buildReport(){
     <colgroup><col style="width:4%"><col style="width:12%"><col style="width:16%"><col style="width:17%"><col style="width:9%"><col style="width:5%"><col style="width:9%"><col style="width:5%"><col style="width:10%"><col style="width:13%"></colgroup>
     <thead><tr><th>Sl.</th><th>Description</th><th>Building type</th><th>Class</th><th class="n">Area (sq.ft)</th><th class="n">Age</th><th class="n">Rate / sq.ft (₹)</th><th class="n">r</th><th class="n">Depr. rate (₹)</th><th class="n">Value (₹)</th></tr></thead>
     <tbody>${body}</tbody>
-    <tfoot><tr><td colspan="4">Total</td><td class="n">${ar(tA)}</td><td colspan="4"></td><td class="n">${inr(tV,0)}</td></tr></tfoot>
+    <tfoot><tr><td colspan="4">Total${nc(bB)}</td><td class="n">${ar(tA)}</td><td colspan="4"></td><td class="n">${inr(tV,0)}</td></tr></tfoot>
   </table>
   <div class="words">${S.bad?"Not complete: ":""}${shareInfo().f<1?`Full value ₹ ${inr(S.landFull+S.bldgFull,0)} × share ${shareInfo().txt} → Land ₹ ${inr(S.land,0)} + Building ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b><br>`:""}Stamp duty (${natureCalc(S.total).sp}%) ₹ ${inr(natureCalc(S.total).stamp,0)} + Registration fee (${natureCalc(S.total).rp}%) ₹ ${inr(natureCalc(S.total).reg,0)} = <b>₹ ${inr(natureCalc(S.total).sum,0)}</b></div>
   <div class="words">${S.bad?"Not complete: ":""}Land value ₹ ${inr(S.land,0)} + Building value ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b> (Rupees ${words(S.total)} Only)</div>
@@ -1091,14 +1094,19 @@ rows=[newRow()];render();showDoc();renderEntries();
       get(){return desc.get.call(this);},
       set(v){const t=tidy(__num.text(v));asTyped=t===null;desc.set.call(this,t===null?v:t);showW();},
       configurable:true});
+    let busy=false;
     el.addEventListener("input",e=>{
+      if(busy)return;
+      if(/^history/.test(e.inputType)){asTyped=tidy(__num.raw(el))===null;showW();return;}
       const old=__num.raw(el),pos=el.selectionStart||0,bare=old.replace(/,/g,"");
       asTyped=old!==""&&(asTyped||/[^0-9.]/.test(e.data||"")||e.inputType==="insertFromPaste"||e.inputType==="insertFromDrop"||!plain.test(bare));
       const nv=asTyped?tidy(old):group(bare);
-      if(nv!==null){
+      if(nv!==null&&nv!==old){
         asTyped=false;
         const digits=old.slice(0,pos).replace(/^\D+/,"").replace(/[^0-9.]/g,"").length;
-        desc.set.call(el,nv);
+        /* put in as if typed, so that Ctrl+Z still works */
+        busy=true;if(document.activeElement===el){el.select();document.execCommand("insertText",false,nv);}busy=false;
+        if(__num.raw(el)!==nv)desc.set.call(el,nv);
         let k=0,p=0;while(p<nv.length&&k<digits){if(/[0-9.]/.test(nv[p]))k++;p++;}
         try{el.setSelectionRange(p,p);}catch(e){}
       }

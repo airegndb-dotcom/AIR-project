@@ -105,7 +105,7 @@ and `.venv\Scripts\python` for `.venv/bin/python`.
 | The first, built-in rates (normally never) | `src/building-inspection.html`, then `server/offices/inspection.py` | Also the period in `.period` and in the report heading. Run `node tests/make-inspection-cases.js` |
 | An heir rule | `src/sheet.html`, then `server/offices/heirs.py` | Run `node tests/make-heir-cases.js` |
 | What the sheet saves on the server | `server/offices/sheetstore.py`, `static/sheet-store.js` | Every storage key of the sheet must be listed there |
-| What is found in documents | `server/offices/reader.py` | It must never guess |
+| What is found in documents | `server/offices/details.py`, `patterns.py` | It must never guess |
 | Who may do what | The decorators in `server/offices/views.py` | Add a test for each role |
 | A database table | `server/offices/models.py` | Run `manage.py makemigrations` |
 

@@ -22,7 +22,7 @@ def _grouped(comma):
 # 1: minus, which every field then refuses with its own limit. 2: whole part. 3: decimals.
 PATTERN = (
     f"^{_SPACE}*(?:(?:₹|rs\\.?|inr){_SPACE}*)?([-−]?)"
-    f"([0-9]+|{_grouped(',')}|{_grouped(_SPACE)})(\\.[0-9]+)?"
+    f"([0-9]+|{_grouped(',')}|{_grouped(_SPACE)})(\\.[0-9]*)?"
     f"(?:{_SPACE}*/{_SPACE}*-)?{_SPACE}*$"
 )
 _READ = re.compile(PATTERN, re.IGNORECASE)
@@ -32,6 +32,8 @@ NOT_READ = "This cannot be read as a number. Write it like 100000, 1,00,000 or 2
 def read(text):
     """The number, or None when it is not clear what is meant."""
     text = str(text).strip()
+    if re.fullmatch(r"-?\.[0-9]+", text) and len(text) <= 60:  # .5, as in the sheet
+        return Decimal(text)
     found = _READ.match(text) if len(text) <= 60 else None
     if not found:
         return None

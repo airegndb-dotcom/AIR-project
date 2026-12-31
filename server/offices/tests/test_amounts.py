@@ -48,6 +48,10 @@ class LeaseAmountTests(Base):
                 page = self.send(pay_amount=[text])
                 self.assertContains(page, '<a href="#pay-1">Payment 1: ', status_code=400)
                 self.assertContains(page, 'id="pay-1"', status_code=400)
+                said = page.content.decode().split('id="pay-1_error"')[1][:300]
+                self.assertRegex(said, "cannot be read|Enter the amount|less than 0")
+                named = 'aria-describedby="pay-1_error"'
+                self.assertContains(page, named, status_code=400)
                 self.assertEqual(page.context["inputs"].payment_rows[0]["amount"], text)
         for odd in ({"pay_amount": []}, {"pay_type": []}, {"pay_type": ["Premium"] * 2}):
             self.assertEqual(self.send(**odd).status_code, 400)
@@ -82,6 +86,21 @@ class LeaseAmountTests(Base):
             page = self.client.post(reverse("case_new"), FORM | sent, follow=True)
             self.assertContains(page, words)
         self.assertNotContains(self.client.post(reverse("preview"), FORM), "not used")
+
+    def test_a_rent_of_nothing_and_too_much_stamp_paid_are_named(self):
+        self.sign_in("staff")
+        zero, over = "The monthly rent is 0.", "The net stamp duty is below zero"
+        duty = self.client.post(reverse("preview"), FORM).context["r"]["duty"][1]["value"]
+        for sent, words in (
+            ({}, ()),
+            ({"monthly_rent": "0"}, (zero,)),
+            ({"stamp_paid": str(duty)}, ()),
+            ({"stamp_paid": str(duty + 1)}, (over,)),
+        ):
+            for url in (reverse("preview"), reverse("case_new")):
+                page = self.client.post(url, FORM | sent, follow=True)
+                for text in (zero, over):
+                    self.assertContains(page, text, count=int(text in words))
 
     def test_an_increase_in_part_of_a_year_is_explained(self):
         self.sign_in("staff")

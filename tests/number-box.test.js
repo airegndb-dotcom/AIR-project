@@ -114,11 +114,15 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
   // ---- target and daily feed ----
   p = await open(); await p.tab('target'); await p.click('#targetLockToggleBtn'); await p.type(p, '#targetStampBody input[data-num]', '1.00.000'); await p.keyboard.press('Tab'); await wait(700); l = await line(p, '#target .numLine'); ok('target: named with its row and column', /not counted: .+, சென்ற மாதம் முடிய “1\.00\.000”\./.test(l), l);
   await p.click('#targetLockToggleBtn'); ok('target: kept when the table is drawn again', (await look(p, '#targetStampBody input[data-num]')).value === '?1.00.000'); await wait(600); await p.reload(); await p.tab('target'); await wait(100); ok('target: kept after a reload', (await look(p, '#targetStampBody input[data-num]')).value === '?1.00.000');
-  w = await p.word(p, '#trGo'); ok('target report: named, and shown as typed', /Points to check[^]*“1\.00\.000”\.[^]*1\. Revenue[^]*“1\.00\.000”/.test(w) && /கூடுதல் \(not complete\)/.test(w), w.slice(0, 900));
+  const NC = ' (not complete)', sums = '#targetEditView tr:is(.total-row,.grand-row)', cells = s => p.evaluate(s => [...document.querySelectorAll(s)].map(r => [...r.cells].slice(-3).map(c => /not complete/.test(c.textContent)).join()), s);
+  s = await cells(sums); ok('target: only the sums with that figure are marked', s.join(' ') === 'false,false,false true,false,true false,false,false true,false,true', s);
+  w = await p.word(p, '#trGo'); ok('target report: named, and shown as typed', /Points to check[^]*“1\.00\.000”\.[^]*1\. Revenue[^]*“1\.00\.000”/.test(w), w.slice(0, 900));
+  s = await cells('#targetReportView tr:is(.tr-total,.tr-grand)'); ok('the printed report marks the same sums', s.join(' ') === 'true,false,true false,false,false true,false,true false,false,false false,false,false', s);
+  ok('and so does Word', w.split(NC).length === 1 + 5, w.split(NC).length);
   await p.locator('.subtab-btn').nth(1).click(); await p.click('#startNewMonthBtn').catch(async () => { await p.locator('.subtab-btn').first().click(); await p.click('#startNewMonthBtn'); await p.locator('.subtab-btn').nth(1).click(); });
   s = await p.textContent('#startNewMonthNote'); ok('the month is not closed with it', /The month was not closed\. Cannot be read/.test(s) && !p.said.length, [s, p.said]);
   await p.type(p, '#dayViewStampBody input', '1,5'); await wait(100); await p.click('#pushToTargetBtn'); s = await p.textContent('#pushToTargetNote'); ok('nothing is pushed with it', /Nothing was pushed\. Cannot be read.*“1,5”/.test(s), s);
-  w = await p.word(p, '#dfGo'); ok('daily report: named, and shown as typed', /Points to check[^]*“1,5”\.[^]*2\. Stamp duty[^]*“1,5”[^]*Day Total \(not complete\)/.test(w), w.slice(0, 900));
+  w = await p.word(p, '#dfGo'); ok('daily report: named, and shown as typed', /Points to check[^]*“1,5”\.[^]*2\. Stamp duty[^]*“1,5”[^]*Day Total\n0 \(not complete\)\n3\./.test(w) && /Day Total \(all categories\)\n0 \(not complete\)/.test(w) && w.split(NC).length === 3, w.slice(0, 1500));
 
   // ---- New Entry: fees and loan ----
   p = await open(); await p.tab('docCheck'); await p.evaluate(() => { for (const x of ['Sale Deed', 'Receipt']) { const o = document.createElement('option'); o.value = o.textContent = x; pvNature.append(o); } pvNature.value = 'Sale Deed'; pvNature.dispatchEvent(new Event('change')); });
@@ -131,17 +135,30 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
   await p.type(p, '#lnAmt', '1,00,000.00'); s = await p.textContent('#lnCheck'); ok('loan: paise are not read as rupees', await p.evaluate(() => window.__lnGet().amt) === '100000' && !/does not match/.test(s), s);
   await p.type(p, '#lnAmt', '1.00.000'); s = await p.textContent('#lnCheck'); ok('loan: what cannot be read is not compared', /cannot be read/.test(s) && await p.isDisabled('#lnGo'), s);
 
+  await p.evaluate(() => { navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }; window.print = () => { window.printed = document.getElementById('dcPrintArea').textContent; }; });
+  await p.evaluate(() => window.__lnSet({ amt: '?1.00.000' })); await p.click('#pvCopy'); await p.click('#pvPrint'); s = await p.evaluate(() => [window.copied, window.printed]);
+  ok('loan: Copy text and Print say what could not be read', s.every(x => /Loan Amount as per Registered Document \(₹\)(: )?Not read: “1\.00\.000”/.test(x)), s);
+
   // ---- calculator ----
   await p.tab('calc'); const calc = async t => { await p.type(p, '#ccExpr', t); return p.textContent('#ccRes'); };
   for (const [t, want] of [['1,00,000/-', '= 1,00,000'], ['Rs. 1,00,000', '= 1,00,000'], ['₹ 1,00,000', '= 1,00,000'], ['1 00 000', '= 1,00,000'], ['30L', '= 30,00,000'], ['100/-5', '= -20'], ['2,90,27,000*7%', '= 20,31,890'], ['1,5', 'Not counted: “1,5”'], ['12abc', 'Not counted: “12abc”'], ['1.00.000', 'Not counted: “1.00.000”']]) { const seen = await calc(t); ok(`calculator: ${t}`, seen === want, seen); }
   await calc('5'); await p.keyboard.press('Enter'); s = await calc('1,5'); ok('calculator: a total says what it leaves out', s === 'Total = 5. Not counted: “1,5”', s);
   await p.paste(p, '#ccExpr', '100\n200'); s = await p.textContent('#ccRes'); ok('calculator: two pasted lines are not joined', /Not counted/.test(s), s);
 
+  // ---- boxes in line ----
+  await p.tab('lease'); await p.type(p, '#inMonthlyRent', '1.00.000'); await p.type(p, '#inEscInterval', '1,5'); await p.keyboard.press('Tab'); await wait(100);
+  const lined = () => p.evaluate(() => { const rows = {}; for (const f of document.querySelector('#lease .form-grid').children) { const b = f.querySelector('input,select'); if (b && b.offsetParent) (rows[Math.round(f.getBoundingClientRect().top)] ||= []).push(Math.round(b.getBoundingClientRect().bottom)); } return Object.values(rows).map(x => Math.max(...x) - Math.min(...x)); });
+  s = await lined(); ok('a marked box stays in line with its neighbours', s.length > 2 && s.every(x => x < 2), s);
+  s = await p.evaluate(() => [inEscInterval, inEscUnit].map(x => Math.round(x.getBoundingClientRect().top))); ok('and the two boxes of one field stay side by side', s[0] === s[1], s);
+  await p.setViewportSize({ width: 800, height: 900 }); await wait(100); s = await lined(); ok('also after the window is made smaller', s.every(x => x < 2), s); await p.setViewportSize({ width: 1366, height: 900 });
+
   // ---- inspection ----
   p = await open(); f = await p.inspection(); const shown = () => f.evaluate(() => __num.raw(document.getElementById('f_dland')));
   await p.type(f, '#f_dland', '-5'); ok('a minus in a money box is marked, not dropped', (await look(f, '#f_dland')).value === '?-5'); await p.type(f, '#f_dland', '1000000'); ok('commas are put in while typing', await shown() === '10,00,000', await shown());
   await p.type(f, '#f_dland', '1000'); for (const k of ['ArrowLeft', 'ArrowLeft', '5', '6']) await p.keyboard.press(k); ok('also in the middle of a number', await shown() === '1,05,600', await shown());
   await p.type(f, '#f_doc', '7'); await p.type(f, '#f_gv', '7,100/-'); await p.type(f, '#f_extent', '1,200'); await p.type(f, '#f_dland', '₹ 85,20,000/-'); await p.type(f, '#items [data-f=area]', '1,000'); await p.type(f, '#items [data-f=age]', '0'); await p.type(f, '#f_dbldg', '90,00,000');
+  await p.type(f, '#f_dbldg', '1234'); for (let i = 0; i < 20 && await f.evaluate(() => __num.raw(f_dbldg)) !== '123'; i++) await p.keyboard.press('Control+Z'); s = await f.evaluate(() => __num.raw(f_dbldg)); ok('Ctrl+Z takes back the last key in a money box', s === '123', s);
+  await p.keyboard.press('Control+A'); await p.keyboard.type('9000000'); await p.keyboard.press('Control+A'); await p.keyboard.press('Delete'); await p.keyboard.press('Control+Z'); s = (await look(f, '#f_dbldg')).value; ok('and brings back what was deleted', s.replace(/,/g, '') === '9000000', s);
   const deficit = () => f.textContent('#deficit'); ok('inspection: all of it is read', await f.textContent('#t_land') === '₹ 85,20,000' && /Calculation is correct/.test(await deficit()), [await f.textContent('#t_land'), await deficit()]);
   for (const [sel, name] of [['#f_extent', 'Extent \\(sq\\.ft\\)'], ['#f_gv', 'Guideline value[^“]*'], ['#items [data-f=area]', 'Component 1, Area \\(sq\\.ft\\)'], ['#items [data-f=age]', 'Component 1, Age \\(years\\)'], ['#f_dland', 'As per document land value \\(₹\\)']]) {
     const was = (await look(f, sel)).value; await p.type(f, sel, '1.00.000'); await wait(20); const t = await line(f, '#tab-inspection .num-line');
@@ -150,6 +167,7 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
     await f.click('#saveBtn'); s = await f.textContent('#saveMsg'); ok(`inspection: ${sel} is not saved`, /^Nothing was saved\. Cannot be read/.test(s) && !await f.evaluate(() => entries.length), s); await p.type(f, sel, was);
   }
   await p.type(f, '#items [data-f=area]', '1"><img src=x onerror=alert(1)>'); await wait(600); w = await p.word(f, '#wordBtn'); ok('inspection report: named among the points', /Points to check[^]*Component 1, Area \(sq\.ft\) “1"/.test(w) && /Not complete: /.test(w) && !/area is not entered/.test(w), w.slice(0, 900));
+  s = (/Total value \(₹\)\n([^]*?)2\. Building/.exec(w) || ['', ''])[1].trim().split('\n'); ok('inspection report: the first table marks what lacks the area', s.length === 6 && s.map(x => /\(not complete\)/.test(x)).join() === 'false,false,false,true,true,true', s);
   await f.evaluate(() => { buildReport(); render(); }); ok('typed text never becomes page code', !await f.evaluate(() => document.querySelector('#items img,#report img')) && /Not complete/.test(await f.textContent('#report .warnbox')));
   await p.type(f, '#items [data-f=area]', '1.00.000'); await wait(600); await p.reload(); f = await p.inspection(); await wait(150); s = await look(f, '#items [data-f=area]'); ok('inspection: kept and marked after a reload', s.value === '?1.00.000' && s.marked, s);
   await f.click('.tab[data-tab=check]'); await p.type(f, '#ck_gv', 'Rs. 7,100'); await p.type(f, '#ck_ext', '1,200/-'); await p.type(f, '#ck_dland', '85,20,000'); await p.type(f, '#ck_doc', '1'); ok('Check: read', await f.textContent('#ck_land') === '₹ 85,20,000' && /correct/.test(await f.textContent('#ck_cmp')), await f.textContent('#ck_land'));

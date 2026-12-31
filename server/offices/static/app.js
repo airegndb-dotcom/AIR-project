@@ -15,6 +15,18 @@ document.addEventListener('keydown', e => {
 });
 
 // ---- Every page ----
+// Back and Forward show a page as the server has it now, never as this browser kept it: another
+// person may have signed in or saved since, and a form half filled again gives wrong figures.
+// autocomplete="off" asks the browser not to fill the forms, and the reset does not rely on it.
+let refilled = false, touched = false;
+// A form that was refused is not sent again by Reload or Back: its address is opened instead.
+history.replaceState(null, '', location.href);
+document.addEventListener('input', () => { touched = true; }, true);
+window.addEventListener('pageshow', e => {
+  if (e.persisted) { refilled = true; location.reload(); }
+  // Only then can a browser fill a form. On a page that was opened, someone may type before this runs.
+  else if (!touched && performance.getEntriesByType('navigation')[0]?.type !== 'navigate') document.querySelectorAll('form[autocomplete=off]').forEach(x => x.reset());
+});
 document.querySelector('.errors, .field.bad :is(input, select, textarea)')?.focus();
 // A table that is wider than the screen can also be scrolled with the keyboard.
 const reach = () => document.querySelectorAll('.scroll').forEach(x => {
@@ -92,7 +104,7 @@ function keepTyped(form) {
     if (!problem) { checked = true; form.requestSubmit(e.submitter); }
   });
   form.addEventListener('input', e => { if (e.target.name) form.dataset.unsaved = ''; }); // not "Only changed rates"
-  // Back and Forward can bring typed text back into a fresh form.
+  // What was typed before this script was there counts too.
   addEventListener('pageshow', () => { if ([...form.elements].some(x => x.name && x.type !== 'hidden' && 'defaultValue' in x && x.value !== x.defaultValue)) form.dataset.unsaved = ''; });
   // On the window, so that it runs after the questions above: this one is really sent.
   addEventListener('submit', e => { leaving = !e.defaultPrevented && (e.target === form || e.target.matches('.discard')); });
@@ -105,7 +117,7 @@ function keepTyped(form) {
     ask(link, () => { leaving = true; location.href = link.href; });
   });
   // Only for this one step: if the page stays after all, the next step asks again.
-  addEventListener('beforeunload', e => { if ('unsaved' in form.dataset && !leaving) e.preventDefault(); leaving = false; });
+  addEventListener('beforeunload', e => { if ('unsaved' in form.dataset && !leaving && !refilled) e.preventDefault(); leaving = false; });
 }
 
 // ---- Passwords ----
@@ -170,6 +182,19 @@ if (form) {
     if (now) bar.append(now.cloneNode(true));
     reach();
   };
+  // What is wrong stands under its box, as after a refused save. A date is not marked while the form is being filled in.
+  const say = (box, text) => {
+    const row = box.closest('.field,.pay'); let note = row.querySelector('.err');
+    if (text && !note && box.type === 'date') return;
+    row.classList.toggle('bad', !!text);
+    if (!text) { note?.remove(); box.removeAttribute('aria-invalid'); } else {
+      if (!note) { note = document.createElement('div'); note.className = 'err'; if (row.matches('.pay')) row.append(note); else box.after(note); }
+      note.id = box.id + '_error'; if (note.textContent.trim() !== text) { note.innerHTML = '<span></span>'; note.firstChild.textContent = text; }
+      box.setAttribute('aria-invalid', 'true');
+    }
+    const ids = [text && note.id, document.getElementById(box.id + '_helptext')?.id].filter(Boolean).join(' ');
+    if (ids) box.setAttribute('aria-describedby', ids); else box.removeAttribute('aria-describedby');
+  };
   const refresh = async () => {
     const mine = ++latest;
     let html = '<p class="err">Could not update the figures. Check your connection, or sign in again.</p>';
@@ -181,17 +206,15 @@ if (form) {
     if (mine !== latest) return;
     result.innerHTML = html; // our own server's escaped template
     // The boxes named there are marked, and the others are not any more.
-    const wrong = [...result.querySelectorAll('.err a')].map(a => a.hash.slice(1));
-    for (const box of form.querySelectorAll('[inputmode]')) {
-      const bad = wrong.includes(box.id);
-      if (bad) box.setAttribute('aria-invalid', 'true'); else box.removeAttribute('aria-invalid');
-    }
+    const wrong = new Map([...result.querySelectorAll('.err a')].map(a => [a.hash.slice(1), a.dataset.said || a.textContent.replace(/^Payment \d+: /, '')]));
+    for (const box of form.querySelectorAll('[inputmode],[type=date]')) say(box, wrong.get(box.id));
     show(); total();
   };
   const number = () => document.querySelectorAll('#payments [name=pay_amount]').forEach((x, i) => { x.id = 'pay-' + (i + 1); });
   const later = () => { show(); clearTimeout(timer); timer = setTimeout(refresh, 300); };
   keepTyped(form);
   form.addEventListener('input', later);
+  form.addEventListener('reset', later);
   form.addEventListener('click', e => {
     const payments = document.getElementById('payments'), add = e.target.closest('#add-pay');
     if (add) {
@@ -207,9 +230,8 @@ if (form) {
   });
   // A box that holds 0 is replaced by typing, wherever it is clicked: never 50000 for 5000.
   for (const type of ['focusin', 'click']) form.addEventListener(type, e => { if (e.target.inputMode === 'decimal' && e.target.value === '0') e.target.select(); });
-  show();
   total();
-  refresh();
+  later();
 }
 
 // sheet-store.js sets aside what it could not save before the page was left. Only the same login gets it back.

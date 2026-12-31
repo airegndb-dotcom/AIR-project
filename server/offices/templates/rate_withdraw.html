@@ -2,7 +2,7 @@
 {% block content %}<p class="back"><a href="{% url 'rate_detail' s.pk %}">{% icon "arrow-left" %}Back to the rates</a></p>
 <h1>Withdraw these rates?</h1>
 {% include "_errors.html" %}
-<form method="post" class="card">{% csrf_token %}{% data_mark %}
+<form autocomplete="off" method="post" class="card">{% csrf_token %}{% data_mark %}
 <dl><dt>Period</dt><dd>{{ s|period }}</dd><dt>Order</dt><dd>{{ s.reference }}</dd></dl>
 <p>Use this when published rates have a mistake. For every office:</p>
 <ul><li>New inspections in this period use the rates for {{ instead|period }}, with a warning, until correct rates are published.</li>

@@ -1,5 +1,6 @@
 """The pages around the work: overview, filters, messages and error pages."""
 
+import re
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -40,6 +41,7 @@ class PageTests(Base):
         self.assertEqual(page.context["cases"], {"draft": 0, "approved": 0})
         self.assertNotContains(page, "Sample Lessor")
         self.assertNotContains(page, "Sample record")
+        self.assertEqual(list(page.context["recent"]), [])
 
     def test_overview_roles(self):
         self.make()
@@ -94,6 +96,14 @@ class PageTests(Base):
         self.assertEqual(shown(**{"from": today + timedelta(days=1)}), set())
         self.assertEqual(shown(to=today - timedelta(days=1)), set())
         self.assertEqual(shown(**{"from": "31.12.2026", "to": "x\0"}), everything)
+
+    def test_no_form_is_filled_again_by_the_browser(self):
+        """Back would fill it by halves. Only signing in may use saved names."""
+        templates = Path(__file__).parents[1] / "templates"
+        for page in templates.rglob("*.html"):
+            if page.parent.name != "registration":
+                for tag in re.findall("<form[^>]*>", page.read_text(encoding="utf-8")):
+                    self.assertIn('autocomplete="off"', tag, page.name)
 
     def test_history_without_a_match_offers_everything(self):
         self.make()
@@ -196,6 +206,17 @@ class PageTests(Base):
         page = self.client.post(reverse("admin_office", args=[self.a.pk]), {"role": "staff"})
         self.assertContains(page, "Enter a username.", count=1)
         self.assertContains(page, 'href="#create-login"')
+
+    def test_the_first_password_is_called_temporary(self):
+        self.sign_in("staff")
+        person = User.objects.get(username="staff")
+        for first, word, other in ((True, "Temporary", "Current"), (False, "Current", "Temporary")):
+            person.must_change_password = first
+            person.save()
+            page = self.client.post(reverse("password_change"), {})
+            self.assertContains(page, f">{word} password</label>")
+            self.assertContains(page, f"Enter your {word.lower()} password.")
+            self.assertNotContains(page, f">{other} password</label>")
 
     def test_help_says_what_is_accepted(self):
         self.sign_in("staff")
