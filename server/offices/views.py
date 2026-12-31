@@ -114,6 +114,21 @@ def from_before_restore(request):
     return request.POST["mark"] != DataMark.current()
 
 
+def button_only(page):
+    """For what only a button does. Opened by Back, Reload or by hand, it shows page()."""
+
+    def decorate(view):
+        @wraps(view)
+        def checked(request, *args, **kwargs):
+            if request.method in ("GET", "HEAD"):
+                return page(request, *args, **kwargs)
+            return require_POST(view)(request, *args, **kwargs)
+
+        return checked
+
+    return decorate
+
+
 def same_data(back):
     """Refuses such a form and goes back to a list. For forms where nothing is typed."""
 
@@ -480,7 +495,7 @@ def case_detail(request, pk):
 
 
 @officer
-@require_POST
+@button_only(lambda request, pk: redirect("case_detail", pk=pk))
 @same_data("case_list")
 def case_status(request, pk):
     case = get_object_or_404(cases_for(request.user).select_for_update(), pk=pk)
@@ -872,7 +887,7 @@ def record_heirs(request, pk):
 
 
 @officer
-@require_POST
+@button_only(lambda request, pk: redirect("records"))
 @same_data("records")
 def record_status(request, pk):
     items = sheetstore.visible(request.user).filter(
@@ -971,7 +986,7 @@ def admin_office(request, pk):
 
 
 @admin
-@require_POST
+@button_only(lambda request, pk: redirect("admin_office", pk=pk))
 def admin_office_status(request, pk):
     office = get_object_or_404(Office, pk=pk)
     office.active = request.POST.get("active") == "1"
@@ -984,8 +999,15 @@ def admin_office_status(request, pk):
     return redirect("admin_office", pk=pk)
 
 
+def password_was_shown(request, pk):
+    person = get_object_or_404(User, pk=pk, office__isnull=False)
+    text = "The password is shown only once. Reset it again if it was lost."
+    messages.info(request, text)
+    return redirect("admin_office", pk=person.office_id)
+
+
 @admin
-@require_POST
+@button_only(password_was_shown)
 def admin_user(request, pk):
     # Administrators have no office, so they can never be changed from here.
     person = get_object_or_404(User, pk=pk, office__isnull=False)
@@ -1034,8 +1056,15 @@ def rate_list(request):
     )
 
 
+def by(person, user):
+    """Who did it, for a message to user."""
+    if person == user:
+        return "You, in another tab or window,"
+    return person.display_name if person else "Someone else"
+
+
 @admin
-@require_POST
+@button_only(lambda request: redirect("rate_list"))
 def rate_new(request):
     """Starts a draft with the rates of the latest schedule, or a copy to correct."""
     source, copied = None, request.POST.get("copy", "")
@@ -1052,16 +1081,16 @@ def rate_new(request):
         draft = rates.draft()
         if not draft:
             return redirect("rate_list")
+        who = "You have" if draft.created_by == request.user else f"{draft.created_by.display_name} has"
         messages.info(
             request,
-            f"{draft.created_by.display_name} has started a draft already. There can be "
-            "one at a time. This is it.",
+            f"{who} started a draft already. There can be one at a time. This is it.",
         )
     return redirect("rate_detail", pk=draft.pk)
 
 
 @admin
-@require_POST
+@button_only(lambda request, pk: redirect("rate_detail", pk=pk))
 @same_data("rate_list")
 def rate_discard(request, pk):
     draft = get_object_or_404(RateSchedule.objects.select_for_update(), pk=pk)
@@ -1070,7 +1099,8 @@ def rate_discard(request, pk):
     elif draft.published_at:
         messages.error(request, "These rates are published, so they were not discarded.")
     elif request.POST.get("version") != str(draft.version):
-        messages.error(request, "Someone else changed this draft. Please check it again.")
+        who = by(draft.changed_by, request.user)
+        messages.error(request, f"{who} changed this draft. Please check it again.")
         return redirect("rate_detail", pk=pk)
     else:
         draft.discard(request.user)
@@ -1105,11 +1135,12 @@ def rate_detail(request, pk=None):
     lost = ""
     if closed:
         # Someone was still typing. That is shown again, and can become a new draft.
-        lost = "Someone else discarded this draft."
         if restored:
             lost = "The data was restored from a backup while you were typing."
         elif s.published_at:
             lost = "This draft was published already."
+        else:
+            lost = f"{by(s.withdrawn_by, request.user)} discarded this draft."
         s = rates.unsaved_draft(request.user)
     version = request.POST.get("version", str(s.version))
     typed, wrong = s.rates, set()
@@ -1122,6 +1153,7 @@ def rate_detail(request, pk=None):
         clash = rates.overlapping(form.instance) if valid else None
         draft = rates.draft() if lost else None
         if draft:
+            starter = by(draft.created_by, request.user).removesuffix(",").replace("You", "you")
             form.add_error(
                 None,
                 format_html(
@@ -1129,7 +1161,7 @@ def rate_detail(request, pk=None):
                     "you typed is still below. Publish or discard that draft first, then "
                     "press Save draft here. {}",
                     lost,
-                    draft.created_by.display_name,
+                    starter,
                     other_tab("Open that draft in another tab", draft.pk),
                 ),
             )
@@ -1144,16 +1176,13 @@ def rate_detail(request, pk=None):
             if valid and (*form.cleaned_data.values(), typed) == now:
                 messages.success(request, "Draft saved. It is not used until published.")
                 return redirect(next_page, pk=pk)  # sent twice
-            other = s.changed_by and s.changed_by.display_name
-            if s.changed_by == request.user:
-                other = "You, in another tab or window,"
             form.add_error(
                 None,
                 format_html(
                     "{} saved this draft while you were editing. What you typed is still "
                     "below, but it is not saved. {} first. If you then press Save draft "
                     "here, what you typed replaces it.",
-                    other or "Someone else",
+                    by(s.changed_by, request.user),
                     other_tab("See the saved version in another tab"),
                 ),
             )

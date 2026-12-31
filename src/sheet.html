@@ -102,6 +102,7 @@
     font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);
     margin:0 0 14px;font-weight:700;
   }
+  @media screen{.card h2,.cc-box h2{font-size:17px !important;font-weight:600;text-transform:none;letter-spacing:normal;color:var(--navy);}} /* as in Building Inspection */
   .card h3.sub{font-size:13px;color:var(--ink);margin:18px 0 8px;font-weight:700;}
   .card h3.sub:first-of-type{margin-top:0;}
 
@@ -435,6 +436,8 @@
   #docCheck .dc-full{grid-column:1/-1;}
   #docCheck .dc-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
   #docCheck .dc-hint{font-size:12px;color:var(--ink-soft);}
+  #pvStatus:not(:empty){margin-top:10px;}
+  #docCheck #pvStatus.no{color:var(--red);font-weight:600;}
   #dcPrintArea{display:none;}
   @media print{
     body.dc-printing > *{display:none!important;}
@@ -640,9 +643,9 @@
 <body>
 <div id="a11yBar" role="navigation" aria-label="Accessibility tools">
   <a class="skip" href="#mainContent" id="skipMain">Skip to main content</a>
-  <button type="button" id="fsDec" title="Decrease text size" aria-label="Decrease text size">A-</button>
-  <button type="button" id="fsRes" title="Normal text size" aria-label="Normal text size">A</button>
-  <button type="button" id="fsInc" title="Increase text size" aria-label="Increase text size">A+</button>
+  <button type="button" id="fsDec" title="Decrease text size" aria-label="A- Decrease text size">A-</button>
+  <button type="button" id="fsRes" title="Normal text size" aria-label="A Normal text size">A</button>
+  <button type="button" id="fsInc" title="Increase text size" aria-label="A+ Increase text size">A+</button>
   <span class="sep">|</span>
   <button type="button" id="trBtn" aria-expanded="false" aria-controls="gtWrap">Translate</button>
   <div id="gtWrap" hidden><div id="google_translate_element"></div><div id="gtMsg" style="font-size:12px;color:#666"></div></div>
@@ -1674,7 +1677,7 @@
   <section class="tabpanel" id="calc">
     <div class="cc-wrap">
       <div class="cc-box">
-        <input id="ccExpr" inputmode="decimal" autocomplete="off" placeholder="0" spellcheck="false">
+        <input id="ccExpr" aria-label="Amount or sum" inputmode="decimal" autocomplete="off" placeholder="0" spellcheck="false">
         <div id="ccRes"></div>
         <div id="ccTds" class="cc-note" hidden></div>
         <div class="cc-keys" id="ccKeys">
@@ -3014,7 +3017,7 @@
         '<div class="heir-card'+(isDead ? ' is-deceased' : '')+'">'+
         (c.chain ? '<button type="button" class="gender-icon '+(isDead ? 'is-dead' : 'is-alive')+'" title="'+(isDead ? 'Deceased' : 'Living')+' — double-click: deceased / heirs">'+genderSymbol+'</button><span class="heir-die-hint">double-click: deceased / heirs</span>' : '<div class="gender-icon is-alive">'+genderSymbol+'</div>')+
         '<div class="idx">#'+idx+'</div><div class="code" style="color:'+c.color+';">'+c.code+'</div><div class="rel">'+gvEscapeHtml(relText)+'</div>'+
-        (detailed ? '<div class="name-field"><label>Name</label><input type="text" class="heirNameInput" placeholder="Enter name" value="'+gvEscapeHtml(existingName || '')+'"></div>' : '')+
+        (detailed ? '<div class="name-field"><label>Name</label><input type="text" class="heirNameInput" aria-label="Name of '+c.personName+'" placeholder="Enter name" value="'+gvEscapeHtml(existingName || '')+'"></div>' : '')+
         '</div>'+
         (c.chain ? '<div class="chain-container" hidden></div>' : '')+
       '</div>';
@@ -4333,19 +4336,21 @@
     function render(){
       $('seCsv').disabled=$('seAll').disabled=!list.length;
       document.getElementById('dcSavedBtn').textContent='Saved Entries'+(list.length?' ('+list.length+')':'');
-      if(!list.length){$('seBody').innerHTML='<p class="dc-hint" style="margin:0">No saved entries yet. Paste the details above and press <b>Save entry</b>.</p>';return;}
+      if(!list.length){$('seBody').innerHTML='<p class="dc-hint" style="margin:0">No saved entries yet. Open <b>New Entry</b>, paste the details and press <b>Save entry</b>.</p>';return;}
       $('seBody').innerHTML='<div class="dc-tw"><table class="pv-t"><thead><tr><th style="width:auto">#</th><th style="width:auto">TP No.</th><th style="width:auto">Nature</th><th style="width:auto">Saved</th><th style="width:auto">Document No.</th><th style="width:auto">Patta No.</th><th style="width:auto">T.S.No.</th><th style="width:auto">Parties</th><th style="width:auto"></th></tr></thead><tbody>'+
         list.map(function(e,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(e.tp||'-')+'</td><td>'+esc(e.nature||'-')+'</td><td>'+esc(e.time)+'</td><td>'+esc(g(e.docs[0],1)||'-')+'</td><td>'+esc(g(e.patta[0],21)||'-')+'</td><td>'+esc(g(e.patta[0],2)||'-')+'</td><td>'+esc(e.parties.concat(e.partiesCl||[],e.partiesRp||[],e.partiesWt||[]).map(function(r){return g(r,1);}).join(', ')||'-')+'</td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-v="'+i+'">View</button> <button type="button" class="btn-reset" data-d="'+i+'">Delete</button></td></tr>';}).join('')+'</tbody></table></div>';
     }
+    var refused='';function no(t){refused=t;$('pvStatus').textContent=t;}
+    new MutationObserver(function(){$('pvStatus').classList.toggle('no',!!refused&&$('pvStatus').textContent===refused);}).observe($('pvStatus'),{childList:true});
     $('pvSave').onclick=function(){
-      if($('pvPaste').value.trim()){$('pvStatus').textContent='Not saved yet: the box still holds text that is not in the entry. Press Show output to add it, or empty the box.';$('pvPaste').focus();return;}
+      if($('pvPaste').value.trim()){no('Not saved yet: the box still holds text that is not in the entry. Press Show output to add it, or empty the box.');$('pvPaste').focus();return;}
       var pt=window.__pvGet(),dd=window.__ddGet(),pr=window.__ptGet(),pc=window.__ptGetCl(),pcr=window.__ptGetRp(),pcw=window.__ptGetWt(),ra=window.__raGet(),rg=window.__rpGet();
-      if(!pt.length&&!dd.length&&!pr.length&&!pc.length&&!pcr.length&&!pcw.length&&!ra.opt&&!rg.reps.length&&!rg.gpa.length&&!window.__wtGet().length&&!window.__prGet().length&&!window.__svGet().length&&!window.__bdGet().length&&!window.__plGet().length&&!window.__bfGet().length&&!window.__lmGet().length&&!(window.__lnGet().paste||window.__lnGet().amt)&&!window.__pnGet().length&&!window.__sdGet().length&&!window.__pdGet().length&&!window.__odGet().length&&!window.__dvAny()&&!window.__ecGet().length&&!window.__poGet().length&&!window.__paGet().length&&!window.__fmGet().length&&!window.__rmGet()&&!window.__sgGet().length&&!window.__evGet().length&&!window.__nsGet().length&&!Object.values(window.__bnGet()).join('').trim()){$('pvStatus').textContent='Nothing to save \u2014 paste the details first.';return;}
+      if(!pt.length&&!dd.length&&!pr.length&&!pc.length&&!pcr.length&&!pcw.length&&!ra.opt&&!rg.reps.length&&!rg.gpa.length&&!window.__wtGet().length&&!window.__prGet().length&&!window.__svGet().length&&!window.__bdGet().length&&!window.__plGet().length&&!window.__bfGet().length&&!window.__lmGet().length&&!(window.__lnGet().paste||window.__lnGet().amt)&&!window.__pnGet().length&&!window.__sdGet().length&&!window.__pdGet().length&&!window.__odGet().length&&!window.__dvAny()&&!window.__ecGet().length&&!window.__poGet().length&&!window.__paGet().length&&!window.__fmGet().length&&!window.__rmGet()&&!window.__sgGet().length&&!window.__evGet().length&&!window.__nsGet().length&&!Object.values(window.__bnGet()).join('').trim()){no('Nothing to save \u2014 paste the details first.');return;}
       var tpv=$('pvTp').value.trim();
-      if(!tpv){$('pvStatus').textContent='Enter the TP No. first \u2014 every entry starts with it.';$('pvTp').focus();return;}
-      if(!$('pvNature').value.trim()){$('pvStatus').textContent='Select the Nature of document first.';$('pvNature').focus();return;}
+      if(!tpv){no('Enter the TP No. first \u2014 every entry starts with it.');$('pvTp').focus();return;}
+      if(!$('pvNature').value.trim()){no('Select the Nature of document first.');$('pvNature').focus();return;}
       var bad=window.__num.boxes($('dcPattaPanel')).filter(function(x){return x.offsetParent;})[0];
-      if(bad){window.__num.mark();$('pvStatus').textContent='Not saved. '+window.__num.say(window.__num.list($('dcPattaPanel')));bad.focus();return;}
+      if(bad){window.__num.mark();no('Not saved. '+window.__num.say(window.__num.list($('dcPattaPanel'))));bad.focus();return;}
       var d=new Date();
       list.push({tp:tpv,nature:$('pvNature').value.trim(),time:two(d.getDate())+'-'+two(d.getMonth()+1)+'-'+d.getFullYear()+' '+two(d.getHours())+':'+two(d.getMinutes()),patta:pt,docs:dd,parties:pr,partiesCl:pc,partiesRp:pcr,partiesWt:pcw,auth:ra,reps:rg.reps,gpa:rg.gpa,wit:window.__wtGet(),prop:window.__prGet(),surv:window.__svGet(),bld:window.__bdGet(),loc:window.__plGet(),bform:window.__bfGet(),lmeas:window.__lmGet(),loan:window.__lnGet(),pan:window.__pnGet(),sdet:window.__sdGet(),prevdoc:window.__pdGet(),other:window.__odGet(),valu:window.__dvGet(),ecl:window.__ecGet(),prev2:window.__poGet(),pat:window.__paGet(),fmb:window.__fmGet(),remark:window.__rmGet(),sig:window.__sgGet(),ver:window.__evGet(),fee:window.__feGet(),ns:window.__nsGet(),bn:window.__bnGet()});
       persist();render();
@@ -5749,7 +5754,7 @@
       if(el.closest('label'))return;
       var near=el.previousElementSibling,box=el.closest('.field,.name-field,.nested-count,.hb-row,.heirs-ed > div'),one=box&&box.querySelector('label');
       var name=cellName(el)||(el.id==='inEscUnit'?'Escalate every: years or months':'')||(near&&near.tagName==='LABEL'&&text(near))||text(one)
-        ||(el.type==='checkbox'&&text(el.nextElementSibling))||el.getAttribute('placeholder')||(el.tagName==='SELECT'&&el.options[0]&&el.options[0].text)||text(el.closest('.card')&&el.closest('.card').querySelector('h2'));
+        ||(el.type==='checkbox'&&text(el.nextElementSibling))||(/\p{L}/u.test(el.getAttribute('placeholder')||'')&&el.getAttribute('placeholder'))||(el.tagName==='SELECT'&&el.options[0]&&el.options[0].text)||text(el.closest('.card')&&el.closest('.card').querySelector('h2'));
       if(el.id==='tkDay')name='Day of the report';
       if(name&&name!==given){el.setAttribute('aria-label',name);el.dataset.named=name;}
     });

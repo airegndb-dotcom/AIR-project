@@ -140,8 +140,13 @@ class PageTests(Base):
         )
         self.assertFalse(LeaseCase.objects.exists())
         self.sign_in("boss")
-        reply = self.client.post(reverse("admin_home"), {"name": self.a.name})
-        self.assertContains(reply, "There is already an office with this name.")
+        url = reverse("admin_home")
+        reply = self.client.post(url, {"name": self.a.name})
+        words = "There is already an office with this name."
+        self.assertContains(reply, words, count=1)
+        for name in (self.a.name.upper(), f" {self.a.name.lower()} "):
+            self.assertContains(self.client.post(url, {"name": name}), words, count=1)
+        self.a.full_clean()  # its own name is no clash
 
     def test_weak_password_is_explained_at_the_first_box(self):
         self.sign_in("staff")
