@@ -99,7 +99,7 @@ class NumberField(forms.FloatField):
             min_value=minimum,
             max_value=maximum,
             error_messages=limits(minimum, maximum),
-            widget=PlainNumber(attrs={"inputmode": "decimal", "autocomplete": "off"}),
+            widget=PlainNumber(attrs={"inputmode": "decimal"}),
             **kwargs,
         )
 

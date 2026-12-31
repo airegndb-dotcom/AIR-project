@@ -1,5 +1,6 @@
 """The pages around the work: overview, filters, messages and error pages."""
 
+import re
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -95,6 +96,14 @@ class PageTests(Base):
         self.assertEqual(shown(**{"from": today + timedelta(days=1)}), set())
         self.assertEqual(shown(to=today - timedelta(days=1)), set())
         self.assertEqual(shown(**{"from": "31.12.2026", "to": "x\0"}), everything)
+
+    def test_no_form_is_filled_again_by_the_browser(self):
+        """Back would fill it by halves. Only signing in may use saved names."""
+        templates = Path(__file__).parents[1] / "templates"
+        for page in templates.rglob("*.html"):
+            if page.parent.name != "registration":
+                for tag in re.findall("<form[^>]*>", page.read_text(encoding="utf-8")):
+                    self.assertIn('autocomplete="off"', tag, page.name)
 
     def test_history_without_a_match_offers_everything(self):
         self.make()

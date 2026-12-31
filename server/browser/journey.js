@@ -436,9 +436,49 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/);
     ok('there is one question, not two', questions === 1, questions);
     await page.goto(site + '/lease/new/'); await page.fill('[name=lessor]', 'Typed before Back'); stay = false; await page.goBack(); await page.goForward();
-    const back1 = await page.inputValue('[name=lessor]'); await page.click('#menu a:has-text("Records")');
-    ok('text that comes back with Forward is not lost either', questions === 2 && back1 === 'Typed before Back' && await dialog.count() === 1, [questions, back1]);
-    await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/); await page.goto(site + '/lease/new/');
+    ok('Back asks first, and then the form is empty as a whole', questions === 2 && await page.inputValue('[name=lessor]') === '', questions);
+    // Back never fills a form by halves: names and dates without the rent would give a wrong duty.
+    {
+      const shown = () => page.evaluate(() => ({ typed: [...document.querySelectorAll('#lease [name]:not([type=hidden])')].filter(x => x.type !== 'select-one').map(x => x.value).join('|'), figures: (document.querySelector('#result .stats .main b') || document.querySelector('#result p')).textContent, unsaved: 'unsaved' in document.getElementById('lease').dataset }));
+      const settled = async () => { await page.waitForLoadState(); await page.waitForTimeout(900); return shown(); };
+      const typeAll = async rent => {
+        for (const [k, v] of Object.entries({ lessor: 'Back Lessor', lessee: 'Back Lessee', start_date: '2026-04-01', end_date: '2029-03-31', monthly_rent: rent })) await page.fill(`[name=${k}]`, v);
+        await page.click('#add-pay'); await page.locator('[name=pay_amount]').last().fill('1,00,000/-'); await page.waitForTimeout(900);
+      };
+      const leases = async () => { const other = await staff.context.newPage(); await other.goto(site + '/lease/?q=Back+Lessor'); const n = await other.locator('td.lead a').count(); await other.close(); return n; };
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      await page.goto(site + '/records/'); await page.goto(site + '/lease/new/'); const empty = await settled();
+      const filled = { }; await typeAll('25000'); Object.assign(filled, await shown());
+      await page.reload(); ok('after Reload the form is empty', same(await settled(), empty), await shown());
+      await typeAll('25000'); await page.click('#menu a:has-text("Records")'); await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(/records/);
+      await page.goBack(); ok('after Discard and Back the form is empty', same(await settled(), empty), await shown());
+      // Typed on a slow line, before the script has come.
+      await page.route('**/app.js', async r => { await new Promise(d => setTimeout(d, 1500)); await r.continue(); });
+      page.goto(site + '/lease/new/', { waitUntil: 'commit' }); await page.waitForURL(/new/, { waitUntil: 'commit' }); await page.fill('[name=lessor]', 'Early'); await page.waitForLoadState(); await page.waitForTimeout(600); await page.unroute('**/app.js');
+      ok('text typed before the script is there is kept, and leaving asks', await page.inputValue('[name=lessor]') === 'Early' && (await shown()).unsaved, await shown());
+      await page.fill('[name=lessor]', '');
+      // Refused once, then saved: Back must not end at the browser's "send again?" page.
+      await typeAll('x'); await page.click('text="Save calculation"'); await page.waitForSelector('.errors'); await page.fill('[name=monthly_rent]', '25000');
+      await page.click('text="Save calculation"'); await page.waitForURL(/lease\/\d+\/$/); const lease = page.url();
+      await page.goBack(); ok('after Save and Back a new form is empty', /new/.test(page.url()) && same(await settled(), empty) && filled.figures !== empty.figures, await shown());
+      await page.click('text="Save calculation"'); await page.waitForSelector('.errors');
+      ok('and Save there makes no second lease', await leases() === 1);
+      // A browser that fills the boxes by itself, whatever the page asks.
+      await page.goto(lease); await page.goto(lease + 'edit/'); const stored = await settled();
+      await page.addInitScript(() => { if (performance.getEntriesByType('navigation')[0].type === 'back_forward') document.addEventListener('DOMContentLoaded', () => { const x = document.querySelector('[name=end_date]'); if (x) x.value = '2031-03-31'; }); });
+      await typeAll('31000'); await page.click('text="Save calculation"'); await page.waitForURL(lease); await page.goBack();
+      const now1 = await settled(); ok('after Save and Back an edited lease is complete as saved', /31000/.test(now1.typed) && /2029-03-31/.test(now1.typed) && now1.typed.split('100000').length === 3 && !now1.unsaved && now1.figures !== stored.figures, now1);
+      await page.fill('[name=lessee]', 'Left by a link'); await page.click('.savebar a'); await dialog.locator('text="Discard and leave"').click(); await page.waitForURL(lease); await page.goBack();
+      ok('after a link and Back it is as saved too', same(await settled(), now1), await shown());
+      await page.click('text="Save calculation"'); await page.waitForURL(lease); ok('and Save changes nothing', await leases() === 1 && /31,000/.test(await page.textContent('main')));
+      // A page that the browser kept as it was is loaded again.
+      await page.goto(lease + 'edit/'); await settled(); await page.evaluate(() => { document.querySelector('[name=lessor]').value = 'Kept'; document.getElementById('lease').dataset.unsaved = ''; });
+      await Promise.all([page.waitForNavigation(), page.evaluate(() => { dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); })]);
+      ok('a page kept by the browser is loaded again without a question', same(await settled(), now1) && questions === 4, [questions, await shown()]);
+      await page.fill('[name=car_count]', '5'); await page.click('text="Save calculation"'); await page.waitForURL(lease); await page.emulateMedia({ media: 'print' });
+      ok('a warning is printed too, a message that something was saved is not', await page.isVisible('.msg.warn') && !await page.isVisible('.msg.success') && await page.locator('.msg').count() === 2); await page.emulateMedia({ media: null });
+    }
+    questions = 2; await page.goto(site + '/lease/new/');
     await page.fill('[name=lessor]', 'Typed before signing out'); await page.fill('[name=lessee]', 'Sample Lessee');
     await page.fill('[name=start_date]', '2026-04-01'); await page.fill('[name=end_date]', '2029-03-31'); await page.fill('[name=monthly_rent]', '10000');
     await page.click('.savebar a');

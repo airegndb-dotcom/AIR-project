@@ -83,6 +83,21 @@ class LeaseAmountTests(Base):
             self.assertContains(page, words)
         self.assertNotContains(self.client.post(reverse("preview"), FORM), "not used")
 
+    def test_a_rent_of_nothing_and_too_much_stamp_paid_are_named(self):
+        self.sign_in("staff")
+        zero, over = "The monthly rent is 0.", "The net stamp duty is below zero"
+        duty = self.client.post(reverse("preview"), FORM).context["r"]["duty"][1]["value"]
+        for sent, words in (
+            ({}, ()),
+            ({"monthly_rent": "0"}, (zero,)),
+            ({"stamp_paid": str(duty)}, ()),
+            ({"stamp_paid": str(duty + 1)}, (over,)),
+        ):
+            for url in (reverse("preview"), reverse("case_new")):
+                page = self.client.post(url, FORM | sent, follow=True)
+                for text in (zero, over):
+                    self.assertContains(page, text, count=int(text in words))
+
     def test_an_increase_in_part_of_a_year_is_explained(self):
         self.sign_in("staff")
         for months, words in (("6", "every year."), ("18", "every 2 years.")):
