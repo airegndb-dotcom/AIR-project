@@ -36,11 +36,11 @@ ABOUT_A_DEED = [
 TA_ABOUT_A_DEED = [
     (r"ரத்து", "Cancellation"),
     (r"திருத்த", "Rectification"),
-    (r"(?:கிரய|விற்பனை).{0,12}(?:ஒப்பந்த|உடன்படிக்கை)", "Agreement for Sale"),
+    (r"(?:கிரை?ய|விற்பனை).{0,12}(?:ஒப்பந்த|உடன்படிக்கை)", "Agreement for Sale"),
     (r"செட்டில்மெ[ன்ண]+ட்", "Settlement"),  # its full name begins like a gift
 ]
 TA_NATURES = [
-    (r"கிரய|விற்பனை", "Sale"),
+    (r"கிரை?ய|விற்பனை", "Sale"),
     (r"தான(?:ப்|ம்|\s)", "Gift"),
     (r"ஏற்பாட்டு", "Settlement"),
     (r"அடமான", "Mortgage"),
@@ -54,15 +54,21 @@ TA_NATURES = [
 
 NO = r"(?:\s*(?:n[o0]s?|numbers?)\b\.?)"  # a scan can have a zero in it
 TA_NO = r"\s*(?:எண்கள்|எண்|நெ|நம்பர்)\s*\.?"
-ACRE = r"(?:acres?\b|ac\b\.?|ஏக்கர்)"
-CENT = r"(?:cents?\b|cts?\b\.?|செ?[னண]்ட[்ு])"
+# A Tamil unit can end in "-um" (and) or "-il" (in): "2 ஏக்கரும் 5 சென்டும்", "50 சென்டில்".
+TA_END = r"(?:்|ு?ம்|ு|ில்)"
+ACRE = rf"(?:acres?\b|ac\b\.?|ஏக்கர{TA_END})"
+CENT = rf"(?:cents?\b|cts?\b\.?|[சஸ]ெ?[னண]்(?:ட்)?ட{TA_END})"
 ARE = r"(?:ares\b|ஏர்(?:ஸ்|கள்)?)"
 SMALL_UNIT = (
     r"(?:sq\.?\s*(?:ft|feet|yards?|yds?|mts?|m|met(?:re|er)s?)\b\.?|sft\b|s\.\s?ft\b\.?"
-    r"|square\s+(?:feet|yards?|met(?:re|er)s?)|grounds?\b(?!\s*floor)|kuzhis?\b|குழி"
-    rf"|சதுர\s*(?:அடி|மீட்டர்)|சதுரடி|ச\.\s?(?:அடி|மீ)\.?|கிரவுண்டு?|{CENT}|{ARE})"
+    r"|square\s+(?:feet|yards?|met(?:re|er)s?)|grounds?\b(?!\s*floor)"
+    # The old measures: 100 kuzhi are a maa, 20 maa a veli. "Ma" and "மா" have other meanings.
+    r"|ku(?:zh|l)is?\b|maa\b|ma(?=\s*(?:,|&|and\b)?\s*\d[\d.,]*\s*ku(?:zh|l)i)|velis?\b"
+    r"|(?:குழி|வெலி)(?:யும்|யில்)?|மா(?:வும்)?(?![\u0b80-\u0bff])(?!\s*மர)"
+    r"|(?:சதுர\s*|சது\.\s*|ச\.\s?)(?:அடி(?:யும்|யில்)?|மீட்டர(?:்|ும்|ில்)|மீ(?!ட்)\.?)\.?"
+    rf"|சதுரடி(?:யும்|யில்)?|க[ி்]ர(?:வு|ௌ)[ணன]்ட{TA_END}?|{CENT}|{ARE})"
 )
-HECTARE = r"(?:hectares?\b|hect?\b\.?|ha\b|h\.\s?a\b\.?|ஹெக்டெ?ர்)"
+HECTARE = r"(?:hectares?\b|hect?\b\.?|ha\b|h\.\s?a\b\.?|ஹெக்டெ?ர(?:்|ும்|ில்))"
 UNIT = rf"(?:{SMALL_UNIT}|{ACRE}|{HECTARE})"
 NOT_INSIDE = r"(?<![\d/])(?<!\d[,.\-])"  # a longer number, which would be another figure
 FIGURE = (
@@ -81,7 +87,7 @@ UNIT_FIRST = (
 )
 AREA = (  # "2 grounds and 1200 sq.ft" is one extent
     rf"(?:{NOT_INSIDE}{HECTARES}\s*(?:{HECTARE}|{ARE})|{UNIT_FIRST}"
-    rf"|{FIGURE}\s*{UNIT}(?:(?<!ft)(?<!ft\.)(?<!feet)(?<!அடி)"
+    rf"|{FIGURE}\s*{UNIT}(?:(?<!ft)(?<!ft\.)(?<!feet)(?<!அடி)(?<!ில்)"
     rf"\s*(?:,|&|and|மற்றும்)?\s*{FIGURE}\s*{SMALL_UNIT}){{0,2}})"
 )
 # "2.52 acres, in this on the south 1.26 acres": then the second is what the deed is about.
@@ -101,16 +107,77 @@ BROKEN_NUMBER = re.compile(
 )
 MORE_AFTER = re.compile(rf"(?i)[ ]*-?[ ]*(?:{UNIT}|\d)")
 NOT_AN_AREA = rf"(?!\.\d)(?!,\d{{3}}\s*{UNIT})(?!\s*{UNIT}(?!\s*[.:]?\s*\d))"
-PART = (  # one survey number with a subdivision, as in "45/2A" or "45/2 A1"
-    r"\d+(?:\s?/\s?[^\W_]+){1,3}(?:-[A-Z]\w?\b)?(?:\s[A-Z]\d{1,2}\b)?(?![\d/])" + NOT_AN_AREA
+# "1/3rd undivided share" is not a survey number.
+SHARE = (
+    r"(?:(?:undivided|common|equal|பிரி\S*|பொது\S*)\s+){0,3}"
+    r"(?:shares?\b|part\s+(?:in|of)\b|பாக|பங்[கு])"
 )
-ONE = rf"(?:{PART}|\d+\b(?!/)" + NOT_AN_AREA + ")"
+FRACTION = r"\d{1,2}\s?/\s?\d{1,3}(?:st|nd|rd|th)?"
+NOT_A_SHARE = rf"(?!{FRACTION}\s*{SHARE})"
+PARTLY = r"(?:\s*(?:\(\s*(?:part|pt\.?|p|பகுதி)\s*\)|(?:part|pt)\b(?!\s+of\b)|பகுதி(?![\u0b80-\u0bff])))?"
+# Tamil letters after a number are mostly an ending ("45/2ல்"). Only a vowel alone is a name.
+_NAME = r"(?:[0-9A-Za-z]|[அ-ஔ](?![\u0b80-\u0bff]))+"
+PART = (  # one survey number with a subdivision, as in "45/2A" or "45/2 A1"
+    rf"\d+(?:\s?/\s?{_NAME}){{1,3}}(?:-[A-Z]\w?\b)?(?:\s[A-Z]\d{{1,2}}\b)?(?![\d/])"
+    + NOT_AN_AREA + PARTLY
+)
+JOIN = r"\s*(?:,\s*)?(?:&|\band\b|\bto\b|மற்றும்|முதல்|[-–])\s*"
+ROAD = r"(?:Street|Road|Salai|Avenue|Lane|STREET|ROAD|SALAI|AVENUE|LANE)"
+# The "2B" of "45/2A, 2B". Before the name of a road it is a door number.
+SUBDIVISION = (
+    r"\d{1,3}[A-Zஅ-ஔ](?:\d{1,2}[A-Z]?)?(?![^\W_]|/)"
+    rf"(?!\s*,?\s*(?:[^\s,]{{1,20}}\s+){{0,3}}{ROAD}\b)" + NOT_AN_AREA + PARTLY
+)
+SLASHED = rf"{PART}(?:(?:{JOIN}|\s*,\s*){SUBDIVISION})*"
+ONE = rf"(?:{SLASHED}|\d+\b(?!/)" + NOT_AN_AREA + PARTLY + ")"
 # After a comma, a number alone can be a door number: "Survey No. 45, 12, Main Road".
 SURVEYS = (
-    rf"{ONE}(?:\s*(?:&|\band\b|\bto\b|மற்றும்|முதல்|[-–])\s*{ONE}|\s*,\s*{PART}"
-    rf"|\s*,\s*{ONE}(?=(?:\s*,\s*\d{{1,5}}){{0,20}}\s*(?:&|and\b|மற்றும்)\s*\d))*"
+    rf"{ONE}(?:{JOIN}{NOT_A_SHARE}{ONE}|\s*,\s*{NOT_A_SHARE}{SLASHED}"
+    rf"|\s*,\s*{NOT_A_SHARE}{ONE}(?=(?:\s*,\s*\d{{1,5}}){{0,20}}\s*(?:&|and\b|மற்றும்)\s*\d))*"
 )
-ROAD = r"(?:Street|Road|Salai|Avenue|Lane|STREET|ROAD|SALAI|AVENUE|LANE)"
+# A number after a list of numbers that was not understood as a part of it. Whatever it is,
+# the person has to look. An extent, a share, a date, "2nd Street" and "30 feet road" are clear.
+GOES_ON = (
+    r"\s*(?:[,;&+]|\band\b|\bor\b|\bto\b|மற்றும்|அல்லது|முதல்|[-–])[\s,&]*(?:and\s+|மற்றும்\s*)?(?:(?:also\s+)?in\s+)?"
+    rf"(?:{NO}\s*)?(?=\d){NOT_A_SHARE}"
+    rf"(?!(?:\d{{1,3}}\s\d/\d|\d/\d|\d[\d,]{{0,15}}(?:\.\d+)?(?:\s?[½¼¾])?)\s*{UNIT})"
+    rf"(?!{HECTARES}\s*(?:{HECTARE}|{ARE}))(?!\d{{1,2}}[./-]\d{{1,2}}[./-](?:19|20)?\d\d\b)"
+    r"(?!\d+\s*%)(?!\d+\s*(?:st|nd|rd|th|bhk|feet|foot|ft|அடி)(?![^\W_]))"
+)
+# Only a share of the land is dealt with. "Undivided share of 480 sq.ft" is an extent itself.
+ANY_FRACTION = (
+    rf"(?:(?<![\d/])(?<!no )(?<!no\.)(?<!no\. )(?<!nos\. )(?<!எண் ){FRACTION}|\d{{1,2}}(?:\.\d+)?\s?%|[½¼¾]|\bhalf|\b(?:one|two|three)[\s-]*(?:half|thirds?"
+    r"|fourths?|quarters?|fifths?|sixths?|sevenths?|eighths?)|(?:சரி)?பாதி|அரை|கால்|(?:இரண்டில்|மூன்றில்|நான்கில்|நாலில்|ஐந்தில்|ஆறில்|எட்டில்)\s*ஒரு)"
+)
+PART_SHARE = (
+    rf"(?:{ANY_FRACTION}\s*{SHARE}|\bundivided\s+(?:{ANY_FRACTION}\s+)?(?:right|interest)\b"
+    r"|\bundivided\s+shares?\s+in\b|பாதி(?![\u0b80-\u0bff]))"
+)
+# A share of these goes with the land and does not make the land smaller.
+WELL = re.compile(
+    r"(?i)[^,;\n]{0,40}(?<!\bas )\b(?:well|path\w*|passage|lane|road|motor|pump\w*|lift|stair\w*)\b"
+)
+TA_WELL = re.compile(r"(?:கிண[றற்]|பாதை|வழி|மொட்டார்)[^,;.\n]{0,25}$")
+SHARE_OF = re.compile(  # before an extent: that is all the land, and not the share
+    rf"(?i){PART_SHARE}(?:[^\S\n]*(?:in|of|out|from|over)\b(?!.*(?:\bbeing\b|\bi\.?\s?e\b|\bequal|\bcomes?\b|=))|(?<=\bin)|(?<=\bof))[^\n]*$"
+)
+SHARE_DEALT_WITH = re.compile(
+    r"(?i)\b(?:sell|convey|releas|relinquish|settl|gift|giv|transfer|assign|mortgag)\w*\b"
+    rf"[^.;\n]{{0,60}}{PART_SHARE}"
+)
+# What is left of the land, and what had gone before.
+REST = re.compile(r"(?i)(?:\bbalance\b|\bremain(?:ing|der)\b|மீதி|மீத|எஞ்சிய)[^\d\n]{0,40}$")
+KEPT = re.compile(r"(?i)[^\d\n]{0,30}?\b(?:retain|kept|keep|reserv)")
+PASSAGE = re.compile(r"(?i)\s*(?:(?:wide|common|of)\s+){0,2}(?:passage|path(?:way)?)\b")
+_GONE = r"(?:sold|gifted|settled|conveyed|transferred|released|disposed|given)"
+GONE_BEFORE = re.compile(
+    rf"(?i)(?:\b(?:already|previously|earlier)\s+(?:been\s+)?{_GONE}\b|ஏற்கனவெ)[^\d\n]{{0,25}}$"
+)
+GONE_AFTER = re.compile(
+    rf"(?i)[^\d\n]{{0,30}}?(?:\b(?:already|previously|earlier)\s+(?:been\s+)?{_GONE}\b|ஏற்கனவெ)"
+)
+LEFT_OUT = re.compile(r"(?i)\b(?:after|less|excluding|except(?:ing)?|deducting|leaving)\b[^\d\n]{0,25}$")
+GONE = re.compile(rf"(?i)[^\d\n]{{0,20}}?\b{_GONE}\b")
 AREA_NAME = r"(?:Nagar|Colony|Layout|Enclave|NAGAR|COLONY|LAYOUT|ENCLAVE)"
 # Words before a name that are not part of it, which matters in a text in capitals.
 BEFORE_A_NAME = set(
