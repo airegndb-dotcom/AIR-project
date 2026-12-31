@@ -463,7 +463,7 @@ East side 60 feet
 West side 60 feet
 In all 2,400 sq.ft. (1 ground)
 Settlor
-""",dict(nature="Settlement",village="Karumbakkam",street="Vallalar Avenue",sno="77/2",extent="2,400 sq.ft.")),
+""",dict(nature="Settlement",village="Karumbakkam",street="Vallalar Avenue",sno="77/2 Part",extent="2,400 sq.ft.")),
 "gift with two villages":("""DEED OF GIFT
 Mr. A. SAMPLE, son of B. Sample, 9, Fort Road, Vellore gifts to C. SAMPLE, daughter of A. Sample, 10, Fort Road, Vellore.
 Description of the Property
