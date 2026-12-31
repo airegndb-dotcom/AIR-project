@@ -207,6 +207,7 @@ rm /opt/airoffice/app/server/offices/migrations/9999_stops.py
 before_last=$(find /opt/airoffice/app/server/offices/migrations -name '0*.py' | sort | tail -n 2 | head -n 1)
 as_postgres createdb --owner=airoffice --template=template0 --encoding=UTF8 --locale=C.UTF-8 older
 as_postgres pg_restore --no-owner --role=airoffice -d older <"$GOOD"
+sql older "DELETE FROM offices_historyentry WHERE office_id IS NULL" # unknown to older versions
 USE_DB=older $manage migrate -v0 offices "$(basename "$before_last" .py)"
 if USE_DB=older $manage migrate --check >/dev/null; then expect "the older backup" "up to date" "older"; fi
 sleep 1

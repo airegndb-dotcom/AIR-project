@@ -71,6 +71,17 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       ok(`the administrator cannot open ${url}`, r.status() === 403, r.status());
     }
 
+    await admin.page.goto(site + '/admin/'); await admin.page.click('nav >> text=Administrators'); await admin.page.waitForURL(/history/);
+    ok('but sees the sign-ins of administrators', /admin \(admin\)\s*Signed in/.test(await admin.page.textContent('table')) && !/staff/.test(await admin.page.textContent('table')));
+
+    // ---- Google Translate ----
+    const google = []; viewer.context.on('request', r => { if (/google/.test(r.url())) google.push(r.url()); });
+    await viewer.sheet(); await viewer.frame.click('#trBtn');
+    ok('Translate asks first', /read everything on this page/.test(await viewer.frame.textContent('#gtAsk')) && !google.length, google);
+    await viewer.frame.click('#gtNo'); ok('Cancel contacts nobody', await viewer.frame.isHidden('#gtWrap') && !google.length, google);
+    await viewer.frame.click('#trBtn'); await viewer.frame.click('#gtYes'); await viewer.says('gtMsg', 'could not load');
+    ok('only a yes asks Google', google.length === 1 && google[0].startsWith('https://translate.google.com/'), google);
+
     // ---- An own sheet with a row that cannot be saved ----
     await staff.sheet();
     ok('the sheet says that the work list cannot be saved', /^The Work List cannot be saved\. Tell your administrator/.test(await staff.state()), await staff.state());
