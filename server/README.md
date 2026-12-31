@@ -7,7 +7,7 @@ Staff sign in with logins that an administrator creates in the admin portal.
 
 | Login | Can do |
 |---|---|
-| Administrator | Creates offices and logins, resets passwords, closes offices, enters building rates. Cannot open calculations |
+| Administrator | Creates offices and logins, resets passwords, closes offices, enters building rates, and sees the sign-ins, password changes and locks of administrators. Cannot open calculations |
 | Officer | Everything staff can do; also approves and reopens, and sees the office history |
 | Staff | Uses every tab of the sheet, and creates and edits draft calculations |
 | Viewer | Reads everything and downloads reports. Nothing they type is saved |
@@ -63,6 +63,12 @@ ignores:
 - `office-<number>.html`: one office's own version, which can hold its real records. Only
   that office gets it. The number is in the address of the office's page in the admin
   portal.
+
+**Google Translate** is the only thing here that contacts another company. The **Translate**
+button asks each time the page is opened, with **Cancel** chosen. After a yes, a program from
+Google runs in the page and can read everything on it, with names and saved records. Nothing
+is loaded before that. `APP_NO_TRANSLATE=1` takes the button away and forbids Google's
+addresses. An office's own sheet that is older than this question gets no translation.
 
 ### What is saved, and who sees it
 
@@ -165,7 +171,7 @@ The list always comes from the server. The sheet's own **Restore backup**, **Und
 
 There is no build step. `static/app.css` is the whole look, `static/app.js` the small
 helpers, and `static/vendor/` holds the fonts and icons with their licences (`NOTICE`).
-Nothing is loaded from elsewhere, and the pages have no inline script or style.
+Nothing is loaded from elsewhere (except Google Translate, see above), and the pages have no inline script or style.
 The full sheet has its own look in `src/` (the block `screenLook`, only for screens, so that
 printing and Word files stay the same). On the server `static/sheet-look.css` and
 `sheet-look.js` add our letters and the short top line; `sheet-store.js` only saves.
@@ -201,6 +207,7 @@ A new icon is added to `vendor/tabler-icons/icons.svg` as a `<symbol>`.
 | `APP_HOSTS` | Address of the site, for example `lease.example.in` |
 | `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD`, `APP_DB_HOST`, `APP_DB_PORT` | PostgreSQL database |
 | `APP_SHEETS` | Folder of the sheets, if it is not `server/private/`. The browser journey uses it |
+| `APP_NO_TRANSLATE=1` | Takes Google Translate out of the full sheet, see below |
 | `APP_BEHIND_PROXY=1` | Only without Waitress `--trusted-proxy`, when a web server in front handles HTTPS and always sets `X-Forwarded-Proto` itself. Not needed with [HOSTING.md](../docs/HOSTING.md) |
 
 Leave `APP_DEV` unset. [docs/HOSTING.md](../docs/HOSTING.md) has every step for a real
@@ -217,6 +224,11 @@ It also explains the Waitress command, which needs every one of its options.
 
 In production the server log shows where an error happened and its type, but not its
 text, which can quote a record (`config/logs.py`).
+
+The packages are listed in `requirements.in`. `requirements.txt` is made from it, with the
+exact version and checksums of every package, also those that others need. To change one,
+edit `requirements.in` and run the command in the first line of `requirements.txt` with
+[uv](https://docs.astral.sh/uv/); add `--upgrade-package NAME` for a newer version.
 
 ## Tests
 

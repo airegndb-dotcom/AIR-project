@@ -60,6 +60,8 @@ APP_DB_PASSWORD=only-for-this-test
 APP_DB_HOST=127.0.0.1
 APP_DB_PORT=5599
 END
+chmod 700 /etc/airoffice
+chmod 600 /etc/airoffice/env
 cat >"$T/bin/systemctl" <<END
 #!/bin/sh
 exec 9>&-
@@ -110,6 +112,9 @@ sql airoffice "UPDATE offices_office SET name = 'After'"
 systemctl start airoffice
 
 # ---- The checks ----
+if runuser -u airoffice -- cat /etc/airoffice/env >/dev/null 2>&1; then
+    echo "NOT ok: the service's user can read the settings file"; exit 1
+fi
 names() { sql postgres "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname NOT IN ('postgres', 'template0', 'template1')"; }
 expect() { [ "$2" = "$3" ] && echo "ok: $1" || { echo "NOT ok: $1: expected '$3', got '$2'"; cat "$T/out"; exit 1; }; }
 healthy() { curl -s --noproxy '*' --retry 15 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/health/; }

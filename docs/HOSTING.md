@@ -50,12 +50,21 @@ The code belongs to root, so the running service cannot change it.
 ## 3. Settings
 
 ```bash
-sudo install -d -m 750 -o root -g airoffice /etc/airoffice
-sudo install -m 640 -o root -g airoffice /opt/airoffice/app/server/deploy/env.example /etc/airoffice/env
+sudo install -d -m 700 -o root -g root /etc/airoffice
+sudo install -m 600 -o root -g root /opt/airoffice/app/server/deploy/env.example /etc/airoffice/env
 openssl rand -hex 48    # for APP_SECRET_KEY
 openssl rand -hex 24    # for APP_DB_PASSWORD
 sudo nano /etc/airoffice/env
 ```
+
+Only root can read this file. systemd and `manage.sh` read it as root and give the values
+to the service.
+
+**Google Translate.** The full sheet has a **Translate** button. After a question, it loads
+a program from Google, which can then read everything on that page, with names and saved
+records. To take the button away for every office, add `APP_NO_TRANSLATE=1` to this file and
+run `sudo systemctl restart airoffice`. The page then cannot contact Google at all. Whether
+offices may use it is the owner's decision.
 
 Leave `APP_DEV` and `APP_BEHIND_PROXY` out. Waitress already tells Django that HTTPS
 was used, and believes that only from Caddy.
@@ -111,10 +120,10 @@ sudo install -m 640 -o root -g airoffice ../dist/Lease_Calculation_Sheet.html pr
 
 ```bash
 cd /opt/airoffice/app/server
-sudo cp deploy/airoffice.service deploy/airoffice-backup.service deploy/airoffice-backup.timer /etc/systemd/system/
+sudo cp deploy/*.service deploy/*.timer /etc/systemd/system/
 sudo install -d -m 700 -o airoffice -g airoffice /var/backups/airoffice
 sudo systemctl daemon-reload
-sudo systemctl enable --now airoffice airoffice-backup.timer
+sudo systemctl enable --now airoffice airoffice-backup.timer airoffice-cleanup.timer
 sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
 sudo nano /etc/caddy/Caddyfile    # the real address
 sudo systemctl reload caddy
@@ -126,6 +135,13 @@ Check it:
 curl -fsS --retry 15 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/health/    # ok
 curl https://lease.example.in/health/    # ok
 ```
+
+`systemctl list-timers 'airoffice*'` must show the backup and the cleanup.
+
+The service can write nothing except temporary files, and can only reach programs on this
+computer, so it cannot send data to anybody else by itself. Downloads (`pip`, `get_reader`) are run by you
+and are not limited. If PostgreSQL is on another computer, add its address to
+`IPAddressAllow=` in every `.service` file.
 
 Then, from another computer, type a wrong password five times for a login that does not
 exist. The fifth try must say it is locked. From a different internet connection the same
@@ -246,8 +262,8 @@ You need three things from the other place: a backup, the settings file (`env`) 
    nothing in it except `APP_HOSTS` if the address is new:
 
    ```bash
-   sudo install -d -m 750 -o root -g airoffice /etc/airoffice
-   sudo install -m 640 -o root -g airoffice /path/to/saved/env /etc/airoffice/env
+   sudo install -d -m 700 -o root -g root /etc/airoffice
+   sudo install -m 600 -o root -g root /path/to/saved/env /etc/airoffice/env
    ```
 
 2. Do step 4, with the `APP_DB_PASSWORD` from that file.
@@ -322,7 +338,11 @@ until you do.
   until the next update. **Building rates** in the admin portal warns when a
   sheet is too old for new rates.
 - If files in `deploy/` changed, copy them again as in step 6, then
-  `sudo systemctl daemon-reload` and `sudo systemctl restart airoffice`.
+  `sudo systemctl daemon-reload` and `sudo systemctl restart airoffice`. Start a new timer
+  with `sudo systemctl enable --now airoffice-cleanup.timer`.
+- An older installation let the service's user read the settings file. Correct it once:
+  `sudo chown -R root:root /etc/airoffice`, `sudo chmod 700 /etc/airoffice` and
+  `sudo chmod 600 /etc/airoffice/env`.
 
 ### Going back
 
@@ -364,10 +384,11 @@ Let `unattended-upgrades` install the security updates of Ubuntu, PostgreSQL and
 | The site | Ask `https://lease.example.in/health/` every minute from outside | Not `200` and `ok`. `503` and `fails` means the database |
 | Certificate | The same service usually warns | Less than 14 days left |
 | Backup | `systemctl is-failed airoffice-backup`, and the date of the newest file | `failed`, or older than 26 hours |
+| Cleanup | `systemctl is-failed airoffice-cleanup` | `failed` |
 | Copy elsewhere | The date of the newest file there | Older than 26 hours |
 | Disk | `df -h /` | More than 80% full |
 | Errors | `journalctl -u airoffice --since yesterday` | Any line with `ERROR` |
-| Sign-ins | The same log, lines with `Locking out` | Many in a short time |
+| Sign-ins | The same log, lines with `Locking out`. **Administrators** in the admin portal shows who was locked | Many in a short time |
 
 ## What the logs hold
 
@@ -376,6 +397,34 @@ error's own text is left out, because it can quote a whole record. Sign-in warni
 the username and address. Caddy keeps no log of visits, and its error log leaves out the
 request.
 
-Personal data that is stored on purpose is in the database: the `axes` tables hold the
-username, address and browser of each sign-in.
-`sudo /opt/airoffice/app/server/deploy/manage.sh axes_reset_logs --age 90` removes those older than 90 days.
+## Personal data
+
+| What | Where | How long | Who sees it |
+|---|---|---|---|
+| Names, addresses, documents and figures in calculations, records, work list and tokens | Database | No limit | The office's own logins. No administrator page shows them |
+| Unfinished forms | Database | Until they are changed. After clearing, the last content stays, hidden | Only that person |
+| History: who did what, and when | Database | No limit. The application never removes or changes an entry | The office's officers. For administrators' own sign-ins, password changes and locks: administrators |
+| Logins: name, username, role, last sign-in, password as a hash | Database | No limit. A login can be disabled, not deleted | Administrators |
+| Each sign-in: username, address, browser, time (`axes_accesslog`) | Database | 90 days, by the cleanup timer | Only somebody with access to the server |
+| Wrong sign-ins: the same, with the username that was typed (`axes_accessattempt`) | Database | Until the first sign-in or wrong try after 15 minutes | Only somebody with access to the server |
+| Sessions | Database | One hour without use. The cleanup timer removes the rest | Nobody |
+| An office's own sheet | `server/private/` | Until you remove it | That office |
+| Uploaded documents | Not kept: only in memory, or a temporary file while they arrive | Until they are read | The person who sent them |
+| Backups: all of the database | `/var/backups/airoffice`, and your copy elsewhere | The newest 30. Your copy: as you decide | Only somebody with access to the server. **They are not encrypted** |
+
+- **Deleted means hidden.** A deleted row or record disappears from every page, but stays in
+  the database. Its number or title also stays in the history. A name can be in a history
+  entry too, because an entry says what was changed.
+- What was removed from the database is still in the backups until the last of those is gone.
+- Downloaded reports, CSV files and backup files of the sheet are on the office's computers.
+  The server cannot remove them.
+- Search words are in the address of the page, so the browser of that computer keeps them.
+  Neither Caddy nor the application writes them to a log.
+- With **Translate**, Google gets the text of the page. See step 3.
+
+**The owner must decide**, before real data is used: how long records and history are kept,
+and whether somebody's data must really be erased when they ask. The application has no
+function for that yet.
+
+The cleanup timer runs every night at 02:00, Indian time. To run it now:
+`sudo systemctl start airoffice-cleanup`.
