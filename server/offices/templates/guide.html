@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load ui %}{% block title %}Guide{% endblock %}
+{% block content %}<div class="bar"><div class="title"><h1>Guide</h1><p>How to use the application, and the rules it calculates with.</p></div>
+<a class="btn plain" href="{% url 'guide_rates' %}">{% icon "calculator" %}Building rates</a></div>
+<nav class="card guide-list" aria-label="On this page">{% for name, sections in groups %}<h2>{{ name }}</h2><ul>{% for s, html in sections %}<li><a href="#{{ s.id }}">{{ s.title }}</a></li>{% endfor %}</ul>{% endfor %}</nav>
+{% for name, sections in groups %}{% for s, html in sections %}<section class="card guide" id="{{ s.id }}"><h2>{{ s.title }}</h2>{{ html }}</section>{% endfor %}{% endfor %}{% endblock %}

@@ -9,6 +9,8 @@ from django.utils import timezone
 class Office(models.Model):
     name = models.CharField(max_length=120, unique=True)
     active = models.BooleanField(default=True)
+    # The assistant sends questions to a company outside, so an office has to agree first.
+    chat_on = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
@@ -35,6 +37,10 @@ class User(AbstractUser):
     must_change_password = models.BooleanField(default=True)
     # Wrong tries at the current password, on the page that changes it.
     wrong_passwords = models.PositiveSmallIntegerField(default=0, editable=False)
+    # The words of the assistant's panel. Its answers follow the question.
+    chat_language = models.CharField(
+        max_length=2, choices=[("en", "English"), ("ta", "தமிழ்")], default="en"
+    )
 
     class Meta(AbstractUser.Meta):
         constraints = [
@@ -284,6 +290,62 @@ class HistoryEntry(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("History entries cannot be deleted.")
+
+
+class ChatTalk(models.Model):
+    """A chat with the assistant. Only its owner can read it. See offices/chat."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class ChatTurn(models.Model):
+    """A question and what was answered. A question without an answer is not kept."""
+
+    DONE, CUT_OFF, STOPPED = "done", "cut_off", "stopped"
+    STATES = [(DONE, "Done"), (CUT_OFF, "Cut off"), (STOPPED, "Stopped")]
+
+    talk = models.ForeignKey(ChatTalk, on_delete=models.CASCADE, related_name="turns")
+    question = models.TextField()
+    text = models.TextField()  # the answer as it was shown
+    sources = models.JSONField(default=list)  # [{title, url}] under the answer
+    found = models.JSONField(default=dict)  # {id: {title, url}} that it may name
+    messages = models.JSONField()  # exactly what was exchanged with the service
+    made_with = models.CharField(max_length=64)  # model and instructions, see answer.py
+    state = models.CharField(max_length=10, choices=STATES)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class ChatUse(models.Model):
+    """What one question used, without its words. It outlives the chat."""
+
+    office = models.ForeignKey(Office, on_delete=models.PROTECT)
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True)
+    ended = models.CharField(max_length=20, blank=True)  # done, or a word of words.py
+    # The most it can cost while it runs, and then what it did cost.
+    cost = models.DecimalField(max_digits=12, decimal_places=6)
+    estimated = models.BooleanField(default=False)
+    requests = models.PositiveSmallIntegerField(default=0)
+    searches = models.PositiveSmallIntegerField(default=0)
+    tokens_fresh = models.PositiveIntegerField(default=0)
+    tokens_cached = models.PositiveIntegerField(default=0)
+    tokens_kept = models.PositiveIntegerField(default=0)
+    tokens_out = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["office", "at"], name="chat_use_office"),
+            models.Index(fields=["user", "at"], name="chat_use_user"),
+        ]
 
 
 def record(user, action, case=None, detail="", office=None):
