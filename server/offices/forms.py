@@ -53,10 +53,12 @@ def short(label):
 class NewPasswordForm(PasswordChangeForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["old_password"].label = "Current password"
+        # The first one was given to them by an administrator.
+        kind = "temporary" if self.user.must_change_password else "current"
+        self.fields["old_password"].label = f"{kind.capitalize()} password"
         self.fields["new_password2"].label = "New password again"
         self.fields["new_password2"].help_text = "Type the new password again."
-        ask(self, old_password="your current password", new_password1="a new password")
+        ask(self, old_password=f"your {kind} password", new_password1="a new password")
 
     def validate_password_for_user(self, user, password_field_name=None):
         # A weak password is explained at the first box, where it has to be changed.

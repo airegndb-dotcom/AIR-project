@@ -216,6 +216,7 @@ body.full{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow
 /* ---- Paper ---- */
 @media(max-width:400px){.rates tr{gap:0 4px}.rates td,.rates td:first-of-type{padding:4px 0}}
 @media print{
+  .list td:not(.num,.nowrap),dd{overflow-wrap:anywhere}.list:not(.ledger) td[data-label=Document]{min-width:14em}
   @page{margin:15mm}@page wide{size:A4 landscape;margin:12mm}main:has(.filters){page:wide}
   body{background:#fff;font-size:11pt}.print-only{display:block}.full,.full main{display:block;height:auto;overflow:visible}.full iframe,.strip,form.card,.top,.skip,.back,.btn,button,.filters,.pages,.savebar,.stickybar,.jump,.reopen,.msg:not(.warn),.more,.actions{display:none!important}
   main{max-width:none;padding:0}.card,.counts{border:0;padding:0;margin:0 0 16pt}.split{display:block}.scroll,#result,.result,.side{overflow:visible;position:static;max-height:none}

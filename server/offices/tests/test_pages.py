@@ -140,8 +140,13 @@ class PageTests(Base):
         )
         self.assertFalse(LeaseCase.objects.exists())
         self.sign_in("boss")
-        reply = self.client.post(reverse("admin_home"), {"name": self.a.name})
-        self.assertContains(reply, "There is already an office with this name.")
+        url = reverse("admin_home")
+        reply = self.client.post(url, {"name": self.a.name})
+        words = "There is already an office with this name."
+        self.assertContains(reply, words, count=1)
+        for name in (self.a.name.upper(), f" {self.a.name.lower()} "):
+            self.assertContains(self.client.post(url, {"name": name}), words, count=1)
+        self.a.full_clean()  # its own name is no clash
 
     def test_weak_password_is_explained_at_the_first_box(self):
         self.sign_in("staff")
@@ -206,6 +211,17 @@ class PageTests(Base):
         page = self.client.post(reverse("admin_office", args=[self.a.pk]), {"role": "staff"})
         self.assertContains(page, "Enter a username.", count=1)
         self.assertContains(page, 'href="#create-login"')
+
+    def test_the_first_password_is_called_temporary(self):
+        self.sign_in("staff")
+        person = User.objects.get(username="staff")
+        for first, word, other in ((True, "Temporary", "Current"), (False, "Current", "Temporary")):
+            person.must_change_password = first
+            person.save()
+            page = self.client.post(reverse("password_change"), {})
+            self.assertContains(page, f">{word} password</label>")
+            self.assertContains(page, f"Enter your {word.lower()} password.")
+            self.assertNotContains(page, f">{other} password</label>")
 
     def test_help_says_what_is_accepted(self):
         self.sign_in("staff")
