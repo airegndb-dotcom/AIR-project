@@ -188,6 +188,8 @@ def build(case):
             [12.5, 4.5],
             [len(r["payments"])],
         )
+        # Word wants a line after the last table. At full height it could fill a page alone.
+        doc.paragraphs[-1].paragraph_format.line_spacing = Pt(1)
     else:
         doc.add_paragraph("No deposits or other payments.")
     out = BytesIO()

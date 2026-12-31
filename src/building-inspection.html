@@ -507,7 +507,7 @@ function rowHTML(r){
 const className=k=>`${k.c.code==="—"?"":k.c.code+" · "}${k.c.desc}. Depreciation r = ${k.c.r}%`;
 function calc(r){
   const t=TYPES[r.type],c=t.classes[r.cls]||t.classes[0],loc=+$("#f_loc").value;
-  const base=c.rates[loc],n=Math.max(0,parseFloat(r.age)||0),a=Math.max(0,parseFloat(r.area)||0);
+  const base=c.rates[loc],n=Math.max(0,__num.num(r.age)||0),a=Math.max(0,__num.num(r.area)||0);
   const factor=Math.pow(1-c.r/100,n),dep=base*factor;
   const area=t.flat&&r.basis==="carpet"?a*t.mult:a;
   return{t,c,base,n,factor,dep,area,val:area*dep};
@@ -628,7 +628,7 @@ function summary(){
   let area=0,bldg=0;const types=[],ages=[];
   rows.forEach(r=>{const k=calc(r);area+=k.area;bldg+=Math.round(k.val);
     const n=k.t.name.replace("Independent – ","");if(!types.includes(n))types.push(n);
-    if(r.age!==""&&!isNaN(parseFloat(r.age)))ages.push(parseFloat(r.age));});
+    if(r.age!==""&&!isNaN(__num.num(r.age)))ages.push(__num.num(r.age));});
   const mn=Math.min(...ages),mx=Math.max(...ages);
   const age=!ages.length?"—":mn===mx?`${mn} years`:`${mn} – ${mx} years`;
   const ext=parseFloat($("#f_extent").value)||0,g=parseFloat($("#f_gv").value)||0;
@@ -698,7 +698,7 @@ function buildReport(){
   let tA=0,tV=0;
   const body=rows.map((r,i)=>{
     const k=calc(r);tA+=k.area;const v=Math.round(k.val);tV+=v;
-    const areaTxt=ar(k.area)+(k.t.flat&&r.basis==="carpet"?`<br><small>(carpet ${ar(parseFloat(r.area)||0)})</small>`:"");
+    const areaTxt=ar(k.area)+(k.t.flat&&r.basis==="carpet"?`<br><small>(carpet ${ar(__num.num(r.area)||0)})</small>`:"");
     return `<tr><td class="n">${i+1}</td><td>${esc(expandDesc(r.desc))||"—"}</td><td>${k.t.name}<br><small>Annex. ${k.t.ann}</small></td>
       <td>${k.c.code==="—"?k.c.desc:k.c.code+" · "+k.c.desc}</td><td class="n">${areaTxt}</td><td class="n">${k.n}</td>
       <td class="n">${inr(k.base)}</td><td class="n">${k.c.r}%</td><td class="n">${inr(k.dep)}</td><td class="n">${inr(v,0)}</td></tr>`;
@@ -877,7 +877,7 @@ function renderEntries(){
     <td>${e.date?e.date.split("-").reverse().join("-"):""}</td>
     <td>${esc(e.village||"—")}</td>
     <td>${esc((e.street||"—").split(" | ")[0])}</td>
-    <td class="num">${ar(parseFloat(e.extent)||0)}</td>
+    <td class="num">${ar(__num.num(e.extent)||0)}</td>
     <td class="num">${ar(e.area)}</td>
     <td class="num">${inr(e.land||0,0)}</td>
     <td class="num">${inr(e.value,0)}</td>
@@ -955,7 +955,7 @@ function syncDetails(){
   const bua=$("#f_bua"),age=$("#f_age");
   const multi=rows.length>1;
   if(document.activeElement!==bua){
-    const t=rows.reduce((a,r)=>a+(parseFloat(r.area)||0),0);
+    const t=rows.reduce((a,r)=>a+(__num.num(r.area)||0),0);
     bua.value=multi?(t?+t.toFixed(2):""):rows[0]?rows[0].area:"";
   }
   bua.readOnly=multi;
@@ -996,7 +996,7 @@ rows=[newRow()];render();showDoc();renderEntries();
   const newCk=()=>({id:++cid,desc:"",type:ccat().types[0],cls:defCls(ccat().types[0]),area:"",basis:"sba",age:""});
   function ckCalc(r){
     const t=TYPES[r.type],c=t.classes[r.cls]||t.classes[0],loc=+$("#ck_loc").value;
-    const base=c.rates[loc],n=Math.max(0,parseFloat(r.age)||0),a=Math.max(0,parseFloat(r.area)||0);
+    const base=c.rates[loc],n=Math.max(0,__num.num(r.age)||0),a=Math.max(0,__num.num(r.area)||0);
     const factor=Math.pow(1-c.r/100,n),dep=base*factor,area=t.flat&&r.basis==="carpet"?a*t.mult:a;
     return{t,c,base,n,factor,dep,area,val:area*dep};
   }
@@ -1211,10 +1211,10 @@ document.addEventListener("keydown",e=>{
     if(low.length)p.push("Below zero, and used as entered: "+low.join(", ")+".");
     const nm=(r,i)=>`${i+1}${r.desc?" ("+expandDesc(r.desc)+")":""}`,list=f=>rows.map((r,i)=>f(r)?nm(r,i):"").filter(Boolean).join(", ");
     if(!rows.length)p.push("No building component is entered.");
-    const a=list(r=>!(parseFloat(r.area)>0)&&!__num.wrong(r.area)),g=list(r=>r.age===""),l=list(r=>r.type==="lig"&&calc(r).area>1500);
+    const a=list(r=>!(__num.num(r.area)>0)&&!__num.wrong(r.area)),g=list(r=>r.age===""),l=list(r=>r.type==="lig"&&calc(r).area>1500);
     if(a)p.push(`Component ${a}: area is not entered or not above 0, so the value is 0.`);
     if(g)p.push(`Component ${g}: age is not entered, so no depreciation is applied.`);
-    const o=list(r=>parseFloat(r.age)<0);if(o)p.push(`Component ${o}: age is below zero and is counted as 0.`);
+    const o=list(r=>__num.num(r.age)<0);if(o)p.push(`Component ${o}: age is below zero and is counted as 0.`);
     if(l)p.push(`Component ${l}: LIG type above 1500 sq.ft. Consider HIG.`);
     if($("#f_share").checked&&!odd("#f_sn")&&!odd("#f_sd")&&(!shareInfo().ok||$("#f_sn").value===""||$("#f_sd").value===""))p.push("Share is ticked but the fraction is missing or not valid, so the full value is used.");
     const L=$("#f_dland").value!=="",B=$("#f_dbldg").value!=="";

@@ -210,6 +210,10 @@ class LeaseInputsForm(forms.Form):
         return data
 
 
+def every(number, unit):
+    return unit if str(number) == "1" else f"{number} {unit}s"
+
+
 def to_know(data):
     """Typed figures that do not count, or count differently, because of another field."""
     pairs = [("car_rate", "car_count"), ("bike_rate", "bike_count")]
@@ -230,10 +234,10 @@ def to_know(data):
     whole = 12 if data["esc_unit"] == "month" else 1
     if data["escalation"] and data["esc_interval"] % whole:
         years = every_years(data)
+        asked = quantity(data["esc_interval"])
         said.append(
             f"The rent goes up at the start of a lease year only, so an increase every "
-            f"{quantity(data['esc_interval'])} {data['esc_unit']}s counts as every "
-            + ("year." if years == 1 else f"{years} years.")
+            f"{every(asked, data['esc_unit'])} counts as every {every(years, 'year')}."
         )
     return said
 

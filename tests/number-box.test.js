@@ -31,6 +31,7 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
     };
     await p.goto(SHEET); return p;
   };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const look = (f, sel) => f.evaluate(s => { const e = document.querySelector(s), id = e.getAttribute('aria-describedby'); return { value: e.value, note: id ? document.getElementById(id).textContent : '', marked: e.getAttribute('aria-invalid') === 'true' }; }, sel);
   const line = (f, sel) => f.evaluate(s => { const e = document.querySelector(s); return e && e.checkVisibility() ? e.textContent : ''; }, sel);
   const after = (f, sel) => f.evaluate(s => getComputedStyle(document.querySelector(s), '::after').content, sel);
@@ -138,6 +139,44 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
   await p.evaluate(() => { navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }; window.print = () => { window.printed = document.getElementById('dcPrintArea').textContent; }; });
   await p.evaluate(() => window.__lnSet({ amt: '?1.00.000' })); await p.click('#pvCopy'); await p.click('#pvPrint'); s = await p.evaluate(() => [window.copied, window.printed]);
   ok('loan: Copy text and Print say what could not be read', s.every(x => /Loan Amount as per Registered Document \(₹\)(: )?Not read: “1\.00\.000”/.test(x)), s);
+
+  // ---- New Entry: pasted amounts ----
+  p = await open(); await p.tab('docCheck'); await p.evaluate(() => { navigator.clipboard.writeText = t => { window.copied = t; return Promise.resolve(); }; window.print = () => { window.printed = document.getElementById('dcPrintArea').textContent; }; for (const x of ['Sale Deed', 'Receipt']) { const o = document.createElement('option'); o.value = o.textContent = x; pvNature.append(o); } });
+  const add = async t => { await p.evaluate(t => { const d = new DataTransfer(); d.setData('text', t); pvPaste.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, t); return p.textContent('#pvStatus'); };
+  const nature = x => p.evaluate(x => { pvNature.value = x; pvNature.dispatchEvent(new Event('change')); }, x);
+  const paper = async () => { await p.click('#pvCopy'); await p.click('#pvPrint'); return p.evaluate(() => [window.copied, window.printed]); };
+  await nature('Receipt'); const LOAN = 'Loan Details\nLoan Amount as per Registered Document (₹)\n', loan = () => p.evaluate(() => window.__lnGet().paste);
+  for (const [t, want] of [['7,00,000', '700000'], ['₹ 7,00,000/-', '700000'], ['Rs. 7,00,000.00', '700000.00'], ['7 00 000', '700000'], ['700000.50', '700000.50']]) { await p.evaluate(() => window.__lnSet({})); await p.evaluate(t => window.__lnParse(t), LOAN + t); s = await loan(); ok(`pasted loan amount ${t} is read`, s === want, s); }
+  for (const t of ['1.00.000', '1,5', '7 lakhs', '-5']) {
+    s = await add(LOAN + t); ok(`pasted loan amount ${t} is not guessed`, await loan() === '?' + t && /cannot be read/.test(s), [await loan(), s]);
+    await p.type(p, '#lnAmt', '1'); s = [await p.textContent('#lnWords'), await p.textContent('#lnCheck')]; ok(`${t}: shown as pasted, and nothing matches it`, s[0].includes(`Not read: “${t}”`) && /nothing is compared/.test(s[1]) && await p.isDisabled('#lnGo'), s); await p.fill('#lnAmt', '');
+    s = await paper(); ok(`${t}: Copy text and Print say so`, s.every(x => x.includes(`Not read: “${t}”`)), s);
+  }
+  await p.evaluate(() => window.__lnSet({ paste: '1.00.000', ok: true })); s = await loan(); ok('an entry saved earlier with such an amount says so too', s === '?1.00.000' && !await p.evaluate(() => window.__lnGet().ok), s);
+  s = await add(LOAN + '9,00,000'); await p.type(p, '#lnAmt', '900000'); ok('the right amount pasted afterwards is compared', !await p.isDisabled('#lnGo') && s === 'Loan details added.', s);
+
+  await nature('Sale Deed'); const HEAD = 'Property Type\tConveyed Extent\tMarket Value (₹)\n', row = mv => ['1', 'House', 'Villivakkam', 'Padi', '1,200', '1,200 sq.ft', '12,345', mv, 'Private sale'];
+  for (const [mv, value] of [['10,00,000', '10,00,000'], ['1000000', '10,00,000'], ['1000000.00', '10,00,000'], ['₹ 10,00,000/-', '10,00,000'], ['Rs. 10,00,000', '10,00,000'], ['10.00.000', ''], ['10,00,00', ''], ['₹ 10 lakhs', ''], ['10 lakhs', '']]) {
+    await p.evaluate(() => window.__prClear()); const said = await add(HEAD + row(mv).join('\t')); s = await p.evaluate(() => window.__prGet()[0]);
+    ok(`market value ${mv}: every column keeps its place`, same(s, row(mv)), s); ok(`market value ${mv}: ${value ? 'read' : 'named in the status'}`, value ? !/could not be read/.test(said) : said.includes(`The Market Value could not be read in row 1 (“${mv}”)`), said);
+    await wait(750); s = [await p.inputValue('#feVal'), await p.textContent('#feCross')]; ok(`market value ${mv}: the fee card ${value ? 'takes it' : 'does not guess'}`, s[0] === value && (!!value || s[1].includes(`Property 1, Market Value “${mv}”`)), s);
+  }
+  await p.evaluate(() => window.__prClear()); s = await add(HEAD + ['1', 'Flat', ...row('10,00,000').slice(2)].join('\t')); await wait(750);
+  ok('a second property is added', /^Added 1/.test(s), s);
+  const DUES = (a, b, c, d, e) => `Fee Details\nStamp Duty Payable\n${a}\nRegistration Fee Payable\n${b}\nOther Fee Details\nSr. No.\tParticulars\tAmount (₹)\n1\tComputer fee\t100\nTotal(₹)\t${c}\nAmount to be paid in office\nRemaining Stamp Duty(₹)\tRemaining fee(₹)\n${d}\t${e}`, dues = async (...x) => { await p.evaluate(() => window.__dvClear()); await add(DUES(...x)); await wait(750); return p.textContent('#feCross'); };
+  s = await dues('₹ 70,000/-', '20000', '100', '70,000.00', '20,100'); ok('valuation: pasted amounts are read', /Correct — matches/.test(s), s);
+  s = await dues('70.000', '20,000', '100', '7,0000', '20,100'); ok('valuation: 70.000 and 7,0000 are not taken for 70 and 70000', !/Correct/.test(s) && await p.isHidden('#feGo'), s);
+  s = await dues('70,000', '20,000', '1.0.0', '70,000', '2.01.00'); ok('valuation: what cannot be read is named', /not counted: Other fees, Total “1\.0\.0”, Remaining fee “2\.01\.00”/.test(s) && await p.isHidden('#feGo'), s);
+  const patta = (a, m) => { const r = Array(27).fill('x'); r[18] = a; r[19] = m; return p.evaluate(r => { window.__pvSet([r]); return document.getElementById('pvOut').textContent; }, r); };
+  s = await patta('5', '1,200'); ok('patta extent: 1,200 sq.mt. is not read as 1', /= 1,700 sq\.mt\./.test(s), s.slice(0, 300)); s = await patta('5.30', '-'); ok('patta extent: read', /= 530 sq\.mt\. = 5,705 sq\.ft\./.test(s), s.slice(0, 300));
+  s = await patta('1.23.45', '10'); ok('patta extent: what cannot be read is said', /Not read: “1\.23\.45”/.test(s) && !/= [\d,]+ sq\.ft/.test(s), s.slice(0, 300));
+
+  // ---- saved data and backups ----
+  p = await open(); await p.tab('target'); await p.type(p, '#targetPeriod', 'x'); await p.tab('heir'); await p.type(p, '#heirPropVal', '5'); await p.tab('lease'); await p.type(p, '#inMonthlyRent', '5'); await p.type(p, '#inPaymentAmount', '700'); await p.click('#btnAddPayment'); await wait(700);
+  const put = (key, change) => p.evaluate(([key, change]) => { const o = JSON.parse(localStorage['sheetSave.' + key]); new Function('d', change)(o.d); localStorage['sheetSave.' + key] = JSON.stringify(o); }, [key, change]);
+  await put('target', "d.stamp[0].v1='1,00,000';d.stamp[0].v2='1.00.000';"); await put('heir', "d.father[0].heirs[Object.keys(d.father[0].heirs)[0]]='1,5';"); await put('lease', "d.pay[0].amount='1,00,000';"); await p.reload();
+  s = await p.evaluate(() => [targetStampRows[0].v1, targetStampRows[0].v2, fatherChain[0].typed && Object.values(fatherChain[0].typed)[0], payments.map(x => x.amount)]); ok('saved text is read like a box, or kept as text', same(s, [100000, '?1.00.000', '?1,5', [100000]]), s);
+  await p.tab('lease'); await p.type(p, '#inMonthlyRent', '6'); await wait(700); await put('lease', "d.pay[0].amount='1.00.000';"); await p.reload(); s = await p.textContent('body'); ok('a saved payment that cannot be read is not dropped in silence', /Saved data for Lease Calculation could not be read/.test(s));
 
   // ---- calculator ----
   await p.tab('calc'); const calc = async t => { await p.type(p, '#ccExpr', t); return p.textContent('#ccRes'); };
