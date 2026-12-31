@@ -32,6 +32,7 @@ from django.urls import reverse
 from django.utils import timezone
 from docx import Document
 
+from offices import rates
 from offices.lease import inr
 from offices.models import HistoryEntry, LeaseCase, Office, User, record
 from offices.urls import urlpatterns
@@ -213,6 +214,47 @@ class AccessTests(Base):
                     answer = self.client.get(reverse(page.name, args=args))
                     refused = answer.status_code == 403
                     self.assertEqual(refused, person not in allowed[page.name])
+
+    def test_back_to_an_address_of_a_button_opens_a_page(self):
+        """Reload and Back open it with GET, also from "open too long"."""
+        case = self.make()
+        kept = User.objects.get(username="viewer")
+        draft = rates.new_draft(User.objects.get(username="boss"))
+        password = kept.password
+        cases = (
+            ("officer", "case_status", case.pk, reverse("case_detail", args=[case.pk])),
+            ("officer", "record_status", 1, reverse("records")),
+            ("boss", "rate_new", None, reverse("rate_list")),
+            ("boss", "rate_discard", draft.pk, reverse("rate_detail", args=[draft.pk])),
+            ("boss", "admin_office_status", self.a.pk, office := self.office_page()),
+            ("boss", "admin_user", kept.pk, office),
+            ("boss", "logout", None, reverse("home")),
+        )
+        for person, name, pk, page in cases:
+            with self.subTest(name=name):
+                self.sign_in(person)
+                url = reverse(name, args=[pk] if pk else [])
+                answer = self.client.get(url)
+                self.assertRedirects(answer, page, fetch_redirect_response=False)
+                if name == "admin_user":
+                    words = "shown only once. Reset it again if it was lost."
+                    self.assertContains(self.client.get(page), words)
+        # What is left without a page is only asked for by a script.
+        scripts = {"preview", "sheet_store", "work_list_save", "sheet_read"}
+        blank = set()
+        for page in urlpatterns:
+            self.sign_in("boss" if page.name.startswith(("admin", "rate")) else "officer")
+            args = [draft.pk] if "<" in str(page.pattern) else []
+            if self.client.get(reverse(page.name, args=args)).status_code == 405:
+                blank.add(page.name)
+        self.assertEqual(blank, scripts)
+        kept.refresh_from_db()
+        self.assertEqual((kept.password, kept.is_active), (password, True))
+        draft.refresh_from_db()
+        self.assertIsNone(draft.withdrawn_at)
+
+    def office_page(self):
+        return reverse("admin_office", args=[self.a.pk])
 
     def test_every_change_needs_a_form_of_this_site(self):
         """And no browser keeps a private page for the next person."""
