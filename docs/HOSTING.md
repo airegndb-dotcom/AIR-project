@@ -157,10 +157,9 @@ waitress-serve --listen=127.0.0.1:8000 \
   A larger upload is refused. The visitor can see `502` instead of `413`; that is no fault.
 - **16 threads:** the server reads one document at a time, for up to 2 minutes for a
   long scan. Only that one holds a thread. Every other upload is answered at once with
-  `503`, and its page sends it again every 3 seconds until it is its turn; the offices take
-  turns. So `503` for `/sheet/read/` in the log is no fault. Unused threads cost little,
-  and use at most 16 of PostgreSQL's 100 connections. If the log
-  often says `Task queue depth`, raise `--threads`. Do not start a second Waitress.
+  `429`, and its page sends it again every 3 seconds until it is its turn; the offices take
+  turns. Unused threads cost little, and use at most 16 of PostgreSQL's 100 connections. If
+  the log often says `Task queue depth`, raise `--threads`. Do not start a second Waitress.
 
 **Not included: a limit on how often one address may ask for `/login/`.** Caddy cannot do
 this without an extra module, and Ubuntu's Caddy has none. The application's own lock only

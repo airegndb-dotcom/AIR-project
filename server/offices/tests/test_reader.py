@@ -693,9 +693,9 @@ class UploadTests(Base):
         """The page then sends the file again by itself."""
         self.sign_in("staff")
         start = time.monotonic()
-        with reader._lock:
+        with reader._lock, self.assertNoLogs("django.request", "ERROR"):
             answer = self.upload()
-        self.assertContains(answer, "Another file", status_code=503)
+        self.assertContains(answer, "Another file", status_code=429)
         self.assertLess(time.monotonic() - start, 1)
         self.assertEqual(self.upload().status_code, 200)
 
