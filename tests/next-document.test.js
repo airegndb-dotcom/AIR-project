@@ -63,7 +63,7 @@ const ok = (name, good, seen) => console.log((good ? 'PASS ' : 'FAIL ') + name +
   await p.click('#pvClear');
   for (const [name, key, value] of [['old survey numbers', 'nsSet', held.ns], ['boundaries', 'bnSet', held.bn]]) {
     await p.evaluate(([k, v]) => { document.getElementById('pvTp').value = 'TP/9/2026'; document.getElementById('pvNature').value = 'Sale'; window['__' + k](v); }, [key, value]);
-    await p.click('#pvSave'); ok(`${name} alone can be saved`, /^Entry saved/.test(await text('pvStatus')), await text('pvStatus'));
+    await p.click('#pvSave'); ok(`${name} alone can be saved`, /^Entry added to Saved Entries/.test(await text('pvStatus')), await text('pvStatus'));
   }
   await p.evaluate(() => { document.getElementById('pvTp').value = 'TP/9/2026'; document.getElementById('pvNature').value = 'Sale'; window.__rmSet('A remark'); });
   await p.fill('#pvPaste', 'not added yet'); await p.click('#pvSave');

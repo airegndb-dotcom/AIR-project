@@ -3,7 +3,7 @@
 (() => {
   const script = document.currentScript, $ = id => document.getElementById(id);
   const body = $('dcBody'), editor = $('dcEditor'), add = $('dcAdd');
-  if (!body || !editor || !add || !window.__dcRows) return;
+  if (!body || !editor || !add || !window.__dcRows) { window.__workListScript = true; return; } // a sheet without a work list
   const box = name => editor.querySelector(`[data-f="${name}"]`);
   const label = name => box(name).closest('.field').querySelector('label').textContent.replace(/\s*\(required\)/, '');
   const el = (tag, props = {}, ...children) => {
@@ -315,4 +315,5 @@
     if ((row !== shown || editor.hidden) && !busy) panel.hidden = true;
     shown = editor.hidden ? '' : row;
   }).observe(editor, { childList: true, subtree: true, attributeFilter: ['hidden'] });
+  window.__workListScript = true; // see LOAD_CHECK in sheetstore.py
 })();

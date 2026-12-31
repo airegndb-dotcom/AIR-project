@@ -74,6 +74,7 @@
       insert(area, [{ ...create(area, local), restored: true }]);
     }
   }
+  let after = null; // see Clear this tab, below
   try {
     const kept = JSON.parse(session.getItem(STASH) || 'null');
     session.removeItem(STASH);
@@ -82,52 +83,131 @@
       // With version 0 the server asks which one to keep, if it has another text.
       for (const old of kept.items) putBack(kept.mark === start.mark ? old : { ...old, version: 0, unsure: undefined });
       addMissing(kept.restored || []);
+      if (kept.mark === start.mark) after = kept.after || null;
     }
+    // The sheet would say "restored" as soon as it opens again. See proven.
+    const done = JSON.parse(session.getItem('sheetSave.done') || 'null');
+    if (done) session.setItem('sheetSave.done', JSON.stringify({ ...done, text: '' }));
   } catch { /* a blocked session storage only loses this safety net */ }
 
   // ---- The storage ----
   // sent: what is on its way to the server at this moment.
   // unsure: what was sent without an answer. It may have arrived, and that is not a clash.
   const changed = x => x.local !== x.text || x.sent !== undefined || x.unsure?.length > 0;
-  // The sheet restores a backup, undoes or clears by replacing everything it holds. Here that
-  // would undo colleagues' work, so then shared lists only ever grow, and the target figures are
-  // only filled in when there are none, or cleared when that is what the person asked for.
-  const adding = () => window.__svStop === true;
+  // ---- Clear this tab, Undo, and Restore backup ----
+  // In a browser the sheet does these by replacing everything it holds. Here that would undo
+  // colleagues' work. So Clear and Undo are done here, for the forms they are about, and Restore
+  // only adds to the shared lists. The page opens again after each, and after.does says which one
+  // it was: what happened is said when the server has it, and only then the undo copy goes.
   const TARGET = 'sheetSave.target', UNDO = 'sheetSave.undo';
-  let clearsTarget = false, restoring = null;
+  const FORMS = {
+    'sheetSave.lease': { tab: 'lease', name: 'your lease calculation' },
+    'sheetSave.heir': { tab: 'heir', name: 'your legal heir chart' },
+    'sheetSave.entry': { tab: 'docCheck', name: 'your New Entry' },
+    'sheetSave.calc': { tab: 'calc', name: 'your calculator' },
+    'sheetSave.inspection': { tab: 'buildInsp', name: 'your inspection form' },
+    [TARGET]: { tab: 'target', name: 'the target figures' },
+  };
+  const OWN = Object.keys(FORMS).filter(area => area !== TARGET);
+  const formNames = areas => areas.map(area => FORMS[area].name).join(', ');
+  // A form is text inside the storage. In the undo copy it is not, so that the sheet can list it.
+  const unpack = local => { const text = JSON.parse(local); try { return JSON.parse(text); } catch { return text; } };
+  const pack = data => (data === undefined ? null : JSON.stringify(typeof data === 'string' ? data : JSON.stringify(data)));
+  const activeTab = () => document.querySelector('.tabpanel.active')?.id;
   const ask = window.confirm.bind(window);
   window.confirm = text => {
-    clearsTarget = false; restoring = null;
-    // The page opens again after these, which would leave unsaved rows of the work list behind.
-    if (/^(Restore the backup|Clear "|Undo )/.test(text) && rowsWait()) return false;
-    const restore = /^Restore the backup/.test(text);
-    if (restore) {
-      text = text.replace('It REPLACES everything now in this browser:', 'Saved now:')
-        + '\n\nThe Work List is not restored: it stays as your office has it now.'
-        + ' Only your own unfinished forms are replaced. In the other lists your office shares, missing entries are added;'
-        + ' entries that are already there stay as they are now, and undo does not take the added ones away.'
-        + ' Target figures are only filled in if your office has none.';
-    }
-    text = text.replace('The Work List goes back to its original rows and the unfinished New Entry is cleared. Today Token', 'The unfinished New Entry is cleared. The Work List, Today Token');
-    const target = /^Clear "/.test(text) && !!document.querySelector('#target.active');
-    if (target) text += '\n\nThese figures are shared: they are cleared for your WHOLE OFFICE.';
-    const yes = ask(text);
-    clearsTarget = target && yes;
-    if (restore && yes) restoring = [];
-    return yes;
+    if (/^Restore the backup/.test(text)) return mayRestore(text);
+    if (/^Clear "/.test(text)) return clearTab(text);
+    if (/^Undo (clear|restore)\?/.test(text)) return undo(text);
+    return ask(text);
   };
+  function openAgain(change) {
+    try { session.setItem('sheetSave.done', JSON.stringify({ tab: activeTab(), text: '' })); } catch { /* reload says so */ }
+    reload(change);
+  }
+  function clearTab(text) {
+    storeScreen();
+    const area = Object.keys(FORMS).find(area => FORMS[area].tab === activeTab()), x = singles[area];
+    text = text.replace('The Work List goes back to its original rows and the unfinished New Entry is cleared. Today Token',
+      'The unfinished New Entry is cleared. The Work List, Today Token');
+    if (area === TARGET) text += '\n\nThese figures are shared: they are cleared for your WHOLE OFFICE.';
+    if (x.local !== null && singles[UNDO].local !== null) text += '\n\nWhat you cleared or restored before can then no longer be undone.';
+    if (!ask(text)) return false;
+    openAgain(() => {
+      if (x.local !== null) singles[UNDO].local = pack({ at: Date.now(), label: 'Undo clear', data: { [area]: unpack(x.local) } });
+      x.local = null;
+      after = { does: 'clear', names: formNames([area]), forms: { [area]: null } };
+    });
+    return false; // the sheet has nothing left to do
+  }
+  function undo(text) {
+    const copy = singles[UNDO].local && unpack(singles[UNDO].local);
+    if (!copy) return false;
+    storeScreen();
+    const clear = /^Undo clear/.test(text), areas = clear ? Object.keys(copy.data).filter(area => FORMS[area]) : OWN;
+    const target = areas.includes(TARGET) && singles[TARGET].local !== null && !same(singles[TARGET].local, pack(copy.data[TARGET]));
+    const question = clear ? `Undo clear?\n\nThis brings back ${formNames(areas)}. What you typed there since then is lost.`
+      : 'Undo restore?\n\nYour own forms become what they were before the backup. What you typed in them since then is lost.';
+    const replace = target ? '\n\nYour office has target figures now. Replace them with the ones that were cleared?' : '';
+    if (!ask(question + ' The lists of your office stay as they are.' + replace)) return false;
+    openAgain(() => {
+      for (const area of areas) singles[area].local = pack(copy.data[area]);
+      after = { does: clear ? 'undo clear' : 'undo restore', names: formNames(areas), forms: Object.fromEntries(areas.map(area => [area, singles[area].local])) };
+    });
+    return false;
+  }
+  // The sheet itself puts the backup into the storage, see setItem and removeItem.
+  let restoring = null;
+  const adding = () => !!restoring && window.__svStop === true;
+  function mayRestore(text) {
+    restoring = null;
+    if (rowsWait()) return false; // the page opens again, which would leave them behind
+    text = text.replace('It REPLACES everything now in this browser:', 'Saved now:')
+      + '\n\nThe Work List is not restored: it stays as your office has it now.'
+      + ' Only your own unfinished forms are replaced. In the other lists your office shares, missing entries are added;'
+      + ' entries that are already there stay as they are now, and undo does not take the added ones away.'
+      + ' Target figures are only filled in if your office has none.';
+    if (!ask(text)) return false;
+    restoring = [];
+    return true;
+  }
+  // The last thing the sheet stores for a restore is its undo copy. Undo gives only the forms back.
+  function restored(text) {
+    const copy = JSON.parse(text);
+    for (const area in copy.data) if (!OWN.includes(area)) delete copy.data[area];
+    singles[UNDO].local = pack(copy);
+    after = { does: 'restore', forms: Object.fromEntries(OWN.map(area => [area, singles[area].local])) };
+  }
+  // Says what happened, once the server has all of it.
+  const unsettled = x => x.stuck || x.sent !== undefined || unanswered(x);
+  function proven() {
+    if (!after || !state) return;
+    const has = (x, text) => same(x.text, text) && x.sent === undefined && !x.unsure?.length;
+    for (const area in after.forms) if (has(singles[area], after.forms[area])) delete after.forms[area];
+    const open = Object.keys(after.forms);
+    if (open.some(area => unsettled(singles[area])) || every().some(x => x.restored && unsettled(x))) return;
+    const { does, names } = after;
+    after = null;
+    if (open.length || unreadable()) return; // the person chose the other text: nothing came back
+    if (does.startsWith('undo')) {
+      singles[UNDO].local = null;
+      document.getElementById('svUndo').hidden = true;
+    }
+    const done = document.getElementById('svDone');
+    if (!done) return; // an older sheet
+    done.textContent = {
+      clear: `Cleared: ${names}.`,
+      'undo clear': `Back again: ${names}.`,
+      'undo restore': 'The restore was undone: your own forms are as they were before it. What it added to the lists of your office stays.',
+      restore: 'The backup was restored: your own forms are as in the backup, and what was missing from the lists of your office was added.',
+    }[does];
+    document.addEventListener('input', () => { done.textContent = ''; }, { once: true });
+  }
   function rowsWait() {
     if (!window.__workListWaits?.()) return false; // see doc-reader.js
     if (window.__workListState === 'off') return !ask('The Work List cannot be saved. What you changed in it will be lost. Go on?');
     alert('The Work List has changes that are not saved yet. Look at it, then try again.');
     return true;
-  }
-  // The undo copy leaves out what an undo does not put back. It would also be too large.
-  function lighter(text) {
-    const undo = JSON.parse(text);
-    for (const area in lists) delete undo.data[area];
-    if (!clearsTarget) delete undo.data[TARGET];
-    return JSON.stringify(undo);
   }
   const store = {
     getItem(area) {
@@ -141,7 +221,7 @@
     },
     setItem(area, value) {
       area = String(area); value = String(value);
-      if (area === UNDO) value = lighter(value);
+      if (area === UNDO && adding()) return void restored(value);
       if (area === TARGET && adding() && singles[area].local !== null) return;
       if (lists[area]) setList(area, JSON.parse(value));
       else if (singles[area]) singles[area].local = JSON.stringify(value);
@@ -151,7 +231,7 @@
     removeItem(area) {
       area = String(area);
       if (lists[area]) { if (!adding()) setList(area, []); }
-      else if (singles[area]) { if (area !== TARGET || !adding() || clearsTarget) singles[area].local = null; }
+      else if (singles[area]) { if (area !== TARGET || !adding()) singles[area].local = null; }
       else delete other[area];
       later();
     },
@@ -235,6 +315,7 @@
       const reply = await fetch(script.dataset.url, { method: 'POST', redirect: 'error', keepalive: x.small, headers: headers(), body });
       const answer = await reply.json();
       if (reply.ok || reply.status === 409 || reply.status === 423) x.unsure = [];
+      if (reply.status === 409 && !NAME[x.area] && !FORMS[x.area]) return takeAlong(x, answer);
       if (reply.status === 409) { x.stuck = answer; return; }
       if (reply.status === 423) { x.stuck = { locked: answer.error }; putAside(x); return; }
       if (reply.status === 400) { x.unsure = unsure; x.refused = { local, error: answer.error }; return; } // the others still go
@@ -251,7 +332,15 @@
       }
     } finally {
       x.sent = undefined;
+      proven();
     }
+  }
+  // The text size, the backup date and the undo copy are nothing to ask about: the last one counts.
+  // Only a removal does not take away what the person's other window put there meanwhile.
+  function takeAlong(x, theirs) {
+    x.version = theirs.version;
+    x.text = theirs.data === null ? null : JSON.stringify(theirs.data);
+    if (x.local === null) x.local = x.text;
   }
   async function flush() {
     if (sending || replaced) return;
@@ -288,7 +377,7 @@
   const button = (text, onclick) => Object.assign(document.createElement('button'), { type: 'button', className: 'btn-reset', textContent: text, onclick });
   const title = x => {
     const data = JSON.parse(x.local ?? x.text);
-    return NAME[x.area] ? data.title || data.docFull || data.tp || 'an entry' : x.area === 'sheetSave.target' ? 'the target figures' : 'your unfinished form';
+    return NAME[x.area] ? data.title || data.docFull || data.tp || 'an entry' : FORMS[x.area]?.name || 'your settings';
   };
   function say(text, bad, ...buttons) {
     if (!state) return;
@@ -314,7 +403,8 @@
   const unreadable = () => document.querySelector('#svStatus.sv-bad')?.textContent;
   function show() {
     const x = shown = every().find(x => x.stuck), no = every().find(isRefused), list = window.__workListState;
-    if (!start.edit) say('View only. Nothing you type here is saved.');
+    if (window.__sheetIncomplete) say(window.__sheetIncomplete, true, button('Open the sheet again', () => location.reload()));
+    else if (!start.edit) say('View only. Nothing you type here is saved.');
     else if (replaced) say('NOT SAVED. The data was restored from a backup. Copy what you typed since then, and open the sheet again.', true, button('Open the sheet again', () => location.reload()));
     else if (failed) say('NOT SAVED. ' + failed, true, button('Try again', flush));
     else if (x?.stuck.locked) say(x.stuck.locked + ' Your change was not saved. To keep it, save it under another number or name first.', true, button('Discard my change', () => reload(() => { x.local = x.text; })));
@@ -344,7 +434,11 @@
     if (rowsWait()) return;
     storeScreen();
     change();
-    if (!stash()) return void (alert('This browser does not allow the page to open again by itself. Wait until it says “Saved”, then reload it.'), flush());
+    if (!stash()) {
+      after = null;
+      alert('This browser does not allow the page to open again by itself. Wait until it says “Saved”, then reload it.');
+      return void flush();
+    }
     restarting = true;
     store.setItem = store.removeItem = () => {};
     location.reload();
@@ -353,10 +447,10 @@
     const small = ({ area, key, version, local, unsure, restored }) => ({ area, key, version, local, unsure: unsure || [], restored });
     const items = start.edit ? every().filter(changed).map(small) : [], { user, name, mark } = start;
     const put = more => {
-      try { session.setItem(STASH, JSON.stringify({ user, name, mark, items, ...more })); return true; } catch { return false; }
+      try { session.setItem(STASH, JSON.stringify({ user, name, mark, items, after, ...more })); return true; } catch { return false; }
     };
     if (restoring?.length && put({ restored: restoring })) return true;
-    if (items.length) return put();
+    if (items.length || after) return put();
     try { session.removeItem(STASH); } catch { /* blocked, and there is nothing to keep */ }
     return true;
   }
@@ -396,6 +490,7 @@
     bar.prepend(state);
     show();
     later();
+    setTimeout(() => { proven(); later(); }, 200); // the sheet empties this line when it opens
 
     // Lease, Legal Heir and Target can be kept under a name, as often as needed.
     const keep = button('Save to office', () => {
@@ -459,4 +554,5 @@
     const cannotArrive = x => x.stuck || isRefused(x) || (x.sent !== undefined && !x.small);
     if (failed || replaced || size > ALL || every().some(cannotArrive)) event.preventDefault();
   });
+  window.__sheetStore = true; // see LOAD_CHECK in sheetstore.py
 })();
