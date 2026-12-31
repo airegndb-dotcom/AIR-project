@@ -36,7 +36,9 @@ Never commit the office version, a backup file or a real report.
 | `.claude/` | The agent team and its front-end guides, see below |
 
 The sheet is plain JavaScript with no libraries. It makes no web requests on
-load; Google Translate loads on click. The
+load. **Google Translate** loads only after a yes to a question, each time the page is opened,
+because Google's program can then read the whole page with its names and saved records. Whether
+it stays is the owner's decision; `APP_NO_TRANSLATE=1` switches it off on the server. The
 office server uses its own copies of its fonts.
 
 ## What was added to the original sheet

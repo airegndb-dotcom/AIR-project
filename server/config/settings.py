@@ -151,5 +151,8 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Google Translate in the full sheet, which asks first. docs/HOSTING.md has the reasons.
+SHEET_TRANSLATE = not flag("APP_NO_TRANSLATE")
+
 # The office's own sheet, shown unchanged to signed-in office staff. Never commit it.
 SHEET_FILE = Path(os.environ.get("APP_SHEETS") or BASE_DIR / "private") / "sheet.html"

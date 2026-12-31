@@ -12,6 +12,8 @@
   #a11yBar .skip{margin-right:auto}
   #a11yBar .sep{opacity:.5}
   #gtWrap{position:absolute;right:24px;top:100%;background:#fff;color:#222;border:1px solid var(--line);border-radius:8px;padding:8px 12px;box-shadow:0 6px 20px rgba(0,0,0,.15);font-size:13px}
+  #gtAsk{width:min(320px,75vw);line-height:1.45}#gtAsk p{margin:0 0 8px}
+  #a11yBar #gtAsk button{color:var(--navy);border-color:var(--navy);margin-bottom:4px}#a11yBar #gtYes:hover{background:#eef3fa}#a11yBar #gtNo{background:var(--navy);color:#fff}
   body.mainOnly .wrap>header.top,body.mainOnly .wrap>nav.tabs{display:none}
   @media print{#a11yBar,#gtWrap{display:none !important}}
   .law-box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px;background:#fbfcfe}
@@ -648,7 +650,7 @@
   <button type="button" id="fsInc" title="Increase text size" aria-label="A+ Increase text size">A+</button>
   <span class="sep">|</span>
   <button type="button" id="trBtn" aria-expanded="false" aria-controls="gtWrap">Translate</button>
-  <div id="gtWrap" hidden><div id="google_translate_element"></div><div id="gtMsg" style="font-size:12px;color:#666"></div></div>
+  <div id="gtWrap" hidden><div id="gtAsk" role="group" aria-labelledby="gtText"><p id="gtText"><b>Load Google Translate?</b> It is a program from Google. It will be able to read everything on this page, including names and saved records, until the page is closed or loaded again.</p><button type="button" id="gtNo">Cancel</button> <button type="button" id="gtYes">Load Google Translate</button></div><div id="google_translate_element"></div><div id="gtMsg" style="font-size:12px;color:#666"></div></div>
 </div>
 <div class="wrap">
 
@@ -1951,6 +1953,16 @@
   // ---- Tabs ----
   // Added to a question when the lists are shared on the office server
   window.__forAll=function(what){return document.getElementById('srvData')?'\n\n'+what+' for your whole office.':'';};
+  /* For cells that go to Excel. It takes one that starts with one of these signs for a formula, so ' is
+     put before it. Plain numbers such as -5 or +91 stay as they are. */
+  window.__noFormula=function(v){v=String(v==null?'':v);return /^[=+\-@\t\r\n]/.test(v)&&!/^[+-]?[\d.,]*$/.test(v)?"'"+v:v;};
+  /* Every CSV download. */
+  window.__csv=function(name,rows){
+    var cell=function(v){v=window.__noFormula(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(function(r){return r.map(cell).join(',');}).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+    a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href);},500);
+  };
   function showTab(tabName){
     document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.tabpanel').forEach(p=>p.classList.toggle('active', p.id === tabName));
@@ -2811,7 +2823,7 @@
     renderFinalHeirView(q1, wifeYes, motherYes, fatherYes);
   }
 
-  // Walks one chain and returns {statusHtml, count} describing its final
+  // Walks one chain and returns {status, count} describing its final
   // outcome — "Alive", or "Deceased (date) → N legal heirs" cascaded as many
   // generations deep as answered.
   var HEIR_BREAKDOWN_LABELS = [['wife','Wife'],['sons','Sons'],['daughters','Daughters'],['father','Father'],['mother','Mother'],['brother','Brother'],['sister','Sister']];
@@ -2841,7 +2853,7 @@
         count = n;
       } else { break; }
     }
-    return {statusHtml: steps.length ? steps.join(' → also died → ') : 'Alive', count: count};
+    return {status: steps.length ? steps.join(' → also died → ') : 'Alive', count: count};
   }
 
   // "Final Legal Heirs — Full View": a flattened, always-current roster of
@@ -2855,7 +2867,7 @@
       rowIdx++;
       var name = nameKey ? heirNames[nameKey] : (heirObj ? heirObj.name : '');
       var outcome = chainOutcome(chain, gender);
-      rows.push('<tr><td class="num">'+rowIdx+'</td><td>'+relation+(name ? ' — ' + name : '')+'</td><td>'+outcome.statusHtml+'</td><td class="num">'+outcome.count+'</td></tr>');
+      rows.push('<tr><td class="num">'+rowIdx+'</td><td>'+relation+(name ? ' — ' + gvEscapeHtml(name) : '')+'</td><td>'+gvEscapeHtml(outcome.status)+'</td><td class="num">'+outcome.count+'</td></tr>');
     }
     var spouseGender = purchaserGender(q1) === 'F' ? 'M' : 'F';
     var spouseLabel = spouseGender === 'M' ? 'Husband' : 'Wife';
@@ -2879,7 +2891,7 @@
     var purchaserName = val('heirPurchaserName');
     var purchaserDod = val('heirPurchaserDod');
     var purchaserLabel = q1 + (purchaserName ? ' — ' + purchaserName : '') + (purchaserDod ? ' (d. ' + formatDMY(purchaserDod) + ')' : '');
-    el.innerHTML = '<div class="final-view-title">Final Legal Heirs of ' + purchaserLabel + ' — Full View</div>'+
+    el.innerHTML = '<div class="final-view-title">Final Legal Heirs of ' + gvEscapeHtml(purchaserLabel) + ' — Full View</div>'+
       '<table class="final-view-table"><thead><tr><th>#</th><th>Relation</th><th>Status</th><th>Effective Heirs</th></tr></thead>'+
       '<tbody>' + rows.join('') + '</tbody>'+
       '<tfoot><tr><td colspan="3" style="text-align:right;font-weight:700;">Total</td><td class="num" style="font-weight:700;">' + total + '</td></tr></tfoot>'+
@@ -2912,7 +2924,7 @@
             '<div><label>'+spL+'</label><input type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" data-h="wife" data-name="'+gvEscapeHtml(who+spL)+'" value="'+typed('wife')+'"></div>'+
             '<div><label>Sons</label><input type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" data-h="sons" data-name="'+gvEscapeHtml(who+'Sons')+'" value="'+typed('sons')+'"></div>'+
             '<div><label>Daughters</label><input type="text" inputmode="decimal" autocomplete="off" data-num min="0" step="1" data-h="daughters" data-name="'+gvEscapeHtml(who+'Daughters')+'" value="'+typed('daughters')+'"></div>'+
-            '<div class="dod"><label>Date of death</label><input type="date" data-h="dod" value="'+(gen.dateOfDeath||'')+'"></div>';
+            '<div class="dod"><label>Date of death</label><input type="date" data-h="dod" value="'+gvEscapeHtml(gen.dateOfDeath||'')+'"></div>';
           var mini = document.createElement('div'); mini.className = 'mini-tree';
           box.appendChild(ed); box.appendChild(mini);
           var drawMini = function(){
@@ -3074,8 +3086,8 @@
     var purchaserName = val('heirPurchaserName');
     var purchaserDod = val('heirPurchaserDod');
     var lines = [];
-    lines.push('<strong>Property purchased by: ' + q1 + (purchaserName ? ' — ' + purchaserName : '') + '</strong>' +
-      (purchaserDod ? ' <span class="hint">(deceased ' + formatDMY(purchaserDod) + ')</span>' : '') +
+    lines.push('<strong>Property purchased by: ' + q1 + (purchaserName ? ' — ' + gvEscapeHtml(purchaserName) : '') + '</strong>' +
+      (purchaserDod ? ' <span class="hint">(deceased ' + gvEscapeHtml(formatDMY(purchaserDod)) + ')</span>' : '') +
       (gen ? ' <span class="hint">(' + gen + ')</span>' : ''));
 
     if (q2 === 'Rough'){
@@ -3930,15 +3942,11 @@
     $d('dcPrev').onclick = function(){ if (cur > 0) openRow(cur-1); };
     $d('dcNext').onclick = function(){ if (cur < dcRows.length-1) openRow(cur+1); };
     $d('dcRefTxt').onclick = function(){ if (cur < 0) return; var r = dcRows[cur]; r.remark = (r.remark ? r.remark + '\n' : '') + REFUSAL; renderEditor(); refresh(); };
-    function csvCell(v){ v = String(v==null?'':v); return /[",\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }
     $d('dcCsv').onclick = function(){
       var head = ['TP No','Nature','PR Nos','Village','Street','Street 2','T.S.No','S.No','Extent','Built-up','Floor/Ref','Linked ref','Registered no/note','Refusal slip','Status','Remark'];
-      var out = [head.map(csvCell).join(',')].concat(dcRows.map(function(r){
-        return [r.tp,r.nature,r.pr,r.village,r.street,r.street2,r.ts,r.sno,r.extent,r.built,r.floor,r.ref,r.regno,r.refusal,dcStatus(r),r.remark].map(csvCell).join(',');
-      }));
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['\ufeff'+out.join('\r\n')], {type:'text/csv;charset=utf-8'}));
-      a.download = 'Document_checking.csv'; document.body.appendChild(a); a.click(); a.remove();
+      window.__csv('Document_checking.csv', [head].concat(dcRows.map(function(r){
+        return [r.tp,r.nature,r.pr,r.village,r.street,r.street2,r.ts,r.sno,r.extent,r.built,r.floor,r.ref,r.regno,r.refusal,dcStatus(r),r.remark];
+      })));
     };
     $d('dcPrint').onclick = function(){
       var list = visible(), area = $d('dcPrintArea');
@@ -4029,7 +4037,7 @@
     $('tkAll').onclick=function(){showAll=!showAll;render();};
     $('tkClear').onclick=function(){if(!list.length||!confirm('Clear all '+list.length+' tokens?'+window.__forAll('They are removed')))return;list=[];open.clear();save();render();$('tkMsg').textContent='';};
     $('tkCopy').onclick=function(){
-      var t=list.map(function(r,i){return [i+1,r.tp,r.nature,r.status,r.date].join('\t');}).join('\n');
+      var t=list.map(function(r,i){return [i+1,r.tp,r.nature,r.status,r.date].map(window.__noFormula).join('\t');}).join('\n');
       try{navigator.clipboard.writeText(t);$('tkMsg').textContent='List copied.';}catch(e){$('tkMsg').textContent='Copy not available here.';}
     };
     var MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
@@ -4063,8 +4071,7 @@
       var data=reportData(),out=[['Date','S.No','TP Number','Nature of Document','Remark']];
       data.forEach(function(g){g.rows.forEach(function(r,i){out.push([g.date,i+1,r.tp,r.nature,r.remark||'']);});});
       if(out.length<2){$('tkMsg').textContent='No tokens to export.';return;}
-      var csv=out.map(function(row){return row.map(function(v){v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(',');}).join('\r\n');
-      var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='Today_Token_Report'+($('tkDay').value?'_'+$('tkDay').value:'')+'.csv';document.body.appendChild(a);a.click();a.remove();
+      window.__csv('Today_Token_Report'+($('tkDay').value?'_'+$('tkDay').value:'')+'.csv',out);
     };
     /* A number that stays as it was is not checked: it may be an old one. */
     function wrongTp(r,v){
@@ -4380,8 +4387,7 @@
         var p=e.patta[0]||[],d=e.docs[0]||[];
         rows.push([i+1,e.tp||'',e.nature||'',e.time,g(p,21),g(p,2),g(p,5),g(p,6),g(p,7),g(p,10),g(p,18),g(p,19),g(p,25),g(d,1),g(d,2),g(d,3),g(d,4),g(d,5),e.parties.concat(e.partiesCl||[],e.partiesRp||[],e.partiesWt||[]).map(function(r){return [g(r,1),g(r,2),g(r,3),g(r,4),g(r,5)].join(' | ');}).join(' ; '),(e.reps||[]).map(function(r){return [g(r,1),g(r,2),g(r,3),g(r,4),g(r,5)].join(' | ');}).join(' ; '),(e.gpa||[]).map(function(r){return [g(r,1),g(r,2),g(r,3),g(r,4),g(r,5),g(r,6)].join(' | ');}).join(' ; '),(e.wit||[]).map(function(r){return [g(r,1),g(r,2),g(r,3),g(r,4),g(r,5),g(r,6),g(r,7)].join(' | ');}).join(' ; '),(e.prop||[]).map(function(r){return [g(r,1),g(r,2),g(r,3),g(r,4),g(r,5),g(r,6),g(r,7),g(r,8)].join(' | ');}).join(' ; '),(e.surv||[]).map(function(r){return [g(r,1),g(r,2),g(r,3),g(r,4),g(r,5),g(r,6)].join(' | ');}).join(' ; '),(e.bld||[]).map(function(r){return [g(r,1),g(r,2),g(r,3)].join(' | ');}).join(' ; '),e.remark||'',(e.sig||[]).map(function(sec){return sec.title+': '+sec.rows.map(function(r){return r.slice(1).filter(Boolean).join(' / ');}).join(' ; ');}).join(' || '),(e.ver||[]).map(function(r){return r.map(function(x){return x||'';}).join(' | ');}).join(' ; '),(function(a){a=a||{};return [a.opt||'',a.regIn||'',a.docNo||'',a.date||'',a.asOn||'',a.life||''].join(' | ');})(e.auth)]);
       });
-      var csv='\ufeff'+rows.map(function(r){return r.map(function(c){c=String(c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c;}).join(',');}).join('\r\n');
-      var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='saved_entries.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+      window.__csv('saved_entries.csv',rows);
     };
     render();
   })();
@@ -5095,12 +5101,17 @@
     new google.translate.TranslateElement({pageLanguage:'en',includedLanguages:'ta,hi,te,ml,kn,en',layout:google.translate.TranslateElement.InlineLayout.SIMPLE},'google_translate_element');
     msg.textContent='';
   };
-  btn.onclick=function(){
-    var open=box.hidden;box.hidden=!open;btn.setAttribute('aria-expanded',open);
-    if(open&&!loaded){loaded=true;msg.textContent='Loading translator (needs internet)\u2026';
-      var sc=document.createElement('script');sc.src='https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
-      sc.onerror=function(){loaded=false;msg.textContent='Translator could not load. Check the internet connection.';};
-      document.head.appendChild(sc);}
+  /* Asked every time the page is opened, because Google's program can read all of it. */
+  function show(open){box.hidden=!open;btn.setAttribute('aria-expanded',open);ask.hidden=loaded;if(open&&!loaded)no.focus();if(!open)btn.focus();}
+  var ask=document.getElementById('gtAsk'),no=document.getElementById('gtNo');
+  btn.onclick=function(){show(box.hidden);};
+  no.onclick=function(){show(false);};
+  box.addEventListener('keydown',function(e){if(e.key==='Escape')show(false);});
+  document.getElementById('gtYes').onclick=function(){
+    loaded=ask.hidden=true;msg.textContent='Loading translator (needs internet)\u2026';
+    var sc=document.createElement('script');sc.src='https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
+    sc.onerror=function(){loaded=false;msg.textContent='Translator could not load. Check the internet connection.';};
+    document.head.appendChild(sc);
   };
 })();
 </script>
