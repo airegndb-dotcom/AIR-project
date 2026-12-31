@@ -78,19 +78,20 @@ function keepTyped(form) {
     notSent.hidden = !text; notSent.textContent = text;
     if (text) document.querySelectorAll('.msg.success').forEach(x => x.remove()); // an older "saved"
   };
+  let stopped = false;
+  const wrongBoxes = () => [...form.elements].filter(x => x.validity && (x.validity.badInput || x.validity.customError));
   let checking = false, checked = false, leaving = false;
   form.addEventListener('submit', async e => {
     if (checked) { token(form); checked = false; return; }
     e.preventDefault(); e.stopPropagation();
     if (checking) return;
     // A box that the browser cannot read is sent as an empty one, so it stops here.
-    const wrong = [...form.elements].filter(x => x.validity && (x.validity.badInput || x.validity.customError));
-    form.querySelectorAll('[data-stopped]').forEach(x => { x.removeAttribute('data-stopped'); x.removeAttribute('aria-invalid'); });
+    const wrong = wrongBoxes(); unmark();
     if (wrong.length) {
       form.dispatchEvent(new Event('stopped'));
       wrong.forEach(x => { x.setAttribute('aria-invalid', 'true'); if (x.validity.badInput) x.dataset.stopped = ''; });
       say(`Nothing was saved. ${wrong[0].validity.customError ? wrong[0].validationMessage : 'This date is not complete: ' + (wrong[0].labels[0]?.textContent.trim() || 'the marked box') + '.'}`);
-      wrong[0].focus(); return;
+      stopped = true; wrong[0].focus(); return;
     }
     checking = true;
     let problem = '';
@@ -103,6 +104,8 @@ function keepTyped(form) {
     say(problem);
     if (!problem) { checked = true; form.requestSubmit(e.submitter); }
   });
+  const unmark = () => form.querySelectorAll('[data-stopped]').forEach(x => { x.removeAttribute('data-stopped'); x.removeAttribute('aria-invalid'); });
+  form.addEventListener('input', () => { if (stopped && !wrongBoxes().length) { stopped = false; unmark(); say(''); } });
   form.addEventListener('input', e => { if (e.target.name) form.dataset.unsaved = ''; }); // not "Only changed rates"
   // What was typed before this script was there counts too.
   addEventListener('pageshow', () => { if ([...form.elements].some(x => x.name && x.type !== 'hidden' && 'defaultValue' in x && x.value !== x.defaultValue)) form.dataset.unsaved = ''; });

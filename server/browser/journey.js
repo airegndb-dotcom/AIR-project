@@ -593,6 +593,17 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await admin.page.keyboard.press('Escape'); await admin.page.waitForSelector('dialog', { state: 'detached' });
     ok('Escape cancels it', await admin.page.locator('dialog').count() === 0 && /\/admin\/office\//.test(admin.page.url()));
 
+    // A page shown by a button: Reload and Back open the office again, not an empty page.
+    {
+      const login = admin.page, info = () => login.textContent('main'), office = login.url();
+      await login.fill('#create-login [name=first_name]', 'Back Sample'); await login.fill('#create-login [name=username]', 'back.sample'); await login.click('#create-login button'); await login.waitForSelector('#temp-password');
+      await login.click('text="Done"'); await login.waitForURL(office); await login.click('tr:has-text("back.sample") >> text="Reset password"'); await login.click('#confirm-yes'); await login.waitForURL(/admin\/user/); await login.waitForSelector('#temp-password');
+      await login.click('text="Done"'); await login.waitForURL(office); await login.goBack(); await login.waitForLoadState();
+      ok('Back after a password was reset opens the office and says why', login.url() === office && /shown only once. Reset it again/.test(await info()), await info());
+      await login.click('tr:has-text("back.sample") >> text="Reset password"'); await login.click('#confirm-yes'); await login.waitForSelector('#temp-password'); await login.waitForLoadState(); await login.reload();
+      ok('and so does Reload', login.url() === office && /shown only once. Reset it again/.test(await info()), await info());
+    }
+
     // ---- The administrator enters new building rates (invented: every rate 100 more) ----
     await admin.page.goto(site + '/admin/rates/'); await admin.page.click('text="New rates"'); await admin.page.waitForURL(/rates\/./); await admin.page.waitForLoadState('load');
     await admin.page.fill('[name=start]', '2026-08-16'); await admin.page.fill('[name=end]', '2027-08-15'); await admin.page.fill('[name=reference]', 'Proc. No. TEST/1/2026 dated 01.08.2026');
@@ -700,6 +711,8 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('pasting shows the rows that it fills', hiddenRow && await boxes.nth(3).isVisible() && !await admin.page.isChecked('#only-changed') && now[3] === '12.5', now);
     await admin.page.click('text="Save draft"');
     ok('a save that a box stops says so and shows the box', /Nothing was saved. A marked rate/.test(await admin.page.textContent('#not-sent')) && await boxes.nth(3).evaluate(b => b === document.activeElement) && await admin.page.locator('text=/^Draft saved/').count() === 0);
+    await boxes.nth(0).fill('2241'); const still = await admin.page.isVisible('#not-sent'); await boxes.nth(3).fill('1300');
+    ok('the message goes when no box is wrong any more', still && !await admin.page.isVisible('#not-sent'));
     await admin.page.reload();
     // Refused by the server: what was typed is on the page, but not saved.
     await admin.page.fill('[name=start]', '2026-01-01'); await admin.page.click('text="Save draft"'); await admin.page.waitForSelector('.errors');
@@ -756,8 +769,14 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
           return [...new Set(found)];
         })).map(x => `${url} at ${width}: ${x}`));
       }
+      // On paper: A4 upright, and on its side for the lists with a filter.
+      await me.page.emulateMedia({ media: 'print' });
+      const paper = await me.page.evaluate(() => document.querySelector('main .filters') ? 1032 : 680); await me.page.setViewportSize({ width: paper, height: 800 });
+      const beyond = await me.page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (beyond > 0) wide.push(`${url} printed: ${beyond}`);
+      if (await me.page.evaluate(() => [...document.querySelectorAll('td[data-label=Document]')].some(c => { const r = document.createRange(); r.selectNodeContents(c); return c.textContent.length < 18 && new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1; }))) untidy.push(`${url} printed: document number in two lines`);
+      await me.page.emulateMedia({ media: null });
     }
-    ok('every page and table fits from 320 to 1366 px', !wide.length && /lease\/\d+\/$/.test(lease), [lease, wide]);
+    ok('every page and table fits from 320 to 1366 px, and on paper', !wide.length && /lease\/\d+\/$/.test(lease), [lease, wide]);
     ok('no choice is cut off, and rows and lines are even', !untidy.length, untidy);
     // A list on one page is searched while typing.
     for (let i = 0; i < 8; i++) { await admin.page.goto(site + '/admin/'); await admin.page.fill('[name=name]', 'Sample Office ' + i); await admin.page.click('text="Create office"'); await admin.page.waitForLoadState(); }
@@ -770,6 +789,9 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('the top of the sheet is short and all tabs are on one line', top.rows === 1 && top.tab < 45 && top.end < 100 && top.heading === 'AIR', top);
     ok('the sheet has the same letters as the other pages', top.fonts.includes('Inter') && top.fonts.includes('Noto Sans Tamil'), top.fonts);
     ok('and none are smaller than 11 px', await officer.frame.evaluate(() => { const T = document.createTreeWalker(document.body, 4); while (T.nextNode()) { const e = T.currentNode.parentElement; if (T.currentNode.data.trim() && e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 11) return false; } return true; }));
+    // The sheet keeps nothing for a tab in which nothing was typed.
+    officer.asked.length = 0; await officer.frame.evaluate(() => { const get = localStorage.getItem; localStorage.getItem = key => key === 'sheetSave.target' ? null : get.call(localStorage, key); document.getElementById('srvKeep').click(); localStorage.getItem = get; });
+    ok('an empty tab is not saved, and it says what to do', officer.asked.join() === 'Nothing has been entered in this tab yet. Enter the details, then press Save to office.', officer.asked);
     await officer.page.setViewportSize({ width: 390, height: 800 }); await officer.sheet();
     const tabs = await officer.frame.locator('nav.tabs button').evaluateAll(all => all.map(b => b.dataset.tab)), wideTabs = [];
     for (const name of tabs) {

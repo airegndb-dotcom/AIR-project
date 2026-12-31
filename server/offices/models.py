@@ -1,6 +1,7 @@
 import uuid
 
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
@@ -11,6 +12,12 @@ class Office(models.Model):
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        same = Office.objects.filter(name__iexact=self.name).exclude(pk=self.pk)
+        if same.exists():
+            text = "There is already an office with this name."
+            raise ValidationError({"name": text})
 
 
 class User(AbstractUser):

@@ -65,6 +65,24 @@ const TABS=['docCheck','buildInsp','lease','stampSlab','heir','target','guidelin
  const r=await p.frames()[1].evaluate(look);ok('inspection: every field has a name',!r.nameless.length,r.nameless);
  await tab(p,'target');await p.click('.subtab-btn >> nth=0');await wait(p);
  const cell=await p.locator('#targetStampBody tr').first().locator('input').nth(1).getAttribute('aria-label');ok('a target cell is named by row and column',/ஆவணங்கள் மூலம், சென்ற மாதம் முடிய/.test(cell),cell);
+ const called=s=>p.locator(s).first().getAttribute('aria-label');
+ await tab(p,'calc');await wait(p);ok('the box of the calculator says what it is for',await called('#ccExpr')==='Amount or sum',await called('#ccExpr'));
+ await p.evaluate(()=>{const x=document.createElement('input');x.id='tryName';x.placeholder='0';document.querySelector('#calc .cc-box').append(x);});await wait(p);ok('an example figure is no name',await called('#tryName')!=='0',await called('#tryName'));
+ for(const [id,seen] of [['fsDec','A-'],['fsRes','A'],['fsInc','A+']])ok(`the name of ${seen} has its text`,(await called('#'+id)).startsWith(seen+' ')&&await p.textContent('#'+id)===seen,await called('#'+id));
+ await tab(p,'heir');await p.selectOption('#heirQ2','Detailed');await wait(p);
+ const heirs=await p.locator('.flow-child').evaluateAll(all=>all.map(x=>[x.querySelector('.heirNameInput').getAttribute('aria-label'),x.querySelector('.gender-icon').getAttribute('aria-label').split(',')[0]]));
+ ok('every heir name box is named after its heir',heirs.length>2&&heirs.every(([box,button])=>box==='Name of '+button)&&new Set(heirs.map(String)).size===heirs.length,heirs);
+
+ // ---- one style of heading, and the message of New Entry ----
+ const style=e=>{const c=getComputedStyle(e);return [c.fontSize,c.fontWeight,c.textTransform].join();},heads=new Set();
+ for(const t of TABS){await tab(p,t);if(t==='buildInsp'){await p.waitForTimeout(1300);heads.add(await p.frames()[1].locator('h2:visible').first().evaluate(style));}
+  for(const s of await p.locator('.card h2:visible,.cc-box h2:visible').evaluateAll((all,f)=>all.map(eval('('+f+')')),String(style)))heads.add(s);}
+ ok('headings look the same in all tabs',heads.size===1&&/none/.test([...heads][0]),[...heads]);
+ await tab(p,'docCheck');await p.click('[data-dcsub=dcSavedPanel]');ok('no saved entries: it says what to do',/No saved entries yet. Open New Entry, paste the details and press Save entry\./.test(await p.textContent('#seBody')));
+ await p.click('[data-dcsub=dcPattaPanel]');await p.click('#pvSave');await wait(p);
+ const say=()=>p.evaluate(()=>{const e=document.getElementById('pvStatus'),above=e.previousElementSibling.hidden?e.previousElementSibling.previousElementSibling:e.previousElementSibling;return {text:e.textContent,red:getComputedStyle(e).color==='rgb(178, 59, 59)',gap:Math.round(e.getBoundingClientRect().top-above.getBoundingClientRect().bottom)};});
+ const refused=await say();ok('a refused entry is said in red, with space above',/^Nothing to save/.test(refused.text)&&refused.red&&refused.gap>=8,refused);
+ await p.evaluate(()=>{document.getElementById('pvStatus').textContent='Property details added.';});await wait(p);const fine=await say();ok('and the next message is not red',!fine.red,fine);
  ok('no page errors',!p.errs.length,p.errs);
  if(bad)process.exitCode=1;await b.close();
 })().catch(e=>{console.log('FAIL '+e.message);process.exit(1);});
