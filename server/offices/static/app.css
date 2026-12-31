@@ -91,7 +91,7 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;margi
 fieldset{border:0;margin:0;padding:0;min-width:0}fieldset+fieldset{border-top:1px solid var(--line);margin-top:4px;padding-top:16px}legend{padding:0;font-size:16px;font-weight:600;margin-bottom:12px}fieldset+fieldset legend{float:left;width:100%}fieldset+fieldset legend+*{clear:both}
 form.inline,.inline{display:flex;gap:12px;align-items:flex-end}.inline .field{margin:0;flex:1}
 .card.inline{align-items:flex-start}.card.inline .btn{margin-top:27px}.card.inline .field{max-width:560px}
-.pay{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}.pay select{grid-column:1/-1}
+.pay{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}.pay select,.pay .err{grid-column:1/-1}
 .savebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .savebar .msg{flex:1 1 100%;margin:0}#live-total{margin:0 0 0 auto;font-size:14px;color:var(--soft)}#live-total b{color:var(--text);font-size:18px;font-variant-numeric:tabular-nums}
 .result,.side{position:sticky;top:calc(var(--head) + 16px)}.side{display:flex;flex-direction:column;max-height:calc(100vh - var(--head) - 32px)}#result{overflow-y:auto;margin:0}

@@ -24,5 +24,5 @@
 <table class="ledger">{% for x in r.payments %}<tr><td>{{ x.label }}</td><td class="num">{{ x.amount|inr }}</td></tr>{% endfor %}{% for label, amount in how.totals %}<tr{% if forloop.first %} class="total"{% endif %}><td>{{ label }}</td><td class="num">{{ amount|inr }}</td></tr>{% endfor %}</table>{% endif %}
 {% elif not form %}<div class="empty">{% icon "file-text" %}<p>Enter the start date, end date and rent to see the figures.</p></div>
 {% else %}<div class="empty">{% icon "alert-triangle" %}<p>The figures appear when this is right:</p></div>
-{% for f in form %}{% for e in f.errors %}<p class="err"><a href="#{{ f.id_for_label }}">{% problem f e %}</a></p>{% endfor %}{% endfor %}
+{% for f in form %}{% for e in f.errors %}<p class="err"><a href="#{{ f.id_for_label }}" data-said="{{ e }}">{% problem f e %}</a></p>{% endfor %}{% endfor %}
 {% for e in form.non_field_errors %}<p class="err">{{ e }}</p>{% endfor %}{% endif %}

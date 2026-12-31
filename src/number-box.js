@@ -6,7 +6,7 @@
    value is used, is saved with the entries, and is the same marked text again when the entry is opened. */
 window.__num=(function(){
   var SP='[ \\u00a0\\u202f]',group=function(c){return '[0-9]{1,2}(?:'+c+'[0-9]{2})*'+c+'[0-9]{3}|[0-9]{1,3}(?:'+c+'[0-9]{3})+';};
-  var WRITTEN=new RegExp('^(?:(?:\u20b9|rs\\.?|inr)'+SP+'*)?([-\u2212]?)([0-9]+|'+group(',')+'|'+group(SP)+')(\\.[0-9]+)?(?:'+SP+'*/'+SP+'*-)?$','i');
+  var WRITTEN=new RegExp('^(?:(?:\u20b9|rs\\.?|inr)'+SP+'*)?([-\u2212]?)([0-9]+|'+group(',')+'|'+group(SP)+')(\\.[0-9]*)?(?:'+SP+'*/'+SP+'*-)?$','i');
   var PLAIN=/^-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?$/i; /* what these boxes always took */
   var SAY='This cannot be read as a number. Write it like 100000, 1,00,000 or 2500.50.';
   var own=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value'),seen=0,due=0,at=0,typed=0;
@@ -55,7 +55,7 @@ window.__num=(function(){
       if(bad===!!(note&&note.isConnected))return;
       if(bad){
         note=el.numNote=document.createElement('div');note.className='num-note';note.id='numNote'+(++seen);note.setAttribute('role','alert');note.textContent=SAY;
-        (el.closest('.input-wrap,[data-nums]')||el).insertAdjacentElement('afterend',note);
+        (el.closest('.input-wrap,[data-nums],.field-pair')||el).insertAdjacentElement('afterend',note);
         el.setAttribute('aria-invalid','true');el.setAttribute('aria-describedby',note.id);
       }else{note.remove();el.removeAttribute('aria-invalid');el.removeAttribute('aria-describedby');}
     });
