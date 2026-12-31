@@ -89,7 +89,7 @@ Signature of the Settlor
         "nature": "Settlement",
         "pr": "45/1988",
         "village": "Modelpakkam",
-        "street": "Vinayaga Colony",
+        "street2": "Vinayaga Colony",
         "sno": "112/3A2",
         "extent": "2 grounds and 1200 sq.ft",
     },
@@ -592,6 +592,120 @@ House site in Natham Survey No. 455/12, Odaipatti Village, bounded by Survey No.
 சாட்சிகள்
 """,dict(nature="Partition",pr="77/1965, 78/1965",village="உதாரணபாளையம்",sno="10/1",extent="2 ஏக்கர் 50 சென்ட்")),
 }
+# Written by other hands' habits: farm land, a share of a flat, several items, forms.
+DEEDS |= {
+"farm sale": ("""SALE DEED
+Sale deed for Rs. 11,40,000/- executed this 22nd day of the month of January 2026 by Sri. Veluchamy, son of Ramasamy Naicker, farmer, aged 66, living at Door No. 2/17, Kaliamman Kovil Street, Pudhupatti Village, Natham Taluk, in favour of Sri. Chinnaraj, son of Perumal, aged 48, living at 1/99, North Street, Sirugudi Village.
+The property described below was purchased by me on 06.09.1994 as per document No.1922/1994 of Natham Sub Registry and I am in possession and enjoyment of the same.
+DESCRIPTION OF PROPERTY
+Dindigul Regn. District, Natham Sub Regn. District, Natham Taluk, Kottaiyur Village,
+Patta No. 811, S.No. 318/4A, dry, hectare 1.02.00, equal to acres 2.52, assessment Rs. 3.10, in this on the southern side acre 1.26 cents, for which boundaries:
+to the North of the land of Mookan in S.No. 319,
+to the South of the remaining land,
+to the West of the Natham - Kottampatti Main Road,
+to the East of S.No. 317.
+Within these acre 1.26 cents with the right to draw water from the common well in S.No. 318/3.
+Vendor's signature
+""", {'nature': 'Sale', 'pr': '1922/1994', 'village': 'Kottaiyur', 'sno': '318/4A', 'extent': 'acre 1.26 cents'}),
+"flat UDS prose": ("""DEED OF SALE OF APARTMENT
+This deed made at Chennai on the 17th April, 2026 by (1) Mrs. Nalini Sekar, w/o Mr. Sekar and (2) Mr. Vignesh Sekar, s/o Mr. Sekar, both residing at 18, Habibullah Road, T. Nagar, Chennai 17 (the Sellers) to Ms. Aparna Iyer, d/o Mr. Ganesh Iyer, residing at 402, Lake Towers, Velachery Main Road, Chennai 42 (the Buyer).
+The Sellers are the owners under the Sale Deed registered as No. 4410 of 2013 at the office of the Sub Registrar, Kodambakkam.
+SCHEDULE 'A' (WHOLE LAND)
+Land of 5 grounds and 1,310 sq.ft or thereabouts at New No. 27, Old No. 13, Fourth Avenue, Ashok Nagar, Chennai 600 083, in T.S. No. 61, Block No. 44, Kodambakkam Village, Egmore-Nungambakkam Taluk.
+SCHEDULE 'B' (SHARE SOLD)
+1/18th undivided share, being 740 sq.ft, in the land in Schedule A.
+SCHEDULE 'C' (APARTMENT)
+Apartment No. 3-C on the third floor of "Vasantham", 1,415 sq.ft super built-up area, and covered car park No. 9.
+Both parties sign below.
+""", {'nature': 'Sale', 'pr': '4410/2013', 'village': 'Kodambakkam', 'street': 'Fourth Avenue', 'street2': 'Ashok Nagar', 'ts': '61', 'extent': '740 sq.ft', 'built': '1,415 sq.ft', 'floor': 'third floor'}),
+"three items": ("""DEED OF SETTLEMENT
+I, Smt. Saradha, wife of late Natesan, residing at East Car Street, Sirkazhi, settle the undermentioned three items on my son Sri. Gopinath residing with me. Value of the items Rs. 23,00,000/-. I got them by the partition deed No. 88/1977.
+SCHEDULE
+Nagapattinam District, Sirkazhi Taluk, Vaitheeswaran Sub Registration District, Thenpathi Village
+(1) R.S. No. 140/2, wet land, 0.42 acre
+East: R.S. No. 141; West: channel; North: R.S. No. 139; South: Pillai's land
+(2) R.S. No. 152/7, wet land, 0.60 acre
+East: road; West: R.S. No. 151; North: R.S. No. 150; South: channel
+(3) R.S. No. 160/1B, house site, 6 cents
+East: Agraharam Street; West: garden; North: house of Ramu; South: temple
+Settlor
+""", {'nature': 'Settlement', 'pr': '88/1977', 'village': 'Thenpathi', 'sno': '140/2', 'extent': '0.42 acre'}),
+"tamil farm": ("""கிரயப்பத்திரம்
+2026 ஆம் வருடம் பிப்ரவரி மாதம் 11 ஆம் தேதி, ஈரோடு மாவட்டம், பவானி வட்டம், குறிச்சி கிராமம், மேட்டுத் தெருவில் இருக்கும் சின்னப்ப கவுண்டர் குமாரர் பழனிசாமிக்கு, அந்தியூர் வட்டம், அத்தாணி கிராமம், கடை வீதியில் இருக்கும் நாச்சிமுத்து குமாரர் ராமசாமி எழுதிக் கொடுத்த கிரயப்பத்திரம்.
+இந்தச் சொத்து எனக்கு அந்தியூர் சார்பதிவாளர் அலுவலகம் 1987 ஆம் ஆண்டு 1320 ஆம் எண் பத்திரப்படி பாத்தியமானது.
+சொத்து விபரம்
+ஈரோடு பதிவு மாவட்டம், அந்தியூர் சார்பதிவு மாவட்டம், அந்தியூர் வட்டம், பிரம்மதேசம் கிராமம், க.ச. 212/1 நெ. புஞ்சை ஏக்கர் 3.40, இதில் வடபுறம் ஏக்கர் 1.70 சென்ட் பூமிக்கு எல்லை:
+குமாரசாமி பூமிக்கு தெற்கு
+வண்டித்தடத்துக்கு மேற்கு
+மீதி பூமிக்கு வடக்கு
+க.ச. 213 நெ. பூமிக்கு கிழக்கு
+இதற்குள்பட்ட ஏக்கர் 1.70 சென்ட் பூமியும் கிணற்றில் பாதி பாத்தியமும்.
+சாட்சிகள்
+""", {'nature': 'Sale', 'pr': '1320/1987', 'village': 'பிரம்மதேசம்', 'sno': '212/1', 'extent': 'ஏக்கர் 1.70 சென்ட்'}),
+"bank form": ("""MEMORANDUM RECORDING DEPOSIT OF TITLE DEEDS
+Borrower: Mr. Sheik Dawood, S/o Mr. Ibrahim, 11-A, Kamaraj Road, Village Singanallur, Coimbatore 641 005
+Lender: Sample Cooperative Bank, Trichy Road Branch
+Loan: Rs. 18,00,000/-
+Deeds deposited: (a) Sale deed dated 14-12-2020, Doc. No. 7044/2020, SRO Singanallur (b) Approved plan
+PROPERTY DETAILS
+Door No.: 56/3
+Street: Marutham Street
+Locality: Sri Devi Nagar
+Village: Sowripalayam
+Survey No.: 409/2C
+Land extent: 2.75 cents
+Building: 1,020 sq.ft, ground floor
+Boundaries: N - Plot 12, S - Plot 10, E - Marutham Street, W - S.No. 408
+Date: 03-03-2026
+""", {'nature': 'Deposit Of Title Deeds', 'pr': '7044/2020', 'village': 'Sowripalayam', 'street': 'Marutham Street', 'sno': '409/2C', 'extent': '2.75 cents', 'built': '1,020 sq.ft', 'floor': 'ground floor'}),
+"release caps": ("""RELEASE DEED
+
+THIS RELEASE DEED EXECUTED ON 09TH MARCH 2026 BY SMT. REVATHI, D/O. LATE MUTHU, RESIDING AT NO.4, KAMBAR STREET, PERIYAR NAGAR, VILLUPURAM (RELEASOR) IN FAVOUR OF SRI. MOHAN, S/O. LATE MUTHU, RESIDING AT NO.4, KAMBAR STREET, PERIYAR NAGAR, VILLUPURAM (RELEASEE).
+THE PROPERTY WAS PURCHASED BY OUR FATHER UNDER SALE DEED REGISTERED AS DOC.NO.2671/1983 AT SRO VILLUPURAM.
+
+SCHEDULE OF PROPERTY
+
+VILLUPURAM DISTRICT, VILLUPURAM TALUK, SALAMEDU VILLAGE, OLD S.NO.72/3, NEW S.NO.72/3D, PLOT NO.18, THIRU VI KA STREET, AN EXTENT OF 1 GROUND 600 SQ.FT WITH HOUSE.
+ON THE EAST BY PLOT NO.19, ON THE WEST BY PLOT NO.17, ON THE NORTH BY S.NO.71, ON THE SOUTH BY THIRU VI KA STREET.
+
+MY 1/4 SHARE ALONE IS RELEASED.
+""", {'nature': 'Release', 'pr': '2671/1983', 'village': 'SALAMEDU', 'street': 'THIRU VI KA STREET', 'sno': '72/3D', 'extent': '1 GROUND 600 SQ.FT'}),
+"tamil house lease": ("""வாடகை ஒப்பந்தப் பத்திரம்
+வீட்டு உரிமையாளர்: திருமதி. கோமதி, க/பெ சங்கர், 23, வ.உ.சி. தெரு, தூத்துக்குடி
+வாடகைதாரர்: திரு. ஜான், த/பெ பீட்டர், 7, கடற்கரை சாலை, தூத்துக்குடி
+வாடகை மாதம் ரூ. 9,500. முன்பணம் ரூ. 50,000. காலம் 11 மாதங்கள்.
+சொத்து விவரம்
+தூத்துக்குடி நகரம், மீளவிட்டான் கிராமம், பிரையண்ட் நகர், நான்காவது தெரு, கதவு எண் 41, முதல் தளம், 650 சதுர அடி கட்டிடம்.
+இரு தரப்பினரும் சம்மதித்து கையொப்பம் இட்டனர்.
+""", {'village': 'மீளவிட்டான்', 'street': 'நான்காவது தெரு', 'street2': 'பிரையண்ட் நகர்', 'built': '650 சதுர அடி', 'floor': 'முதல் தளம்'}),
+"gift, layout plot": ("""GIFT SETTLEMENT DEED
+Dated 25-02-2026
+DONOR   Mr. Krishnan Unni, S/o Mr. Raman Unni, Plot 5, Teachers Colony, Hosur Village
+DONEE   Mrs. Divya Unni, D/o Mr. Krishnan Unni, same address
+The donor owns the plot by virtue of Sale Deed bearing Doc No. 515 of 2008, Hosur.
+Schedule of Property
+Plot No. 88 (East facing) in the approved layout "Green Meadows", D.T.C.P. No. 45/2006, formed in Survey Nos. 21/1, 21/2 and 22/5, Moranapalli Village, Hosur Taluk.
+North to South: 30 feet; East to West: 50 feet; Total: 1500 Square feet or 139.35 Square metres
+Bounded by: East - 30 feet Road, West - Plot No. 95, North - Plot No. 87, South - Plot No. 89
+Witnesses
+""", {'nature': 'Gift Settlement Deed', 'pr': '515/2008', 'village': 'Moranapalli', 'sno': '21/1, 21/2 and 22/5', 'extent': '1500 Square feet'}),
+"exchange": ("""EXCHANGE DEED
+Between Thiru. Ganapathy, Ellaiamman Koil Street, Nemili and Thiru. Dharman, Big Street, Nemili, on 1-4-2026. Thiru. Ganapathy gets the B schedule property and Thiru. Dharman the A schedule property.
+A SCHEDULE
+Ranipet District, Nemili Taluk, 122, Panapakkam Village, S.No.602/1, punja, Hec.0.30.5 = Ac.0.75
+B SCHEDULE
+Same district and taluk, 123, Melapulam Village, S.No.17/8, punja, Hec.0.28.5 = Ac.0.70
+Neither property is mortgaged.
+Signatures of both parties
+""", {'nature': 'Exchange', 'village': 'Panapakkam', 'sno': '602/1', 'extent': 'Hec.0.30.5'}),
+"cancellation of power": ("""DEED OF REVOCATION OF GENERAL POWER OF ATTORNEY
+By this deed dated 6 May 2026, I, Dr. Meera Nair, residing at 9, College Lane, Nungambakkam, Chennai 6, revoke the General Power of Attorney given to Mr. Suresh Pillai, residing at 3, Chamiers Road, Nandanam, registered as Document No. 301/2022 in Book 4 at the office of the Sub Registrar, Thousand Lights.
+Property covered by the power: vacant land of 3 grounds at Injambakkam Village, Survey No. 156/3, Sholinganallur Taluk.
+The agent has been informed by registered post.
+Executant
+""", {'nature': 'Cancellation', 'pr': '301/2022', 'village': 'Injambakkam', 'sno': '156/3', 'extent': '3 grounds'}),
+}
+
 FIELDS = ["nature", "pr", "regno", "village", "street", "street2", "ts", "sno"]
 FIELDS += ["extent", "built", "floor", "ref"]
 

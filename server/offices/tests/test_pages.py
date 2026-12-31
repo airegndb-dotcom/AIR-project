@@ -41,6 +41,7 @@ class PageTests(Base):
         self.assertEqual(page.context["cases"], {"draft": 0, "approved": 0})
         self.assertNotContains(page, "Sample Lessor")
         self.assertNotContains(page, "Sample record")
+        self.assertEqual(list(page.context["recent"]), [])
 
     def test_overview_roles(self):
         self.make()
