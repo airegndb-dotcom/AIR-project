@@ -19,7 +19,9 @@ BEAT = 0.5  # seconds after which the caller gets a turn, although no text has c
 # The service sends a sign of life at least every 30 seconds.
 CONNECT, READ, SEND = 5, 45, 15
 MAX_TOKENS = 4000  # of one request, and thinking counts too
-LETTERS_PER_TOKEN = 2  # for a request whose count never came: rather too much than too little
+LETTERS_PER_TOKEN = (
+    2  # for a request whose count never came: rather too much than too little
+)
 
 # What went wrong. words.py has the words for each.
 BUSY, OFFLINE, SLOW, SETUP = "busy", "offline", "slow", "setup"
@@ -151,13 +153,17 @@ def _read(client, sent, job):
                     job.written += len(event.text)
                     job.pieces.put(event.text)
                 elif event.type in ("input_json", "thinking"):
-                    more = getattr(event, "partial_json", "") or getattr(event, "thinking", "")
+                    more = getattr(event, "partial_json", "") or getattr(
+                        event, "thinking", ""
+                    )
                     job.written += len(more)
             message = stream.get_final_message()
             job.usage = message.usage
         job.pieces.put(_reply(message, job))
     except Exception as error:
-        job.pieces.put(error if isinstance(error, Failed) else Failed(_kind(error, job)))
+        job.pieces.put(
+            error if isinstance(error, Failed) else Failed(_kind(error, job))
+        )
 
 
 def _reply(message, job):
@@ -168,11 +174,15 @@ def _reply(message, job):
         content = [_block(b) for b in message.content]
         # The service refuses its own empty texts when they come back.
         content = [b for b in content if b["type"] != "text" or b["text"].strip()]
-        calls = [(b["id"], b["name"], b["input"]) for b in content if b["type"] == "tool_use"]
+        calls = [
+            (b["id"], b["name"], b["input"]) for b in content if b["type"] == "tool_use"
+        ]
         text = "".join(b["text"] for b in content if b["type"] == "text")
         if why == "tool_use" and not calls:
             raise Failed(BROKEN)
-        return Reply(content, text, calls if why == "tool_use" else [], why == "pause_turn")
+        return Reply(
+            content, text, calls if why == "tool_use" else [], why == "pause_turn"
+        )
     raise Failed(
         {
             "refusal": REFUSED,
@@ -204,7 +214,9 @@ def _kind(error, job):
     elif isinstance(error, a.APIStatusError):
         started = job.usage is not None
         job.billed = started
-        name = f"{name} {error.status_code} {_word(error.type)} {_word(error.request_id)}"
+        name = (
+            f"{name} {error.status_code} {_word(error.type)} {_word(error.request_id)}"
+        )
         by_type = {
             "overloaded_error": BUSY,
             "rate_limit_error": BUSY,

@@ -76,7 +76,9 @@ def _url(env):
     try:
         parts = urlsplit(url)
         here = parts.hostname in ("127.0.0.1", "localhost", "::1")
-        good = parts.hostname and (parts.scheme == "https" or here and parts.scheme == "http")
+        good = parts.hostname and (
+            parts.scheme == "https" or here and parts.scheme == "http"
+        )
     except ValueError:
         good = False
     if not good:

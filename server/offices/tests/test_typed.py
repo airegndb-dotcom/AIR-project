@@ -16,6 +16,8 @@ from offices.models import SheetItem, User
 from offices.sheetstore import ENTRY
 from offices.urls import urlpatterns
 
+from .page_client import address
+
 from .test_access import FORM, PASSWORD, Base
 
 IN_ADDRESS = ["q", "action", "from", "status", "kind", "page", "open", "next"]
@@ -84,12 +86,8 @@ class HostileTextTests(Base):
             self.sessions[name] = client.cookies["sessionid"].value
 
     def url(self, page):
-        if "<" not in str(page.pattern):
-            return reverse(page.name)
-        return reverse(
-            page.name,
-            args=[next(pk for k, pk in self.keys.items() if page.name.startswith(k))],
-        )
+        keys = (pk for k, pk in self.keys.items() if page.name.startswith(k))
+        return address(page, next(keys, 1))
 
     def check(self, person, method, url, *args, **kwargs):
         """Sends it and takes back what it changed, so that every address starts alike."""
@@ -156,7 +154,7 @@ class HostileTextTests(Base):
         for page in urlpatterns:
             if "<" in str(page.pattern):
                 for number in [2**31, 2**63, 10**30]:
-                    url = reverse(page.name, args=[number])
+                    url = address(page, number)
                     for who in self.sessions:
                         self.check(who, "get", url)
                         self.check(who, "post", url, {})

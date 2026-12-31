@@ -36,7 +36,11 @@ FROM_WORKFLOW = {"What happens in the office": "How work goes through the office
 FOR_DEVELOPERS = re.compile(r"`[^`]*(?:[/_]|\.\w+)[^`]*`|\]\([^)]*\)")
 
 ABOUT_ITSELF = "how-the-office-assistant"  # not shown where there is none
-FOUND, LETTERS, LONGEST = 4, 6000, 3500  # sections of one search, their letters, and of one
+FOUND, LETTERS, LONGEST = (
+    4,
+    6000,
+    3500,
+)  # sections of one search, their letters, and of one
 
 
 class Section(NamedTuple):
@@ -54,7 +58,9 @@ def _headings(path):
     """{heading: text up to the next heading} of a Markdown file."""
     text = path.read_text("utf-8")
     parts = re.split(r"(?m)^#{1,4} +(.+)$", text)
-    return {title.strip(): body.strip() for title, body in zip(parts[1::2], parts[2::2])}
+    return {
+        title.strip(): body.strip() for title, body in zip(parts[1::2], parts[2::2])
+    }
 
 
 def _for_users(text):
@@ -145,7 +151,9 @@ def _building_rules():
     return (
         "Building value = area × rate for each sq. ft × (1 − depreciation ÷ 100) raised to "
         "the age in years. Each part of the building is worked out on its own and then "
-        "added.\n\nDepreciation for each year of age, by class:\n\n" + "\n".join(wear) + "\n\n"
+        "added.\n\nDepreciation for each year of age, by class:\n\n"
+        + "\n".join(wear)
+        + "\n\n"
         "The area of a flat is the super built-up area. When only the carpet area is known, "
         f"it is raised:\n\n{carpet}\n\n"
         "Land value = extent × guideline value. For a share, both values are multiplied by "
@@ -221,7 +229,9 @@ def rate_sections(day=None):
     schedules = rates.published()
     s = inspection.choose(schedules, day or timezone.localdate())
     number = getattr(s, "pk", 0)
-    page = reverse("guide_rates_of", args=[number]) if number else reverse("guide_rates")
+    page = (
+        reverse("guide_rates_of", args=[number]) if number else reverse("guide_rates")
+    )
     when, found = _in_time(s, schedules), []
     order = f" Order: {s.reference}." if s.reference else ""
     for place, kind in enumerate(rates.table(s.rates), 1):
@@ -353,7 +363,9 @@ def _table(block):
         ),
     )
     return format_html(
-        '<table class="list"><thead><tr>{}</tr></thead><tbody>{}</tbody></table>', head, body
+        '<table class="list"><thead><tr>{}</tr></thead><tbody>{}</tbody></table>',
+        head,
+        body,
     )
 
 

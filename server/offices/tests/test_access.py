@@ -37,6 +37,8 @@ from offices.lease import inr
 from offices.models import HistoryEntry, LeaseCase, Office, User, record
 from offices.urls import urlpatterns
 
+from .page_client import address
+
 PASSWORD = "Aa-" + secrets.token_urlsafe(12)
 FORM = {
     "document_ref": "TP/1",
@@ -109,7 +111,7 @@ class AccessTests(Base):
             if page.name == "login":
                 continue
             with self.subTest(page=page.name):
-                url = reverse(page.name, args=[case.pk] if "<" in str(page.pattern) else [])
+                url = address(page, case.pk)
                 self.assertRedirects(
                     self.client.get(url), f"{reverse('login')}?next={url}"
                 )
@@ -124,7 +126,7 @@ class AccessTests(Base):
                 continue
             with self.subTest(page=page.name):
                 self.client = Client()
-                url = reverse(page.name, args=[1] if "<" in str(page.pattern) else [])
+                url = address(page)
                 form = self.client.post(url, follow=True)
                 self.assertContains(form, said, count=1)
                 there = {"next": form.context["next"]}
@@ -199,8 +201,11 @@ class AccessTests(Base):
             "case_new case_edit preview": {"officer", "staff"},
             "sheet_read sheet_store work_list_save": {"officer", "staff"},
             "case_status record_status": {"officer"},
+            "guide guide_rates guide_rates_of": office,
+            "chat chat_ask chat_stop chat_language chat_talk chat_delete": office,
             "history": {"officer", "boss"},
             "admin_home admin_office admin_office_status admin_user": {"boss"},
+            "admin_office_assistant": {"boss"},
             "rate_list rate_new rate_built_in rate_detail": {"boss"},
             "rate_publish rate_withdraw rate_discard": {"boss"},
         }
@@ -210,8 +215,7 @@ class AccessTests(Base):
             self.sign_in(person)
             for page in urlpatterns:
                 with self.subTest(person=person, page=page.name):
-                    args = [case.pk] if "<" in str(page.pattern) else []
-                    answer = self.client.get(reverse(page.name, args=args))
+                    answer = self.client.get(address(page, case.pk))
                     refused = answer.status_code == 403
                     self.assertEqual(refused, person not in allowed[page.name])
 
@@ -227,6 +231,7 @@ class AccessTests(Base):
             ("boss", "rate_new", None, reverse("rate_list")),
             ("boss", "rate_discard", draft.pk, reverse("rate_detail", args=[draft.pk])),
             ("boss", "admin_office_status", self.a.pk, office := self.office_page()),
+            ("boss", "admin_office_assistant", self.a.pk, office),
             ("boss", "admin_user", kept.pk, office),
             ("boss", "logout", None, reverse("home")),
         )
@@ -244,8 +249,7 @@ class AccessTests(Base):
         blank = set()
         for page in urlpatterns:
             self.sign_in("boss" if page.name.startswith(("admin", "rate")) else "officer")
-            args = [draft.pk] if "<" in str(page.pattern) else []
-            if self.client.get(reverse(page.name, args=args)).status_code == 405:
+            if self.client.get(address(page, draft.pk)).status_code == 405:
                 blank.add(page.name)
         self.assertEqual(blank, scripts)
         kept.refresh_from_db()
@@ -264,7 +268,7 @@ class AccessTests(Base):
             strict.cookies = self.client.cookies
             for page in urlpatterns:
                 with self.subTest(person=person, page=page.name):
-                    url = reverse(page.name, args=[1] if "<" in str(page.pattern) else [])
+                    url = address(page)
                     self.assertContains(
                         strict.post(url), "This page was open too long", status_code=403
                     )

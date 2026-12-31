@@ -16,7 +16,10 @@ PANEL = {
         "உள்ள AI சேவைக்குச் செல்கின்றன. பதில் தவறாக இருக்கலாம்; ஆதாரத்தைப் பார்த்துச் சரிபார்க்கவும்.",
     ),
     "label": ("Your question", "உங்கள் கேள்வி"),
-    "hint": ("Enter sends, Shift+Enter starts a new line", "Enter: அனுப்பும். Shift+Enter: அடுத்த வரி"),
+    "hint": (
+        "Enter sends, Shift+Enter starts a new line",
+        "Enter: அனுப்பும். Shift+Enter: அடுத்த வரி",
+    ),
     "send": ("Send", "அனுப்பு"),
     "stop": ("Stop", "நிறுத்து"),
     "again": ("Try again", "மீண்டும் முயற்சி"),
@@ -46,7 +49,10 @@ PANEL = {
     ),
     "thinking": ("Preparing the answer…", "பதில் தயாராகிறது…"),
     "searching": ("Searching the guides…", "வழிகாட்டியில் தேடுகிறது…"),
-    "was_stopped": ("Stopped. The answer is not complete.", "நிறுத்தப்பட்டது. பதில் முழுமையாக இல்லை."),
+    "was_stopped": (
+        "Stopped. The answer is not complete.",
+        "நிறுத்தப்பட்டது. பதில் முழுமையாக இல்லை.",
+    ),
     "was_cut_off": (
         "The answer became too long and was cut off. Ask for a smaller part.",
         "பதில் நீளமானதால் பாதியில் நின்றுவிட்டது. கேள்வியைச் சுருக்கிக் கேளுங்கள்.",
@@ -60,7 +66,10 @@ PANEL = {
         "The sheet is not saved. Close this panel and read the red message.",
         "Sheet சேமிக்கப்படவில்லை. இதை மூடிவிட்டு, சிவப்பு நிறச் செய்தியைப் பாருங்கள்.",
     ),
-    "example_1": ("How do I approve a lease calculation?", "Lease calculation-ஐ approve செய்வது எப்படி?"),
+    "example_1": (
+        "How do I approve a lease calculation?",
+        "Lease calculation-ஐ approve செய்வது எப்படி?",
+    ),
     "example_2": (
         "What is the stamp duty for a lease of 30 years?",
         "30 வருட குத்தகைக்கு முத்திரைத்தீர்வை எவ்வளவு?",

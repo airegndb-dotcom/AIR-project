@@ -13,4 +13,6 @@ def assistant(app_configs, **kwargs):
     problem = settings.ASSISTANT.problem
     if not problem:
         return []
-    return [checks.Warning(f"The office assistant is off. {problem}", id="offices.W001")]
+    return [
+        checks.Warning(f"The office assistant is off. {problem}", id="offices.W001")
+    ]

@@ -156,4 +156,3 @@ def guide_rates(request, pk=0):
         "guide_rates.html",
         {"s": schedule, "types": rates.table(schedule.rates), "all": rates.published()},
     )
-

@@ -4,6 +4,11 @@ The master prompt for building and reviewing the assistant. Each requirement has
 A phase is finished when every requirement in it has a test, and an independent reviewer
 scores it above 9 out of 10 (`.claude/agents/air-reviewer.md`).
 
+**State:** phase 1 is built, with M1, M2, M4, M5, M6 and M7. `server/offices/tests/test_chat.py` and
+`server/browser/assistant.js` name the numbers they test. Not done: answers of the real service
+(there was no key; `manage.py chat_questions` asks the test questions), the usage page M3, and
+phases 2 to 4.
+
 ## Purpose
 
 Staff of a registrar office ask in English or Tamil, inside the application, and get an answer

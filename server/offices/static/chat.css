@@ -18,7 +18,7 @@
 #chat .sources{margin:0 0 10px;font-size:13px}#chat .sources ul{margin:0;padding:0;list-style:none}#chat .sources a{display:inline-block;padding:3px 0}
 #chat .note{color:var(--soft);font-size:13px;margin:0 0 10px}#chat .fail{margin:0 0 10px;padding:10px 12px;border-radius:6px;background:var(--wait-bg);color:var(--wait)}
 #chat .row{display:flex;flex-wrap:wrap;gap:8px}
-#chat .examples{display:grid;gap:8px;justify-items:start}#chat .examples button{text-align:left;justify-content:flex-start;font-weight:400}
+#chat .examples{display:grid;gap:8px;justify-items:start;margin:0 0 16px}#chat .examples button{text-align:left;justify-content:flex-start;font-weight:400}
 #chat .talks{margin:0;padding:0;list-style:none}#chat .talks li{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 #chat .talks .open{flex:1;min-width:0;min-height:36px;text-align:left;overflow-wrap:anywhere}#chat .talks small{display:block}
 #chat form{padding:10px 16px 12px;border-top:1px solid var(--line)}#chat form label{display:block;margin:0 0 4px;font-size:13px;font-weight:600}
@@ -39,5 +39,5 @@
   #chat header button,#chat .row button,#chat .talks .open{min-height:44px}#chat .close{width:44px;height:44px}#chat .tools>*{min-height:40px}
   #chat form{display:block}#chat form .row{margin-top:8px}#chat form .send,#chat form .stop{flex:1}
 }
-@media(max-width:400px){.ask{padding:0 8px;gap:6px}.top:has(.ask) .menu-button,.top:has(.ask) .me summary{padding:0 8px}.top:has(.ask) .brand .icon{display:none}#chat header{padding-left:12px}#chat .body{padding:12px}}
+@media(max-width:400px){.ask{padding:0 8px;gap:6px}.top:has(.ask) .menu-button,.top:has(.ask) .me summary{padding:0 8px}.top:has(.ask) .brand .icon{display:none}#chat header,#chat .tools,#chat form{padding-left:12px}#chat .tools,#chat form{padding-right:12px}#chat .body{padding:12px}}
 @media print{#chat,.ask{display:none!important}.chatting{padding:0!important}}

@@ -16,4 +16,6 @@ def on_for(user):
     """Whether this person has the assistant. Nothing of it is shown otherwise."""
     if not settings.ASSISTANT.ready or not user.is_authenticated:
         return False
-    return bool(user.office_id and user.office.chat_on and not user.must_change_password)
+    return bool(
+        user.office_id and user.office.chat_on and not user.must_change_password
+    )

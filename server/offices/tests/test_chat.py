@@ -1,7 +1,10 @@
 """The assistant: docs/CHATBOT.md. The AI service is a stand-in, see ai_service.py."""
 
+import html
+import io
 import json
 import logging
+import re
 import threading
 import time
 from datetime import timedelta
@@ -25,6 +28,7 @@ from django.utils import timezone
 from config import assistant as config
 from offices import inspection, lease, rates
 from offices.chat import answer, guides, limits, provider, tools, words
+from offices.management.commands import chat_questions
 from offices.models import (
     ChatTalk,
     ChatTurn,
@@ -69,7 +73,8 @@ class Asking:
         self.office = Office.objects.create(name="Office One", chat_on=True)
         self.other = Office.objects.create(name="Office Two", chat_on=True)
         self.people = {
-            role: self.person(role, self.office) for role in ("officer", "staff", "viewer")
+            role: self.person(role, self.office)
+            for role in ("officer", "staff", "viewer")
         }
         self.people["admin"] = self.person("admin", None)
         self.staff = self.people["staff"]
@@ -90,7 +95,9 @@ class Asking:
 
     def ask(self, question="How do I approve a lease?", client=None, **more):
         """The events of an answer."""
-        page = (client or self.client).post("/chat/ask/", {"question": question, **more})
+        page = (client or self.client).post(
+            "/chat/ask/", {"question": question, **more}
+        )
         self.assertEqual(page.status_code, 200, page)
         lines = b"".join(page.streaming_content).decode().split("\n\n")
         return [json.loads(x[6:]) for x in lines if x.startswith("data: ")]
@@ -106,14 +113,18 @@ class Asking:
 class AnswerTests(Asking, TestCase):
     def test_an_answer_comes_in_parts_and_names_its_source(self):
         """C3, C4: the source is a link inside the application."""
-        said = "Press **Approve and lock** [[how-approving-locking-and-reopening]]. Done."
+        said = (
+            "Press **Approve and lock** [[how-approving-locking-and-reopening]]. Done."
+        )
         self.service.replies = [search("approve lock lease"), say(said, size=3)]
         events = self.ask()
         shown = "".join(e["text"] for e in events if e["type"] == "text")
         self.assertEqual(shown, "Press **Approve and lock**. Done.")
         self.assertGreater(sum(e["type"] == "text" for e in events), 5)
         end = events[-1]
-        self.assertEqual((end["type"], end["state"], end["text"]), ("end", "done", shown))
+        self.assertEqual(
+            (end["type"], end["state"], end["text"]), ("end", "done", shown)
+        )
         title = "Approving, locking and reopening"
         url = "/guide/#how-approving-locking-and-reopening"
         self.assertEqual(end["sources"], [{"title": title, "url": url}])
@@ -121,7 +132,9 @@ class AnswerTests(Asking, TestCase):
         self.assertIn({"type": "step"}, events)
 
     def test_only_sources_that_were_found_become_links(self):
-        self.service.replies = [say("Yes [[how-signing-in]] and [[https://evil.example]].")]
+        self.service.replies = [
+            say("Yes [[how-signing-in]] and [[https://evil.example]].")
+        ]
         end = self.last()
         self.assertEqual((end["text"], end["sources"]), ("Yes and.", []))
 
@@ -134,7 +147,15 @@ class AnswerTests(Asking, TestCase):
         body = self.service.requests[0]
         self.assertEqual(
             set(body),
-            {"model", "max_tokens", "system", "tools", "messages", "cache_control", "stream"},
+            {
+                "model",
+                "max_tokens",
+                "system",
+                "tools",
+                "messages",
+                "cache_control",
+                "stream",
+            },
         )
         self.assertEqual(body["model"], "the-model")
         everything = json.dumps(body, ensure_ascii=False)
@@ -147,7 +168,12 @@ class AnswerTests(Asking, TestCase):
 
     def test_the_history_is_only_appended_to(self):
         """What the service has seen comes back unchanged, thinking blocks included."""
-        self.service.replies = [search("lease"), say("One. [[x]]"), say("Two."), say("Three.")]
+        self.service.replies = [
+            search("lease"),
+            say("One. [[x]]"),
+            say("Two."),
+            say("Three."),
+        ]
         talk = self.last("One?")["talk"]
         self.last("Two?", talk=talk)
         self.last("Three?", talk=talk)
@@ -155,7 +181,9 @@ class AnswerTests(Asking, TestCase):
         for before, after in zip(sent, sent[1:]):
             self.assertEqual(after[: len(before)], before)
         self.assertEqual(sent[1][1]["content"][0], THINKING)
-        self.assertEqual({json.dumps(r["system"]) for r in self.service.requests}.__len__(), 1)
+        self.assertEqual(
+            {json.dumps(r["system"]) for r in self.service.requests}.__len__(), 1
+        )
 
     def test_thinking_is_left_out_after_a_change_of_the_model(self):
         self.service.replies = [search("lease"), say("One."), say("Two.")]
@@ -164,7 +192,9 @@ class AnswerTests(Asking, TestCase):
         self.last("Two?", talk=talk)
         last = self.service.requests[-1]["messages"]
         self.assertNotIn("thinking", json.dumps(last))
-        self.assertEqual([m["role"] for m in last], ["user", "assistant"] * 2 + ["user"])
+        self.assertEqual(
+            [m["role"] for m in last], ["user", "assistant"] * 2 + ["user"]
+        )
 
     def test_the_effort_is_sent_only_when_it_is_set(self):
         self.use(APP_CHAT_URL=self.service.url, APP_CHAT_EFFORT="low")
@@ -216,7 +246,9 @@ class AnswerTests(Asking, TestCase):
         """S5: in, out, and for one question."""
         page = self.client.post("/chat/ask/", {"question": "x" * (answer.QUESTION + 1)})
         self.assertEqual(page.status_code, 400)
-        self.assertEqual(self.client.post("/chat/ask/", {"question": " "}).status_code, 400)
+        self.assertEqual(
+            self.client.post("/chat/ask/", {"question": " "}).status_code, 400
+        )
         with mock.patch.object(answer, "MAX_IN", 3000):
             self.fails("too_long")
         self.assertEqual(self.service.requests, [])
@@ -252,8 +284,13 @@ class AnswerTests(Asking, TestCase):
             (404, "not_found_error", "setup"),
             (413, "request_too_large", "too_long"),
         ):
-            with self.subTest(status), self.assertLogs("offices.chat", "WARNING") as log:
-                self.fails(code, Reply(status=status, error=error), question="QUESTION-1")
+            with (
+                self.subTest(status),
+                self.assertLogs("offices.chat", "WARNING") as log,
+            ):
+                self.fails(
+                    code, Reply(status=status, error=error), question="QUESTION-1"
+                )
                 self.assertIn(str(status), log.output[0])
                 for private in ("SECRET-FROM", KEY, "QUESTION-1"):
                     self.assertNotIn(private, "".join(log.output))
@@ -287,7 +324,11 @@ class AnswerTests(Asking, TestCase):
 
     def test_wrong_data_from_the_service(self):
         with self.assertLogs("offices.chat", "WARNING"):
-            for raw in (b"", b"<html>hello</html>", b"event: message_start\ndata: {\n\n"):
+            for raw in (
+                b"",
+                b"<html>hello</html>",
+                b"event: message_start\ndata: {\n\n",
+            ):
                 with self.subTest(raw):
                     self.fails("broken", Reply(raw=raw))
 
@@ -329,7 +370,9 @@ class AnswerTests(Asking, TestCase):
     def test_a_failed_question_changes_nothing_in_the_chat(self):
         self.service.replies = [say("One.")]
         one = self.last("1?")
-        self.fails("refused", say("", stop="refusal"), talk=one["talk"], instead=one["turn"])
+        self.fails(
+            "refused", say("", stop="refusal"), talk=one["talk"], instead=one["turn"]
+        )
         self.assertEqual(ChatTurn.objects.get().text, "One.")
 
 
@@ -349,7 +392,9 @@ class StopTests(Asking, TransactionTestCase):
         page.close()
         self.assertTrue(self.service.left.wait(3))
         use = ChatUse.objects.get()
-        self.assertEqual((use.ended, use.estimated, use.tokens_fresh), ("left", True, 1000))
+        self.assertEqual(
+            (use.ended, use.estimated, use.tokens_fresh), ("left", True, 1000)
+        )
         self.assertGreater(use.cost, 0)
         self.assertEqual(ChatTurn.objects.get().state, "stopped")
 
@@ -565,7 +610,10 @@ class WhoTests(Asking, TestCase):
         self.assertNotContains(self.client.get("/password/"), "chat.js")
 
     def test_the_page_of_another_login_or_from_before_a_restore(self):
-        for headers, status in (({"X-Sheet-User": "0"}, 403), ({"X-Sheet-Mark": "x"}, 412)):
+        for headers, status in (
+            ({"X-Sheet-User": "0"}, 403),
+            ({"X-Sheet-Mark": "x"}, 412),
+        ):
             page = self.client.post("/chat/ask/", {"question": "x"}, headers=headers)
             self.assertEqual(page.status_code, status)
         self.assertEqual(self.service.requests, [])
@@ -575,7 +623,9 @@ class WhoTests(Asking, TestCase):
         self.service.choose = lambda body: say("Only for me.")
         end = self.last("SECRET-QUESTION")
         talk = f"/chat/{end['talk']}/"
-        self.assertEqual(self.client.get(talk).json()["turns"][0]["text"], "Only for me.")
+        self.assertEqual(
+            self.client.get(talk).json()["turns"][0]["text"], "Only for me."
+        )
         self.assertIn("SECRET", self.client.get("/chat/").json()["talks"][0]["title"])
         others = [*self.people.values(), self.person("officer", self.other)]
         for person in others:
@@ -609,7 +659,9 @@ class WhoTests(Asking, TestCase):
             ChatTalk.objects.all().delete()
             return say("Too late.")
 
-        with mock.patch.object(tools, "run", lambda *a: delete(None) and tools.Result("x")):
+        with mock.patch.object(
+            tools, "run", lambda *a: delete(None) and tools.Result("x")
+        ):
             self.fails("lost", search("lease"), say("Too late."), talk=talk)
         self.assertEqual(ChatTalk.objects.count(), 0)
 
@@ -676,12 +728,16 @@ class SwitchTests(Asking, TestCase):
         self.assertFalse(self.on())
         self.assertNotContains(self.client.get(self.page), "Assistant")
         send = {"on": "1", "agreed": "1"}
-        self.assertEqual(self.client.post(self.page + "assistant/", send).status_code, 404)
+        self.assertEqual(
+            self.client.post(self.page + "assistant/", send).status_code, 404
+        )
 
     def test_only_administrators(self):
         for role in ("officer", "staff", "viewer"):
             self.client.force_login(self.people[role])
-            page = self.client.post(self.page + "assistant/", {"on": "1", "agreed": "1"})
+            page = self.client.post(
+                self.page + "assistant/", {"on": "1", "agreed": "1"}
+            )
             self.assertEqual(page.status_code, 403)
         self.assertFalse(self.on())
 
@@ -694,9 +750,13 @@ class SafetyTests(Asking, TestCase):
         page = self.client.post("/chat/ask/", {"question": "x"})
         body = b"".join(page.streaming_content).decode()
         self.assertIn(KEY, json.dumps(self.service.headers[0]))
-        pages = [self.client.get(a).content.decode() for a in ("/dashboard/", "/guide/")]
+        pages = [
+            self.client.get(a).content.decode() for a in ("/dashboard/", "/guide/")
+        ]
         self.client.force_login(self.people["admin"])
-        pages.append(self.client.get(f"/admin/office/{self.office.pk}/").content.decode())
+        pages.append(
+            self.client.get(f"/admin/office/{self.office.pk}/").content.decode()
+        )
         for text_ in (body, str(page.headers), repr(settings.ASSISTANT), *pages):
             self.assertNotIn(KEY, text_)
             self.assertNotIn("the-model", text_.replace(repr(settings.ASSISTANT), ""))
@@ -717,7 +777,13 @@ class SafetyTests(Asking, TestCase):
 
     def test_the_page_never_reads_an_answer_as_html(self):
         code = open(finders.find("chat.js"), encoding="utf-8").read()
-        for way in ("innerHTML", "outerHTML", "insertAdjacent", "eval(", "createContextual"):
+        for way in (
+            "innerHTML",
+            "outerHTML",
+            "insertAdjacent",
+            "eval(",
+            "createContextual",
+        ):
             self.assertNotIn(way, code)
         self.assertNotIn("localStorage", code)
 
@@ -736,6 +802,61 @@ class SafetyTests(Asking, TestCase):
         self.assertNotIn("\0", end["text"])
 
 
+class QuestionTests(Asking, TestCase):
+    """The questions for the real service, which are asked by hand."""
+
+    def test_half_of_them_are_tamil_and_their_sources_exist(self):
+        asked = json.loads(chat_questions.FILE.read_text("utf-8"))
+        tamil = [q for q in asked if q["language"] == "ta"]
+        self.assertGreaterEqual(len(asked), 30)
+        self.assertEqual(len(tamil) * 2, len(asked))
+        known = {s.id for s in guides.fixed()} | {"rates-"}
+        for q in asked:
+            self.assertLessEqual(set(q["sources"]), known)
+
+    def run_it(self, typed):
+        out = io.StringIO()
+        with mock.patch("builtins.input", return_value=typed):
+            call_command("chat_questions", "--first", "2", stdout=out)
+        return out.getvalue()
+
+    def test_nothing_is_asked_without_a_yes(self):
+        self.assertIn("Nothing was asked", self.run_it("y"))
+        self.assertEqual(self.service.requests, [])
+
+    def test_it_asks_checks_and_keeps_nothing(self):
+        good = "Press **Approve and lock**. [[how-approving-locking-and-reopening]]"
+        self.service.replies = [search("approve lock lease"), say(good), say("Hm.")]
+        seen = self.run_it("yes")
+        self.assertIn("1 of 2 as expected", seen)
+        self.assertIn("CHECK: the language", seen)
+        self.assertEqual((ChatUse.objects.count(), ChatTurn.objects.count()), (0, 0))
+        self.assertFalse(Office.objects.filter(name="Test questions").exists())
+
+
+class ServerFileTests(SimpleTestCase):
+    """What deploy/ says about the assistant."""
+
+    DEPLOY = settings.BASE_DIR / "deploy"
+
+    def test_the_cleanup_timer_removes_chats(self):
+        self.assertIn(
+            "manage.py chat_cleanup",
+            (self.DEPLOY / "airoffice-cleanup.service").read_text(),
+        )
+
+    def test_the_way_out_is_closed_until_somebody_opens_it(self):
+        caddy = (self.DEPLOY / "Caddyfile").read_text()
+        address = "http://127.0.0.1:8100"
+        self.assertIn(f"#{address} {{", caddy)
+        self.assertNotIn(f"\n{address}", caddy)
+        env = (self.DEPLOY / "env.example").read_text()
+        self.assertIn(f"# APP_CHAT_URL={address}", env)
+        self.assertNotRegex(env, "(?m)^APP_CHAT")
+        for name in re.findall("APP_CHAT_[A-Z_]+", env):
+            self.assertIn(name, open(config.__file__).read())
+
+
 class SettingTests(SimpleTestCase):
     """M6: what is wrong switches it off, says so, and never stops the server."""
 
@@ -748,7 +869,9 @@ class SettingTests(SimpleTestCase):
         self.assertTrue(good.ready)
         self.assertEqual((good.key, good.day, good.effort), (KEY, 7, ""))
         self.assertNotIn(KEY, repr(good))
-        plain = config.read({k: v for k, v in ENV.items() if "CACHED" not in k and "KEPT" not in k})
+        plain = config.read(
+            {k: v for k, v in ENV.items() if "CACHED" not in k and "KEPT" not in k}
+        )
         self.assertEqual(plain.price_cached, plain.price_in)
         self.assertGreater(plain.price_kept, plain.price_in)
 
@@ -797,8 +920,6 @@ class WordTests(SimpleTestCase):
                 self.assertEqual("{n}" in english, "{n}" in tamil)
 
     def test_every_word_that_the_page_uses_exists_and_is_used(self):
-        import re
-
         code = open(finders.find("chat.js"), encoding="utf-8").read()
         for name in words.PANEL:
             stem = re.sub("_[0-9]$|^was_.*", "", name)
@@ -809,7 +930,12 @@ class WordTests(SimpleTestCase):
 
     def test_every_failure_has_words(self):
         kinds = {provider.BUSY, provider.OFFLINE, provider.SLOW, provider.SETUP}
-        kinds |= {provider.REFUSED, provider.CUT_OFF, provider.TOO_LONG, provider.BROKEN}
+        kinds |= {
+            provider.REFUSED,
+            provider.CUT_OFF,
+            provider.TOO_LONG,
+            provider.BROKEN,
+        }
         kinds |= {"many", "already", "day", "month", "off", "lost", "stopped", "wrong"}
         kinds |= {"no_connection", "signed_out", "other_person", "restored"}
         self.assertEqual(kinds, set(words.FAILED))
@@ -846,16 +972,23 @@ class GuideTests(TestCase):
     def test_the_buttons_of_the_guide_are_in_the_application(self):
         """The names that the guide gives are those on the screen."""
         import html
-        import re
 
         root = guides.ROOT
-        files = [*root.glob("src/*.html"), *root.glob("server/offices/templates/**/*.html")]
+        files = [
+            *root.glob("src/*.html"),
+            *root.glob("server/offices/templates/**/*.html"),
+        ]
         files += [root / "server/offices/static/sheet-store.js"]
-        files += [root / "server/offices/static/doc-reader.js", root / "server/offices/chat/words.py"]
+        files += [
+            root / "server/offices/static/doc-reader.js",
+            root / "server/offices/chat/words.py",
+        ]
         seen = " ".join(html.unescape(f.read_text("utf-8")) for f in files)
         seen = re.sub(r"\s+", " ", re.sub(r"<[^>]*>|\{%[^%]*%\}", " ", seen))
         seen += " Draft Approved "
-        for name in re.findall(r"\*\*(.+?)\*\*", guides.USER_GUIDE.read_text("utf-8"), re.S):
+        for name in re.findall(
+            r"\*\*(.+?)\*\*", guides.USER_GUIDE.read_text("utf-8"), re.S
+        ):
             name = " ".join(name.split())
             if name != "bold":
                 self.assertIn(name, seen)
@@ -865,7 +998,9 @@ class GuideTests(TestCase):
             self.assertIn("9%", guides._lease_rules())
         self.assertIn("₹ 40,000", self.text("Lease rules"))
         sale = inspection.NATURES["sale"]
-        self.assertIn(f"Sale deed: stamp duty {sale[0]}%", self.text("nature of document"))
+        self.assertIn(
+            f"Sale deed: stamp duty {sale[0]}%", self.text("nature of document")
+        )
         self.assertEqual(set(guides.NATURES), set(inspection.NATURES))
         page = (guides.ROOT / "src/building-inspection.html").read_text("utf-8")
         for name in guides.NATURES.values():
@@ -894,7 +1029,9 @@ class GuideTests(TestCase):
         found = guides.rate_sections(day)
         self.assertTrue(found[0].id.startswith(f"rates-{s.pk}-"))
         self.assertIn(f"₹ {new['rcc'][0][0]}", found[0].text)
-        self.assertEqual(found[0].url, reverse("guide_rates_of", args=[s.pk]) + "#rates-1")
+        self.assertEqual(
+            found[0].url, reverse("guide_rates_of", args=[s.pk]) + "#rates-1"
+        )
         self.assertEqual(len(found), len(rates.NAMES))
 
     def test_search_finds_the_right_section_first(self):
@@ -903,7 +1040,10 @@ class GuideTests(TestCase):
             ("forgot password locked", "Signing in"),
             ("NOT SAVED red message", "Saving, and the message NOT SAVED"),
             ("stamp duty lease term 30 years", "Lease rules"),
-            ("registration fee sale deed percent", "Stamp duty and registration fee by nature"),
+            (
+                "registration fee sale deed percent",
+                "Stamp duty and registration fee by nature",
+            ),
             ("depreciation building age", "Building value rules"),
             ("undo clear tab", "Clear, undo and backup"),
             ("godown building rate", "Building rates 16.08.2025"),
@@ -913,7 +1053,9 @@ class GuideTests(TestCase):
             with self.subTest(asked):
                 found = guides.search(asked)
                 self.assertIn(title, [s.title[: len(title)] for s in found[:2]])
-                self.assertLessEqual(sum(len(s.text) for s in found), guides.LETTERS + 60)
+                self.assertLessEqual(
+                    sum(len(s.text) for s in found), guides.LETTERS + 60
+                )
         self.assertEqual(guides.search("zzzz qqqq"), [])
 
     def test_the_guide_page_escapes(self):

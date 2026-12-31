@@ -75,7 +75,9 @@ class Service:
         self.url = f"http://127.0.0.1:{self.server.server_port}"
 
     def __enter__(self):
-        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
+        threading.Thread(
+            target=self.server.serve_forever, args=(0.02,), daemon=True
+        ).start()
         return self
 
     def __exit__(self, *_):
@@ -111,17 +113,29 @@ class Service:
 
     def _error(self, kind):
         # A real one can quote what was sent. Ours must never pass that on.
-        return {"type": "error", "error": {"type": kind, "message": "SECRET-FROM-SERVICE"}}
+        return {
+            "type": "error",
+            "error": {"type": kind, "message": "SECRET-FROM-SERVICE"},
+        }
 
     def _events(self, reply):
         start = {**reply.usage, "output_tokens": 1}
-        message = {"id": "msg_1", "type": "message", "role": "assistant", "model": "stand-in"}
+        message = {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "stand-in",
+        }
         message |= {"content": [], "stop_reason": None, "stop_sequence": None}
         yield {"type": "message_start", "message": {**message, "usage": start}}
         yield {"type": "ping"}
         for index, block in enumerate(reply.content):
             empty, deltas = self._pieces(block, reply.size)
-            yield {"type": "content_block_start", "index": index, "content_block": empty}
+            yield {
+                "type": "content_block_start",
+                "index": index,
+                "content_block": empty,
+            }
             for delta in deltas:
                 yield {"type": "content_block_delta", "index": index, "delta": delta}
             if reply.cut or reply.error:
@@ -145,8 +159,14 @@ class Service:
             return {**block, "text": ""}, parts
         if block["type"] == "tool_use":
             given = block["input"]
-            whole = given if isinstance(given, str) else json.dumps(given, ensure_ascii=False)
-            parts = [{"type": "input_json_delta", "partial_json": p} for p in cut(whole)]
+            whole = (
+                given
+                if isinstance(given, str)
+                else json.dumps(given, ensure_ascii=False)
+            )
+            parts = [
+                {"type": "input_json_delta", "partial_json": p} for p in cut(whole)
+            ]
             return {**block, "input": {}}, parts
         parts = [{"type": "signature_delta", "signature": block["signature"]}]
         return {**block, "signature": ""}, parts

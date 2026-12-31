@@ -1071,7 +1071,7 @@ AGREED = (
 
 
 @admin
-@require_POST
+@button_only(lambda request, pk: redirect("admin_office", pk=pk))
 def admin_office_assistant(request, pk):
     """Switching off always works. Switching on needs the agreement of the office."""
     office = get_object_or_404(locked(Office), pk=pk)

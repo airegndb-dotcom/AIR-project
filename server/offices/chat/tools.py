@@ -51,7 +51,9 @@ def _search(user, given):
         raise Refused("inspection_date must be a date like 2026-04-30.")
     found = guides.search(words, when)
     if not found:
-        return Result("Nothing was found. Try other English words, or say it is not known.")
+        return Result(
+            "Nothing was found. Try other English words, or say it is not known."
+        )
     text = "\n\n".join(f"[[{s.id}]] {s.title}\n{s.text}" for s in found)
     return Result(text, {s.id: {"title": s.title, "url": s.url} for s in found})
 

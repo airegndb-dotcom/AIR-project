@@ -200,7 +200,10 @@ def asked(user, question):
     about = f"Today is {timezone.localdate():%Y-%m-%d (%A)}. Asked by: {user.role}."
     return {
         "role": "user",
-        "content": [{"type": "text", "text": about}, {"type": "text", "text": question}],
+        "content": [
+            {"type": "text", "text": about},
+            {"type": "text", "text": question},
+        ],
     }
 
 
@@ -222,7 +225,10 @@ class Answer:
         if isinstance(job, str):
             yield {"type": "fail", "code": job}
             return
-        self.stopped, ended = job, "left"  # the page was closed, unless it says otherwise
+        self.stopped, ended = (
+            job,
+            "left",
+        )  # the page was closed, unless it says otherwise
         try:
             try:
                 self._prepare()

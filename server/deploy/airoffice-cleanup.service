@@ -1,5 +1,5 @@
 [Unit]
-Description=Remove old sign-in data of the office server
+Description=Remove old sign-in data and chats of the office server
 After=postgresql.service
 
 [Service]
@@ -10,6 +10,7 @@ WorkingDirectory=/opt/airoffice/app/server
 EnvironmentFile=/etc/airoffice/env
 ExecStart=/opt/airoffice/venv/bin/python manage.py clearsessions
 ExecStart=/opt/airoffice/venv/bin/python manage.py axes_reset_logs --age 90
+ExecStart=/opt/airoffice/venv/bin/python manage.py chat_cleanup
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
