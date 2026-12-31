@@ -148,7 +148,7 @@ const ok = (name, good, seen) => console.log((good ? 'PASS ' : 'FAIL ') + name +
   await p.click('#dailyViewMonthBtn'); await p.locator('#dailyMonthView tbody input').first().focus(); await p.keyboard.type('7'); await p.click('#dailyViewDayBtn'); await p.click('#dailyViewMonthBtn');
   const feed = await p.evaluate(day => [dailyDocs[day - 1].values[0], dailyDocs[0].values[0]], day);
   ok('Daily Feed: another day and Month View keep the figures', day === 1 ? /7/.test(feed[1]) : /12/.test(feed[0]) && /7/.test(feed[1]), [day, feed]);
-  const target = await p.evaluate(() => { document.querySelectorAll('#target .subtab-btn')[0].click(); const e = [...document.querySelectorAll('#targetEditView input.tbl-input')].find(x => x.type === 'number'); e.value = '31'; e.dispatchEvent(new Event('input', { bubbles: true })); renderTargetTab(); return [targetDocsRows[0].v1, targetDocsRows[0].v2]; });
+  const target = await p.evaluate(() => { document.querySelectorAll('#target .subtab-btn')[0].click(); const e = [...document.querySelectorAll('#targetEditView input.tbl-input')].find(x => x.inputMode === 'decimal'); e.value = '31'; e.dispatchEvent(new Event('input', { bubbles: true })); renderTargetTab(); return [targetDocsRows[0].v1, targetDocsRows[0].v2]; });
   ok('Target keeps a figure when its table is drawn again', target.includes(31), target);
   ok('no page errors', !errors.length, errors);
   await browser.close();

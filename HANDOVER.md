@@ -181,7 +181,7 @@ guides copied from elsewhere (`SOURCES.md`).
    npm test
    ```
 
-   Then run the server tests as in [server/README.md](server/README.md). The Tamil ones are skipped until `manage.py get_reader` has worked once.
+   Then run the server tests as in [server/README.md](server/README.md). Some are skipped: the Tamil ones until `manage.py get_reader` has worked once, and a few that need PostgreSQL. GitHub runs them all.
 4. Read [docs/WORKFLOW.md](docs/WORKFLOW.md) for how the parts fit together.
 5. Review and merge the work. `feature/all-tabs-on-server` already contains the branches of
    pull requests 1, 3 and 4, but not 2. Start with 1:
