@@ -1,6 +1,10 @@
+import os
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
+from django.conf import settings as conf
 from django.test import override_settings
 from django.urls import reverse
 
@@ -55,6 +59,33 @@ class SheetTests(Base):
         rules = self.client.get(reverse("sheet_file"))["Content-Security-Policy"]
         for kind in ("style-src", "font-src"):
             self.assertIn(f"{kind} 'self' ", rules)
+
+    def test_google_is_allowed_only_for_a_sheet_that_asks_first(self):
+        self.sign_in("staff")
+
+        def answer():
+            page = self.client.get(reverse("sheet_file"))
+            hidden = b"#trBtn{display:none}" in page.content
+            return hidden, "google" in page["Content-Security-Policy"]
+
+        older = b'<head></head><body><script id="saveBackupAddon"></script></body>'
+        self.path.write_bytes(older)
+        self.assertEqual(answer(), (True, False))
+        self.path.write_bytes(older.replace(b"<body>", b'<body><p id="gtAsk"></p>'))
+        self.assertEqual(answer(), (False, True))
+        rules = self.client.get(reverse("sheet_file"))["Content-Security-Policy"]
+        self.assertNotIn("fonts.g", rules)
+        self.assertIn("font-src 'self' data:;", rules)
+        with override_settings(SHEET_TRANSLATE=False):
+            self.assertEqual(answer(), (True, False))
+
+    def test_translation_is_switched_off_with_one_setting(self):
+        ask = "from config import settings; print(settings.SHEET_TRANSLATE)"
+        for value, on in [("", "True"), ("1", "False")]:
+            env = os.environ | {"APP_DEV": "1", "APP_NO_TRANSLATE": value}
+            run = [sys.executable, "-c", ask]
+            said = subprocess.check_output(run, env=env, cwd=conf.BASE_DIR, text=True)
+            self.assertEqual(said.strip(), on)
 
     def test_first_page_after_sign_in(self):
         for name, first in [("staff", "sheet"), ("boss", "admin_home")]:

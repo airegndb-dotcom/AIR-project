@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load ui %}{% block title %}{{ office.name }}{% endblock %}
+{% extends "base.html" %}{% load ui %}{% block title %}Office{% endblock %}
 {% block content %}<p class="back"><a href="{% url 'admin_home' %}">{% icon "arrow-left" %}All offices</a></p>
 <div class="bar"><h1>{{ office.name }} {% if not office.active %}<span class="tag closed">Closed</span>{% endif %}</h1>
 <a class="btn" href="#create-login">{% icon "user-plus" %}Create a login</a>
