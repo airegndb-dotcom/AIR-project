@@ -6,10 +6,11 @@ from datetime import date
 from functools import wraps
 from urllib.parse import urlencode
 
+from axes.signals import user_locked_out
 from axes.utils import reset
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import logout
+from django.contrib.auth import HASH_SESSION_KEY, logout
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView
 from django.contrib.sessions.models import Session
 from django.core.exceptions import (
@@ -20,6 +21,7 @@ from django.core.exceptions import (
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
+from django.dispatch import receiver
 from django.http import Http404, HttpResponse, JsonResponse, QueryDict
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
@@ -74,6 +76,7 @@ def allow(test):
 member = allow(lambda u: u.office_id is not None)
 editor = allow(lambda u: u.office_id is not None and u.can_edit)
 officer = allow(lambda u: u.office_id is not None and u.is_officer)
+history_reader = allow(lambda u: u.is_admin or u.is_officer)
 admin = allow(lambda u: u.is_admin)
 
 
@@ -172,9 +175,16 @@ class SignIn(LoginView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        if form.get_user().office:
-            record(form.get_user(), "Signed in")
+        record(form.get_user(), "Signed in")
         return response
+
+
+@receiver(user_locked_out)
+def note_lock(request, username, **kwargs):
+    # Set only by the try that locks, not by those after it.
+    person = User.objects.filter(username=username).first()
+    if person and request.axes_failures_since_start:
+        record(person, "Sign-in locked", detail="Five wrong passwords")
 
 
 class SignOut(LogoutView):
@@ -189,24 +199,52 @@ class ChangePassword(PasswordChangeView):
     form_class = NewPasswordForm
     success_url = reverse_lazy("home")
 
+    def post(self, request, *args, **kwargs):
+        # One at a time: a reset, or disabling the login, must not be undone by this.
+        person = locked(User).get(pk=request.user.pk)
+        if not still_signed_in(request.session, person):
+            logout(request)
+            messages.error(request, "You were signed out. Nothing was changed.")
+            return redirect("login")
+        request.user = person
+        return super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
         form.user.must_change_password = False
+        form.user.wrong_passwords = 0
         response = super().form_valid(form)
-        if self.request.user.office:
-            record(self.request.user, "Changed own password")
+        record(self.request.user, "Changed own password")
         messages.success(self.request, "Your password has been changed.")
         return response
 
     def form_invalid(self, form):
         # Somebody at a computer that was left signed in must not be able to guess it.
+        # Counted for the person, so a second window or browser gives no more tries.
         if "old_password" in form.errors:
-            tries = self.request.session.get("wrong_passwords", 0) + 1
-            self.request.session["wrong_passwords"] = tries
+            person = self.request.user
+            tries = person.wrong_passwords + 1
+            person.wrong_passwords = tries % 5
+            person.save(update_fields=["wrong_passwords"])
             if tries >= 5:
+                end_sessions([person])
                 logout(self.request)
                 messages.error(self.request, "Too many wrong passwords. Sign in again.")
                 return redirect("login")
         return super().form_invalid(form)
+
+
+def locked(model):
+    """Reads a row to change it. Others who want to change it wait, and then see it new."""
+    return model.objects.select_for_update(no_key=True)
+
+
+def still_signed_in(session, person):
+    """Whether nothing ended this session while the request waited for its turn."""
+    return (
+        person.is_active
+        and session.get(HASH_SESSION_KEY) == person.get_session_auth_hash()
+        and session.exists(session.session_key)
+    )
 
 
 def end_sessions(people):
@@ -539,8 +577,9 @@ def case_report(request, pk):
     return response
 
 
-@officer
+@history_reader
 def history(request):
+    """An officer sees the office, an administrator the entries that have no office."""
     entries = HistoryEntry.objects.filter(office_id=request.user.office_id)
     actions = entries.order_by("action").values_list("action", flat=True).distinct()
     query = typed_text(request.GET, "q")
@@ -585,20 +624,22 @@ def day_of(request, name):
 
 # ---- The full sheet ----
 
-# The sheet is one file with its scripts inside it. It also uses Google Fonts, and
-# Google Translate when someone clicks it. Nothing else may be loaded or contacted.
-GOOGLE = (
-    "https://translate.google.com https://translate.googleapis.com "
-    "https://translate-pa.googleapis.com https://www.gstatic.com"
-)
+# The sheet is one file with its scripts inside it. Nothing may be loaded or contacted
+# from elsewhere, except Google Translate after somebody has agreed to it on the page.
 SHEET_CSP = (
-    f"default-src 'none'; script-src 'self' 'unsafe-inline' {GOOGLE}; "
-    f"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com {GOOGLE}; "
-    "font-src 'self' data: https://fonts.gstatic.com; "
-    f"img-src data: blob: https://fonts.gstatic.com https://www.google.com {GOOGLE}; "
-    f"connect-src 'self' {GOOGLE}; frame-src 'self'; frame-ancestors 'self'; "
-    "form-action 'none'; base-uri 'none'; object-src 'none'"
+    "default-src 'none'; script-src 'self' 'unsafe-inline'{script}; "
+    "style-src 'self' 'unsafe-inline'{style}; font-src 'self' data:; "
+    "img-src data: blob:{img}; connect-src 'self'{connect}; frame-src 'self'; "
+    "frame-ancestors 'self'; form-action 'none'; base-uri 'none'; object-src 'none'"
 )
+_API = " https://translate.googleapis.com https://translate-pa.googleapis.com"
+TRANSLATE = {
+    "script": " https://translate.google.com" + _API,
+    "style": " https://www.gstatic.com https://translate.googleapis.com",
+    "img": " https://www.gstatic.com https://www.google.com "
+    "https://translate.google.com https://translate.googleapis.com",
+    "connect": _API,
+}
 
 
 @member
@@ -634,6 +675,8 @@ def sheet_file(request):
     # The file stays as it is; the saved rows and our script are added on the way out.
     with file:
         page = file.read()
+    # An older sheet loads Google's program without asking, so it gets no translation.
+    translate = settings.SHEET_TRANSLATE and b'id="gtAsk"' in page
     page, problem = worklist.fill(page, request.user)
     store = format_html(
         '<link rel="stylesheet" id="srvLook" href="{}"><script src="{}" defer></script>'
@@ -645,6 +688,8 @@ def sheet_file(request):
         "/health/",
         get_token(request),
     )
+    if not translate:
+        store += "<style>#trBtn{display:none}</style>"
     page = sheetstore.fill(page, request.user, store, wanted_item(request))
     if request.user.can_edit:
         start, end, rest = page.rpartition(b"</body>")
@@ -661,7 +706,8 @@ def sheet_file(request):
         )
         page = start + script.encode() + end + rest
     response = HttpResponse(page)
-    response["Content-Security-Policy"] = SHEET_CSP
+    allowed = TRANSLATE if translate else dict.fromkeys(TRANSLATE, "")
+    response["Content-Security-Policy"] = SHEET_CSP.format_map(allowed)
     return response
 
 
@@ -988,7 +1034,7 @@ def admin_office(request, pk):
 @admin
 @button_only(lambda request, pk: redirect("admin_office", pk=pk))
 def admin_office_status(request, pk):
-    office = get_object_or_404(Office, pk=pk)
+    office = get_object_or_404(locked(Office), pk=pk)
     office.active = request.POST.get("active") == "1"
     office.save()
     if not office.active:
@@ -1010,12 +1056,13 @@ def password_was_shown(request, pk):
 @button_only(password_was_shown)
 def admin_user(request, pk):
     # Administrators have no office, so they can never be changed from here.
-    person = get_object_or_404(User, pk=pk, office__isnull=False)
+    person = get_object_or_404(locked(User), pk=pk, office__isnull=False)
     action = request.POST.get("action")
     if action == "password":
         password = new_password()
         person.set_password(password)
         person.must_change_password = True
+        person.wrong_passwords = 0
         person.save()
         reset(username=person.username)  # also ends a lock from wrong attempts
         record(

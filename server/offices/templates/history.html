@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% load ui %}{% block title %}History{% endblock %}
-{% block content %}<div class="bar"><div class="title"><h1>History</h1><p>Who did what in this office. Entries cannot be changed or deleted.</p></div></div>
+{% block content %}<div class="bar"><div class="title"><h1>History</h1><p>{% if user.is_admin %}Sign-ins, password changes and locks of administrators.{% else %}Who did what in this office.{% endif %} Entries cannot be changed or deleted.</p></div></div>
 <div class="filters"><form autocomplete="off" class="search" role="search"><select name="action" aria-label="What"><option value="">Everything</option><option value="work"{% if action == "work" %} selected{% endif %}>Without sign-ins</option>{% for a in actions %}<option{% if a == action %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
 <label>From <input type="date" name="from" value="{{ from }}"></label><label>To <input type="date" name="to" value="{{ to }}"></label>
 <input type="search" name="q" value="{{ query }}" aria-label="Search" placeholder="Person, action or number"><button class="plain">{% icon "search" %}<span>Search</span></button></form></div>

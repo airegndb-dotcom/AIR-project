@@ -19,11 +19,14 @@ import urllib.request
 from pathlib import Path
 from unittest import mock, skipIf, skipUnless
 
+from axes.models import AccessLog
 from django.conf import settings
+from django.contrib.sessions.models import Session
 from django.core.management import CommandError, call_command
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.utils import timezone
 from waitress import wasyncore
 from waitress.adjustments import Adjustments
 from waitress.server import create_server
@@ -452,6 +455,64 @@ class ProxyTests(SimpleTestCase):
         self.assertEqual(seen["REMOTE_ADDR"], "127.0.0.1")
         self.assertEqual(seen["wsgi.url_scheme"], "http")
         self.assertNotIn("HTTP_X_FORWARDED_PROTO", seen)
+
+
+class ServiceTests(TestCase):
+    """The other files in deploy/, and the packages."""
+
+    DEPLOY = settings.BASE_DIR / "deploy"
+
+    def box(self, file):
+        lines = file.read_text().split("UMask=0077\n")[1].split("\n\n")[0]
+        return set(lines.splitlines()) - {"ReadWritePaths=/var/backups/airoffice"}
+
+    def test_every_service_has_the_same_restrictions(self):
+        files = list(self.DEPLOY.glob("*.service"))
+        self.assertEqual(len(files), 3)
+        for file in files:
+            box = self.box(file)
+            self.assertEqual(box, self.box(files[0]), file.name)
+            for line in ("IPAddressDeny=any", "LockPersonality=yes"):
+                self.assertIn(line, box)
+            self.assertIn("ProtectKernelTunables=yes", box)
+
+    def test_every_timer_is_switched_on_by_the_guide(self):
+        guide = (settings.BASE_DIR.parent / "docs/HOSTING.md").read_text("utf-8")
+        start = re.search(r"systemctl enable --now airoffice (.*)", guide)[1]
+        timers = {file.name for file in self.DEPLOY.glob("*.timer")}
+        self.assertEqual(set(start.split()), timers)
+        for name in timers:
+            self.assertTrue((self.DEPLOY / name).with_suffix(".service").exists())
+
+    def test_the_cleanup_removes_only_what_is_old(self):
+        now, day = timezone.now(), timezone.timedelta(days=1)
+        for name, days in [("older", 91), ("newer", 89)]:
+            log = AccessLog.objects.create(username=name)
+            AccessLog.objects.filter(pk=log.pk).update(attempt_time=now - days * day)
+            ends = now + (90 - days) * day
+            Session.objects.create(session_key=name, session_data="", expire_date=ends)
+        unit = (self.DEPLOY / "airoffice-cleanup.service").read_text()
+        for command in re.findall(r"ExecStart=\S+ manage\.py (.*)", unit):
+            call_command(*shlex.split(command), stdout=io.StringIO())
+        self.assertEqual(AccessLog.objects.get().username, "newer")
+        self.assertEqual(Session.objects.get().session_key, "newer")
+
+    def test_only_root_reads_the_settings_file(self):
+        guide = (settings.BASE_DIR.parent / "docs/HOSTING.md").read_text("utf-8")
+        lines = re.findall(r"sudo install .* /etc/airoffice.*", guide)
+        self.assertEqual(len(lines), 4)
+        for line in lines:
+            self.assertRegex(line, r"-m (600|700) -o root -g root ")
+
+    def test_every_package_has_one_version_and_checksums(self):
+        text = (settings.BASE_DIR / "requirements.txt").read_text()
+        packages = re.findall(r"(?m)^([a-z].*(?:\n    .*)*)", text)
+        names = {re.split("==", package)[0] for package in packages}
+        self.assertGreater(len(packages), 30)
+        for package in packages:
+            self.assertRegex(package, r"^[a-z0-9-]+==\S+ .*\\\n    --hash=sha256:")
+        wanted = (settings.BASE_DIR / "requirements.in").read_text().lower()
+        self.assertLessEqual(set(re.findall(r"(?m)^[a-z0-9-]+", wanted)), names)
 
 
 class GuideTests(SimpleTestCase):
