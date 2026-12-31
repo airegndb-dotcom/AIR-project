@@ -388,7 +388,7 @@ Let `unattended-upgrades` install the security updates of Ubuntu, PostgreSQL and
 | Copy elsewhere | The date of the newest file there | Older than 26 hours |
 | Disk | `df -h /` | More than 80% full |
 | Errors | `journalctl -u airoffice --since yesterday` | Any line with `ERROR` |
-| Sign-ins | The same log, lines with `Locking out`. **Administrators** in the admin portal shows who was locked | Many in a short time |
+| Sign-ins | The same log, lines with `Locking out`. **Administrators** in the admin portal shows locked administrators; an office's own history shows its locked logins | Many in a short time |
 
 ## What the logs hold
 
