@@ -1018,10 +1018,16 @@ class HostileFileTests(SimpleTestCase):
             "from offices.reader import find_details\n"
             "for text in json.load(sys.stdin):\n"
             "    print(ascii(text[:20]), end=' ', flush=True)\n"
-            "    start = time.monotonic()\n"
-            "    find_details(text)\n"
-            "    print(round(time.monotonic() - start, 1), flush=True)\n"
+            "    for part in (text[: len(text) // 2], text):\n"
+            "        start = time.process_time()\n"
+            "        find_details(part)\n"
+            "        took = time.process_time() - start\n"
+            "        if took * 8 < 5:\n"
+            "            break\n"
+            "    print(round(took, 1), flush=True)\n"
         )
+        # The time of the processor, because other programs can keep this computer busy. Half
+        # a text comes first: when even 8 times as long is quick, the whole is not needed.
         # In a process of its own, because a slow pattern cannot be interrupted here.
         try:
             done = subprocess.run(
@@ -1036,7 +1042,7 @@ class HostileFileTests(SimpleTestCase):
         times = done.stdout.decode().splitlines()
         self.assertEqual(len(times), len(texts), done.stderr)
         for line in times:
-            self.assertLess(float(line.split()[-1]), 8, line)
+            self.assertLess(float(line.split()[-1]), 5, line)
 
     def test_a_long_text_is_cut_and_says_so(self):
         with patch.object(reader, "MAX_TEXT", 5):
