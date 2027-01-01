@@ -150,7 +150,7 @@ Tested in Chromium only. Not tested in Firefox, Safari or Microsoft Word.
 
 ## Office server
 
-The multi-user version is in `server/`. Every tab of the sheet works there with logins. An assistant answers questions about it, when the owner has an AI service for it ([docs/CHATBOT.md](docs/CHATBOT.md)). See [server/README.md](server/README.md).
+The multi-user version is in `server/`. Every tab of the sheet works there with logins. An assistant answers questions about it, when the server has a key for the AI service ([docs/CHATBOT.md](docs/CHATBOT.md)). See [server/README.md](server/README.md).
 
 ## The agent team
 
@@ -204,6 +204,6 @@ Ask the owner privately for the office version of the sheet if you need it.
    rates** on the office server, and decide whether the offline sheet needs it too.
 2. An independent security test and real hosting ([docs/HOSTING.md](docs/HOSTING.md)),
    before any real data is used.
-3. The assistant (waiting for the owner): choose the AI service and get a key, then
+3. The assistant (waiting for the owner): the AI service is Claude. Get a key for it, then
    [docs/HOSTING.md](docs/HOSTING.md), step 11. A Tamil reader should read
    `server/offices/chat/words.py` first.

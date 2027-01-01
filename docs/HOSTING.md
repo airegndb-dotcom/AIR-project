@@ -393,7 +393,7 @@ Let `unattended-upgrades` install the security updates of Ubuntu, PostgreSQL and
 ## 11. The assistant (only if the owner wants it)
 
 The assistant answers questions about the application ([CHATBOT.md](CHATBOT.md)). It needs an
-AI service of another company. Until all three of these are done, nothing is sent and nothing
+AI service of another company: the owner has chosen Claude, of Anthropic. Until all three of these are done, nothing is sent and nothing
 of it is shown: the settings, the way out, and the switch of the office.
 
 **What leaves the server:** the question as it was typed, the earlier questions and answers of
