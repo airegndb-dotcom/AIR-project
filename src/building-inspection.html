@@ -133,6 +133,9 @@ input.ro{background:#f3f5f8;color:#1a2b49;font-weight:700}
   .report .signed .line{border-top:1px solid #000;margin-bottom:4px}
   .report .signed b{font-size:12px}
   .report tr{page-break-inside:avoid}
+  .report .rh{break-after:avoid}
+  .report .warnbox{break-inside:avoid;break-after:avoid}
+  .report table.chk{break-inside:avoid}
   .report table.val{margin-bottom:12px}
   .report table.val th{text-align:right}
   .report .rh{font-size:12px;margin:0 0 6px}
@@ -1077,6 +1080,16 @@ rows=[newRow()];render();showDoc();renderEntries();
   let placed=false;const place=()=>{$("#ck_loc").value=$("#f_loc").value;};
   document.querySelector('.tab[data-tab="check"]').addEventListener("click",()=>{if(!placed){placed=true;place();}upd();});window.addEventListener("rateschange",upd);
   ck=[newCk()];render();
+  /* Kept with the unfinished inspection, see the end of this page */
+  const BOX=["loc","btype","gv","ext","dland","doc"];
+  window.__ckGet=()=>{const o={placed,rows:ck.map(({id,...r})=>r)};BOX.forEach(b=>o[b]=$("#ck_"+b).value);if(!placed)o.loc="";return o;};
+  window.__ckSet=o=>{
+    const g=v=>v==null?"":String(v);placed=!!o.placed;
+    if(!CATS[o.btype])o.btype="house";
+    BOX.forEach(b=>{if(b!=="loc"||["0","1","2"].includes(o.loc))$("#ck_"+b).value=g(o[b]);});
+    ck=o.rows.filter(r=>r&&TYPES[r.type]).map(r=>({desc:g(r.desc),type:r.type,cls:r.cls,area:g(r.area),basis:r.basis==="carpet"?"carpet":"sba",age:g(r.age),id:++cid}));
+    render();
+  };
 })();
 
 
@@ -1165,10 +1178,12 @@ document.addEventListener("keydown",e=>{
 <script>
 /* Keeps the unfinished inspection form when the page is reloaded. */
 (function(){
-  const K="sheetSave.inspection",F=["date","loc","btype","village","street","gv","extent","dland","dbldg","nature","sn","sd"];
+  const K="sheetSave.inspection",CK="sheetSave.check",F=["date","loc","btype","village","street","gv","extent","dland","dbldg","nature","sn","sd"];
   const get=()=>{const o={doc:docRaw,cls:$("#f_street").dataset.cls||"",share:$("#f_share").checked,rows:rows.map(({id,...r})=>r)};F.forEach(f=>o[f]=$("#f_"+f).value);if(rateOf)o.rates=rateOf;if(entryOf)o.entry=entryOf;return o;};
   const sig=o=>JSON.stringify({...o,date:""});
   const base=sig(get());let last=JSON.stringify(get()),timer=null;
+  /* The place alone is no work: Check takes it from the inspection when it is opened */
+  const ckSig=()=>JSON.stringify({...window.__ckGet(),placed:0,loc:0}),ckBase=ckSig();let ckLast=JSON.stringify(window.__ckGet());
   /* Something is typed that is not one of the saved entries */
   window.__biBusy=()=>{
     const o=get(),t=x=>String(x??"");if(sig(o)===base)return false;
@@ -1177,8 +1192,11 @@ document.addEventListener("keydown",e=>{
   function stop(){try{return !!window.parent.__svStop;}catch(e){return false;}}
   window.__biSave=function(){
     clearTimeout(timer);if(stop())return;
-    const o=get(),j=JSON.stringify(o);if(j===last)return;
-    try{if(sig(o)===base)localStorage.removeItem(K);else localStorage.setItem(K,JSON.stringify({v:1,d:o}));last=j;}
+    const o=get(),j=JSON.stringify(o),c=window.__ckGet(),cj=JSON.stringify(c);
+    try{
+      if(j!==last){if(sig(o)===base)localStorage.removeItem(K);else localStorage.setItem(K,JSON.stringify({v:1,d:o}));last=j;}
+      if(cj!==ckLast){if(ckSig()===ckBase)localStorage.removeItem(CK);else localStorage.setItem(CK,JSON.stringify({v:1,d:c}));ckLast=cj;}
+    }
     catch(e){$("#saveMsg").textContent="The browser could not keep this unfinished form. Press Save & Print before you close the sheet.";}
   };
   try{
@@ -1191,6 +1209,10 @@ document.addEventListener("keydown",e=>{
       const r=e.rows.filter(x=>TYPES[x.type]).map(x=>({desc:g(x.desc),type:x.type,cls:x.cls,area:g(x.area),basis:x.basis==="carpet"?"carpet":"sba",age:g(x.age),id:++uid}));
       rows=r.length?r:[newRow()];if(e.rates)keepRates(e.rates,e.date);entryOf=g(e.entry);render();last=JSON.stringify(get());
     }
+  }catch(e){}
+  try{
+    const s=JSON.parse(localStorage.getItem(CK)||"null");
+    if(s&&s.v===1&&Array.isArray(s.d.rows)){window.__ckSet(s.d);ckLast=JSON.stringify(window.__ckGet());}
   }catch(e){}
   ["input","change","click"].forEach(t=>document.addEventListener(t,()=>{clearTimeout(timer);timer=setTimeout(window.__biSave,400);},true));
   window.addEventListener("pagehide",window.__biSave);
