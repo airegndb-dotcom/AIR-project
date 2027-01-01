@@ -1,0 +1,38 @@
+[Unit]
+Description=Remove old sign-in data of the office server
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=airoffice
+Group=airoffice
+WorkingDirectory=/opt/airoffice/app/server
+EnvironmentFile=/etc/airoffice/env
+ExecStart=/opt/airoffice/venv/bin/python manage.py clearsessions
+ExecStart=/opt/airoffice/venv/bin/python manage.py axes_reset_logs --age 90
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Only programs on this computer: Caddy and PostgreSQL. A database on another computer
+# needs its address here too.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost

@@ -1,6 +1,7 @@
 import uuid
 
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
@@ -11,6 +12,12 @@ class Office(models.Model):
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        same = Office.objects.filter(name__iexact=self.name).exclude(pk=self.pk)
+        if same.exists():
+            text = "There is already an office with this name."
+            raise ValidationError({"name": text})
 
 
 class User(AbstractUser):
@@ -26,6 +33,8 @@ class User(AbstractUser):
     office = models.ForeignKey(Office, on_delete=models.PROTECT, null=True)
     role = models.CharField(max_length=10, choices=ROLES, default=VIEWER)
     must_change_password = models.BooleanField(default=True)
+    # Wrong tries at the current password, on the page that changes it.
+    wrong_passwords = models.PositiveSmallIntegerField(default=0, editable=False)
 
     class Meta(AbstractUser.Meta):
         constraints = [
@@ -257,7 +266,8 @@ class DataMark(models.Model):
 class HistoryEntry(models.Model):
     """A record of who did what. The application only ever adds to it."""
 
-    office = models.ForeignKey(Office, on_delete=models.PROTECT)
+    # Empty for what administrators do with their own login. They see it in the portal.
+    office = models.ForeignKey(Office, on_delete=models.PROTECT, null=True)
     at = models.DateTimeField(auto_now_add=True)
     who = models.CharField(max_length=200)
     action = models.CharField(max_length=60)

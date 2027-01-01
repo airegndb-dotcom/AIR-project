@@ -413,7 +413,7 @@ class RateAdminTests(RateBase):
     def test_one_draft_only(self):
         draft = self.draft()
         answer = self.client.post(reverse("rate_new"), follow=True)
-        self.assertContains(answer, "boss has started a draft already")
+        self.assertContains(answer, "You have started a draft already")
         self.assertEqual(answer.context["s"], draft)
         with self.assertRaises(IntegrityError), transaction.atomic():
             rates.new_draft(draft.created_by)
@@ -422,13 +422,19 @@ class RateAdminTests(RateBase):
         url = reverse("rate_discard", args=[draft.pk])
         return self.client.post(url, {"version": version or draft.version}, follow=True)
 
+    def colleague(self):
+        return User.objects.create_user("second", first_name="Second", role="admin")
+
     def test_a_draft_can_be_discarded(self):
         draft = self.draft()
         page = self.client.get(reverse("rate_detail", args=[draft.pk]))
         self.assertContains(page, 'data-confirm="Discard this draft?"')
         self.edit(draft)
-        self.assertContains(self.discard(draft, 1), "Someone else changed this draft")
-        self.assertEqual(self.client.get(self.url("discard", draft)).status_code, 405)
+        you = "You, in another tab or window, changed this draft."
+        self.assertContains(self.discard(draft, 1), you)
+        for person, name in ((self.colleague(), "Second"), (None, "Someone else")):
+            RateSchedule.objects.filter(pk=draft.pk).update(changed_by=person)
+            self.assertContains(self.discard(draft, 1), f"{name} changed this draft.")
         self.assertTrue(RateSchedule.objects.exists())
         page = self.discard(draft)
         self.assertContains(page, "The draft was discarded")
@@ -458,7 +464,12 @@ class RateAdminTests(RateBase):
         draft.discard(draft.created_by)
         url = self.url("detail", draft)
         page = self.client.post(url, typed)
-        text = "Someone else discarded this draft. Nothing was saved."
+        text = "You, in another tab or window, discarded this draft. Nothing was saved."
+        self.assertContains(page, text, status_code=400)
+        second = self.colleague()
+        RateSchedule.objects.filter(pk=draft.pk).update(withdrawn_by=second)
+        page = self.client.post(url, typed)
+        text = "Second discarded this draft. Nothing was saved."
         self.assertContains(page, text, status_code=400)
         self.assertContains(page, 'value="2135"', status_code=400)
         self.assertContains(page, ORDER, status_code=400)
@@ -467,10 +478,13 @@ class RateAdminTests(RateBase):
         self.assertContains(page, "To keep it as a new draft, press Save", status_code=400)
         # The form shown now can be saved as a new draft, unless there is one again.
         self.assertContains(page, 'name="again"', status_code=400)
-        other = rates.new_draft(draft.created_by)
-        for again in ({}, {"again": "1"}):
+        other = rates.new_draft(second)
+        for again in ({}, {"again": "1"}, {"again": "2"}):
+            name = "Second"
+            if again == {"again": "2"}:
+                name = "you, in another tab or window"
+                RateSchedule.objects.filter(pk=other.pk).update(created_by=draft.created_by)
             page = self.client.post(url, typed | again)
-            name = draft.created_by.display_name
             for text in (
                 f"There is another draft now, started by {name}.",
                 "Publish or discard that draft first, then press Save draft here.",

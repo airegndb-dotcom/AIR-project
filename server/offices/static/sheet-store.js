@@ -497,7 +497,7 @@
       const name = current(), at = 'sheetSave.' + name;
       window.dispatchEvent(new Event('pagehide')); // makes the sheet store what is on screen now
       const text = store.getItem(at);
-      if (text === null) return alert('Nothing has been entered in this tab yet.');
+      if (text === null) return alert('Nothing has been entered in this tab yet. Enter the details, then press Save to office.');
       const last = keep.dataset[name]; // saved or opened under this name, so one question is enough
       const given = prompt(last ? `Save this tab again as “${last}”? It replaces what was saved under that name.\n\nTo keep both, change the number or name:` : 'Save this tab for your office. Number or name:', last || '')?.trim();
       if (!given) return;
