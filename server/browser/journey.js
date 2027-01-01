@@ -487,7 +487,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
 
     // The inspection, in its frame, stores its form last of all, after the sheet has sent everything.
     await staff.tab('buildInsp'); const late = await (await staff.frame.waitForSelector('#biFrame')).contentFrame(); await late.waitForSelector('#f_sn', { state: 'attached' });
-    await staff.frame.evaluate(() => addEventListener('pagehide', () => { document.getElementById('biFrame').contentDocument.getElementById('f_sn').value = '77/7'; }));
+    await staff.frame.evaluate(() => addEventListener('pagehide', e => { if (e.isTrusted) document.getElementById('biFrame').contentDocument.getElementById('f_sn').value = '77/7'; }));
     await staff.page.goto(site + '/records/'); await staff.sheet(); await staff.saved(); await staff.sheet();
     ok('nor in the inspection', /77\/7/.test(await stored(staff, 'inspection')), await stored(staff, 'inspection'));
     await staff.tab('buildInsp'); await staff.reopens(() => staff.frame.click('#svClear')); await staff.sheet();
