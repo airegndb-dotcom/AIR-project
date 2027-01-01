@@ -130,6 +130,11 @@ class Command(BaseCommand):
             with contextlib.closing(sqlite3.connect(partial)) as copy:
                 connection.ensure_connection()
                 connection.connection.backup(copy)
+                # Nobody may be signed in with what a backup holds. VACUUM also
+                # overwrites what was deleted.
+                copy.execute("DELETE FROM django_session")
+                copy.commit()
+                copy.execute("VACUUM")
             return
         done = run_postgres(
             "pg_dump",
@@ -137,6 +142,7 @@ class Command(BaseCommand):
             "--no-owner",
             "--no-privileges",
             "--no-password",
+            "--exclude-table-data=public.django_session",  # nobody's open sign-in
             f"--file={partial}",
             database=connection.settings_dict["NAME"],
         )

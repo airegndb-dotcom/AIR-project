@@ -20,6 +20,13 @@ const run=async n=>{const fn=await dl(f.locator('#wordBtn'),n);const t=text(OUT+
 const base={date:'2026-05-10',village:'PADI',street:'டெஸ்ட் ST & <Rd>',gv:'7,100',extent:'1200',nature:'sale',loc:'0'};
 const R=[{desc:'G',area:'850',age:'10'},{desc:'1',area:'400.5',age:'5'}];
 await set({doc:'7415',f:{...base,dland:'80,00,000',dbldg:'5,00,000'},cls:'Residential Class I',rows:R});let r=await run('b_short');
+const kept=JSON.parse(python.read(`import zipfile,re,sys,json
+x=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode();x=x[x.index('4. Valuation check'):];i=x.index('<w:tbl>')
+p=x[:i].split('</w:p>')[1:-1];t=x[i:x.index('</w:tbl>')].split('</w:tr>')[:-1]
+print(json.dumps([len(p),all('<w:keepNext/>' in a for a in p),['<w:keepNext/>' in a for a in t]]))`,OUT+'inspection-report_b_short.docx'));
+ok('Word: the heading and warning of the valuation check stay with its table',kept[0]>0&&kept[1]&&kept[2].slice(0,-1).every(Boolean)&&kept[2].length===4,kept);
+await p.emulateMedia({media:'print'});const stays=await f.evaluate(()=>{const s=q=>getComputedStyle(document.querySelector('#report '+q));return [s('.rh').breakAfter,s('.warnbox').breakAfter,s('.warnbox').breakInside,s('table.chk').breakInside];});await p.emulateMedia({media:null});
+ok('and on paper',stays.every(x=>x==='avoid'),stays);
 ok('file name',r.fn==='Building_Inspection_Report_7415_2026.docx',r.fn);ok('shortfall: fee shown, no points to check',/Compounding fee/.test(r.t)&&!/Points to check/.test(r.t),r.m);ok('nothing saved by Word button',await f.evaluate(()=>entries.length===0));
 await set({doc:'1',f:{...base,dland:'99,00,00,000',dbldg:'99,00,00,000'},rows:R});r=await run('b_ok');ok('correct document says return it',/Calculation is correct\. Return/.test(r.t));
 // Every paragraph from the depreciation line to the signature is kept with the next one, so the signature is never alone on a page.
