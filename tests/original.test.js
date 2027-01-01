@@ -274,7 +274,7 @@ print(json.dumps([len(r),r[:4],r[-1]]))`, await file('#gvXlsx')));
     kept.shares.forEach((c, i) => same(`Building Inspection, share ${c[0] || '-'}/${c[1] || '-'}, ${c[2]}: every figure on the screen`, c, seen.shares[i]));
     same('Building Inspection: the guideline value of a street', kept.streets, seen.streets);
     same('Building Inspection: the list of saved entries', kept.inspections, seen.inspections);
-    kept.life.forEach((c, i) => same(`life certificate, power of ${c[0]} on ${c[1]}`, c, seen.life[i]));
+    kept.life.forEach((c, i) => same(`life certificate, power of ${c[0]} on ${c[1]}`, c, seen.life[i].map(x => typeof x === 'string' ? x.replace(/ Correct one of them\.$/, '') : x))); // what to do was added since
     for (const k in kept.property) same('two properties and a patta: ' + k, kept.property[k], seen.property[k]);
     for (const k in kept.lists) same({ count: 'Work List: the counts', work: 'Work List: the CSV file', entries: 'Saved entries: the CSV file', report: 'Today Token: the report', tokens: 'Today Token: the CSV file', workPrint: 'Work List: the printed list, filtered', tokenPrint: 'Today Token: the printed report' }[k], kept.lists[k], seen.lists[k]);
     for (const k in kept.target) same('Target and Daily Feed: ' + k, kept.target[k], seen.target[k]);

@@ -4093,7 +4093,7 @@
     function wrongTp(r,v){
       v=(v||'').trim().toUpperCase();if(v&&v===r.tp.toUpperCase())return '';
       if(!TPRE.test(v))return 'Not saved. Enter the number like TP/100000001/2026.';
-      return list.some(function(x){return x!==r&&x.tp.toUpperCase()===v;})?'Not saved. '+v+' is already in the list.':'';
+      return list.some(function(x){return x!==r&&x.tp.toUpperCase()===v;})?'Not saved. '+v+' is already in the list. Enter another number.':'';
     }
     function put(r){var d=open.get(r);if(d)['tp','nature','status','date','remark'].forEach(function(k){r[k]=(d[k]||'').trim();});open.delete(r);}
     /* The page closes or opens again: what was typed is kept, but not half a number. */
