@@ -160,6 +160,21 @@ The multi-user version is in `server/`. Every tab of the sheet works there with 
 Start it with `claude --agent air-lead`. The command `/audit` scores every part of the project
 and repeats fixing until each is above 9 (`.claude/commands/audit.md`).
 
+`.claude/settings.json` names two plugins for Claude Code: ECC (from `pk7007/ecc`, a copy of
+`affaan-m/ECC`) and Superpowers (`obra/superpowers`). Claude Code offers them when you open the
+project and trust the folder. If it does not, run these in the project folder:
+
+```bash
+claude plugin marketplace add pk7007/ecc --scope project
+claude plugin marketplace add obra/superpowers --scope project
+claude plugin install ecc@ecc --scope project
+claude plugin install superpowers@superpowers-dev --scope project
+```
+
+Plugins run their own commands on your computer, so look at what an update changes. The copy
+gets the updates of ECC only when its owner presses "Sync fork" on GitHub. The application does
+not need either plugin.
+
 `.claude/skills/air-frontend/` has the rules for the look and wording of the pages, and five
 guides copied from elsewhere (`SOURCES.md`).
 
