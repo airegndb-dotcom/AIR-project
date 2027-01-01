@@ -113,10 +113,12 @@ SHARE = (
     r"(?:shares?\b|part\s+(?:in|of)\b|பாக|பங்[கு])"
 )
 FRACTION = r"\d{1,2}\s?/\s?\d{1,3}(?:st|nd|rd|th)?"
-NOT_A_SHARE = rf"(?!{FRACTION}\s*{SHARE})"
+NOT_A_SHARE = rf"(?!{FRACTION}\s*(?:{SHARE}|(?:portion|right)s?\b|(?:out\s+)?of\b|in\b))"
 PARTLY = r"(?:\s*(?:\(\s*(?:part|pt\.?|p|பகுதி)\s*\)|(?:part|pt)\b(?!\s+of\b)|பகுதி(?![\u0b80-\u0bff])))?"
-# Tamil letters after a number are mostly an ending ("45/2ல்"). Only a vowel alone is a name.
-_NAME = r"(?:[0-9A-Za-z]|[அ-ஔ](?![\u0b80-\u0bff]))+"
+# Tamil letters after a number are mostly an ending ("45/2ல்"). A vowel alone is a name, and
+# so are the English letters B, C, D, G, F and H written in Tamil: "25/1பி", "25/1சி1".
+TA_LETTER = r"(?:[அ-ஔ]|[பசடஜ]ி|எஃப்|எச்)(?![\u0b80-\u0bff])"
+_NAME = rf"(?:[0-9A-Za-z]|{TA_LETTER})+"
 PART = (  # one survey number with a subdivision, as in "45/2A" or "45/2 A1"
     rf"\d+(?:\s?/\s?{_NAME}){{1,3}}(?:-[A-Z]\w?\b)?(?:\s[A-Z]\d{{1,2}}\b)?(?![\d/])"
     + NOT_AN_AREA + PARTLY
@@ -125,8 +127,14 @@ JOIN = r"\s*(?:,\s*)?(?:&|\band\b|\bto\b|மற்றும்|முதல்|[
 ROAD = r"(?:Street|Road|Salai|Avenue|Lane|STREET|ROAD|SALAI|AVENUE|LANE)"
 # The "2B" of "45/2A, 2B". Before the name of a road it is a door number.
 SUBDIVISION = (
-    r"\d{1,3}[A-Zஅ-ஔ](?:\d{1,2}[A-Z]?)?(?![^\W_]|/)"
+    rf"\d{{1,3}}(?:[A-Z]|{TA_LETTER})(?:\d{{1,2}}[A-Z]?)?(?![^\W_]|/)"
     rf"(?!\s*,?\s*(?:[^\s,]{{1,20}}\s+){{0,3}}{ROAD}\b)" + NOT_AN_AREA + PARTLY
+)
+# "Survey No. 45, Sub-division No. 2B" is 45/2B, also with the second on its own line.
+SUB_DIVISION = rf"(?:\bsub[\s-]?div(?:ision|n)?\b\.?{NO}?|உட்பிரிவு(?:{TA_NO})?)"
+APART = re.compile(
+    rf"(?i)((?:survey|\bs\.?\s?f\.?|\br\.?\s?s\.?|\bs\.?|சர்வெ|புல|அளவை)(?:{NO}|{TA_NO})\s*[:\-]?\s*\d{{1,5}})"
+    rf"\s*[,(]?\s*(?:and\s+)?(?:its\s+)?{SUB_DIVISION}\s*[:\-]?\s*(?=\d{{1,3}}(?:[A-Z]|{TA_LETTER})?\d{{0,2}}[A-Z]?(?![^\W_]|\s?/))"
 )
 SLASHED = rf"{PART}(?:(?:{JOIN}|\s*,\s*){SUBDIVISION})*"
 ONE = rf"(?:{SLASHED}|\d+\b(?!/)" + NOT_AN_AREA + PARTLY + ")"
@@ -151,7 +159,11 @@ ANY_FRACTION = (
 )
 PART_SHARE = (
     rf"(?:{ANY_FRACTION}\s*{SHARE}|\bundivided\s+(?:{ANY_FRACTION}\s+)?(?:right|interest)\b"
-    r"|\bundivided\s+shares?\s+in\b|பாதி(?![\u0b80-\u0bff]))"
+    r"|\bundivided\s+shares?\s+in\b|பாதி(?![\u0b80-\u0bff])|\bmoiety\b"
+    rf"|{ANY_FRACTION}\s+(?:undivided\s+|common\s+)?(?:portion|right|interest|share)s?\b|\bhalf\s+part\b"
+    rf"|{ANY_FRACTION}\s+(?:out\s+)?of\b(?=\s+(?:(?:the|a|an|total|said|extent|of)\s+){{0,4}}(?:{AREA}|$))"
+    rf"|பொது\S*\s+{FRACTION}"
+    rf"|(?:\bshares?\b|பாகம்|பங்கு)[^,;.:\n\d]{{0,25}}[:=\-]\s*{ANY_FRACTION})"
 )
 # A share of these goes with the land and does not make the land smaller.
 WELL = re.compile(
@@ -164,6 +176,12 @@ SHARE_OF = re.compile(  # before an extent: that is all the land, and not the sh
 SHARE_DEALT_WITH = re.compile(
     r"(?i)\b(?:sell|convey|releas|relinquish|settl|gift|giv|transfer|assign|mortgag)\w*\b"
     rf"[^.;\n]{{0,60}}{PART_SHARE}"
+)
+# Who signs for the owner. The number of that document is not the title to the land.
+POWER = r"(?:\bpower\b(?!\s*(?:loom|house|grid))|\bg\.?\s?p\.?\s?a\b|\bp\.?\s?o\.?\s?a\b|\bagents?\b|அதிகார|பவர்|முகவர்)"
+TITLE = (
+    r"(?:\b(?:sale|settle\w*|gift\w*|partition\w*|release\w*|exchange\w*|purchase\w*|title|will|decree"
+    r"|mortgage\w*|lease\w*|bought)\b|கிரை?ய|தான|செட்டில்மெ|பாகப்?\s*பிரிவினை|விடுதலை|உயில்)"
 )
 # What is left of the land, and what had gone before.
 REST = re.compile(r"(?i)(?:\bbalance\b|\bremain(?:ing|der)\b|மீதி|மீத|எஞ்சிய)[^\d\n]{0,40}$")
