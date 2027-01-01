@@ -473,6 +473,117 @@ class DeedTests(SimpleTestCase):
                 self.assertEqual(fields["extent"], extent)
                 self.assertNotIn(note, notes)
 
+    def test_unknown_words_beside_a_value_give_a_note(self):
+        number, extent = "The words beside the Survey No.", "The words beside the extent"
+        for text, note in [
+            ("Survey No. 45/2 along with 45/3, 5 cents", number),
+            ("Survey No. 45/2 presently 45/7, 5 cents", number),
+            ("Survey No. 45 (2A and 2B), 5 cents", number),
+            ("Survey No. 45/2 / 45/3, 5 cents", number),
+            ("Survey No. 45/2 C, 5 cents", number),
+            ("Survey No. 45/2 half portion, 5 cents", number),
+            ("Survey No. 45/2 B and 45/2 C, 5 cents", number),
+            ("Survey No. 45/2, now sub-divided as 45/2B, 5 cents", number),
+            ("Survey No. 45/2 (now 45/2B), 5 cents", number),
+            ("Survey No. 45/2A, New Sub-division No. 45/2A4, 5 cents", number),
+            ("no part of Survey No. 45/2, 5 cents", number),
+            ("சர்வே எண் 45/2 தற்போது 45/2பி, 5 சென்ட்", number),
+            ("T.S. No. 45, carved out as 45/3, 5 cents", "The words beside the T.S. No."),
+            ("Survey No. 45/2, twice 5 cents", extent),
+            ("Survey No. 45/2, 1200 sq.ft each for two plots", extent),
+            ("Survey No. 45/2, 5 cents, of which only the northern third is conveyed", extent),
+        ]:
+            with self.subTest(text=text):
+                self.assertIn(note, self.look(text)[1])
+        # The note shows the words as they were written.
+        self.assertIn("“தற்போது", self.look("சர்வே எண் 45/2 தற்போது 45/2பி")[1])
+        self.assertIn("“மேலே”", self.look("சர்வே எண் 45/2, மேலே 5 சென்ட்")[1])
+        for text in [
+            "land comprised in Survey No. 45/2, to an extent of 5 cents or thereabouts",
+            "Survey No. 45/2 of Foo Taluk, Bar District, measuring 5 cents of vacant land",
+            "in S.No. 45/2, 45/3 and 46 measuring 5 cents",
+            "Survey No. 45/2, Plot No. 3, East to West 40 feet, in all 5 cents, bounded",
+            "சர்வே எண் 45/2ல் 5 சென்ட் புஞ்சை நிலம்",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(self.look(text)[1], "")
+
+    def test_most_right_values_have_no_note_about_their_words(self):
+        right = noted = 0
+        for text, answer in DEEDS.values():
+            fields, notes = find_details(text)
+            for name, title in [("sno", "Survey No."), ("ts", "T.S. No."), ("extent", "extent")]:
+                if fields.get(name) and name in judge(fields, answer)["right"]:
+                    right += 1
+                    noted += any(n.startswith((f"The words beside the {title}", f"Check the {title}")) for n in notes)
+        self.assertGreater(right, 60)
+        self.assertLessEqual(noted, right / 10)
+
+    def test_another_number_of_the_same_land_gives_a_note(self):
+        _, notes = self.look("Survey No. 45/2, 5 cents. In the register it stands as 45/2B")
+        self.assertIn("Check the Survey No.: “45/2B” is in this file too.", notes)
+        self.assertEqual(self.look("Survey No. 45/2, 5 cents. Patta of 45/2 is in hand")[1], "")
+
+    def test_english_letters_written_in_tamil(self):
+        for number in ["25/1பி", "25/1ஏ", "25/1பி மற்றும் 25/1சி1", "25/1ஏ, 1பி", "25/1எஃப், 25/1எச்"]:
+            with self.subTest(number=number):
+                fields, notes = self.look(f"சர்வே எண் {number}, 5 சென்ட்")
+                self.assertEqual((fields["sno"], notes), (number, ""))
+        self.assertEqual(self.look("சர்வே எண் 25/1ல், 5 சென்ட்")[0]["sno"], "25/1")
+        fields, notes = self.look("சர்வே எண் 25/1(பி), 5 சென்ட்")
+        self.assertNotIn("sno", fields)
+        self.assertIn("The Survey No. is not clear", notes)
+
+    def test_a_sub_division_named_apart(self):
+        for text in [
+            "Survey No. 45, Sub-division No. 2B, 5 cents",
+            "Survey No. 45 Sub Division 2B, 5 cents",
+            "\nSurvey No.: 45\nSub-division No.: 2B\nExtent: 5 cents",
+            "சர்வே எண் 45, உட்பிரிவு 2B, 5 சென்ட்",
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(text)
+                self.assertEqual((fields["sno"], notes), ("45/2B", ""))
+        fields, notes = self.look("\nSub-division No.: 2B\nSurvey No.: 45\nExtent: 5 cents")
+        self.assertIn("Check the Survey No.: this file also names a sub-division.", notes)
+        fields, notes = self.look("New Sub-division No. 45/2A4, 5 cents")
+        self.assertNotIn("sno", fields)
+        self.assertIn("names a sub-division, but no Survey No. was found", notes)
+
+    def test_more_ways_to_name_a_share(self):
+        for text in [
+            "1/3 of 5 cents",
+            "one half of 5 cents",
+            "undivided half of 5 cents",
+            "eastern half of 5 cents",
+            "5 cents, half portion",
+            "5 cents, common 1/2 portion",
+            "5 சென்டில் பொதுவில் 1/2",
+            "1/4th undivided share, 5 cents",
+            "\nShare conveyed: one third\nExtent: 5 cents",
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(f"Survey No. 45/2, {text}")
+                self.assertEqual(fields["sno"], "45/2")
+                self.assertIn("Only a share of this land is dealt with", notes)
+
+    def test_a_power_of_attorney_is_no_earlier_title(self):
+        power = "Left out, because it seems to be a power of attorney and no title: 77/2024."
+        for text, earlier in [
+            ("by the agent under General Power of Attorney Document No. 77/2024", ""),
+            ("by the agent under Doc. No. 77/2024 (General Power of Attorney)", ""),
+            ("under sale deed Document No. 12/2001, by power Document No. 77/2024", "12/2001"),
+            ("பொது அதிகார ஆவண எண் 77/2024 மூலம்", ""),
+            ("2024 ஆம் ஆண்டு 77 ஆம் எண் அதிகார பத்திரம் மூலம்", ""),
+        ]:
+            with self.subTest(text=text):
+                fields, notes = find_details(f"SALE DEED\nSold {text}.")
+                self.assertEqual(fields.get("pr", ""), earlier)
+                self.assertIn(power, notes)
+        # The deed that ends the power is about that document.
+        fields, notes = find_details("DEED OF CANCELLATION OF POWER OF ATTORNEY\nThe power, Document No. 77/2024, ends.")
+        self.assertEqual((fields["pr"], notes), ("77/2024", []))
+
     def test_what_is_left_after_a_part_was_sold(self):
         for text, extent in [
             ("50 cents of which 10 cents were already sold", "50 cents"),
@@ -887,6 +998,8 @@ SLOW = [
     *["1/2A part, ", "Survey No 1/2A, 2B", ", 2B", " part", "1/2 undivided ", "undivided common "],
     *["sell 1/2 ", "1/2 share in ", "already ", "balance ", "1 cent sold ", "Flat No 1, ", "மா 1 "],
     *["பிரிபடாத ", "1 cent and 1/2", "less 1 cent gifted "],
+    *["Survey No. 1 the ", "A a ", "the A ", "Survey No. 1 sub division ", "1/2 / ", "power "],
+    *["1 cent the ", "share a ", "Power Doc No 1/2010 ", "the ", "அ மற்றும் "],
 ]
 STARTS = ["S.No.", "Registered No", "சர்வே எண்", "சொத்து விவரம்\n", "கட்ட"]
 SLOW_AFTER = [" ", "\n", "1,"]
@@ -905,10 +1018,16 @@ class HostileFileTests(SimpleTestCase):
             "from offices.reader import find_details\n"
             "for text in json.load(sys.stdin):\n"
             "    print(ascii(text[:20]), end=' ', flush=True)\n"
-            "    start = time.monotonic()\n"
-            "    find_details(text)\n"
-            "    print(round(time.monotonic() - start, 1), flush=True)\n"
+            "    for part in (text[: len(text) // 2], text):\n"
+            "        start = time.process_time()\n"
+            "        find_details(part)\n"
+            "        took = time.process_time() - start\n"
+            "        if took * 8 < 5:\n"
+            "            break\n"
+            "    print(round(took, 1), flush=True)\n"
         )
+        # The time of the processor, because other programs can keep this computer busy. Half
+        # a text comes first: when even 8 times as long is quick, the whole is not needed.
         # In a process of its own, because a slow pattern cannot be interrupted here.
         try:
             done = subprocess.run(
@@ -916,14 +1035,14 @@ class HostileFileTests(SimpleTestCase):
                 cwd=settings.BASE_DIR,
                 input=json.dumps(texts).encode(),
                 capture_output=True,
-                timeout=90,
+                timeout=240,  # for all of them, also on a busy computer
             )
         except subprocess.TimeoutExpired as error:
             self.fail(f"Too slow: {error.stdout.decode().splitlines()[-1]}")
         times = done.stdout.decode().splitlines()
         self.assertEqual(len(times), len(texts), done.stderr)
         for line in times:
-            self.assertLess(float(line.split()[-1]), 8, line)
+            self.assertLess(float(line.split()[-1]), 5, line)
 
     def test_a_long_text_is_cut_and_says_so(self):
         with patch.object(reader, "MAX_TEXT", 5):
