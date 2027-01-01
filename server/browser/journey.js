@@ -474,10 +474,9 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await staff.type('lrLessor', 'Last words'); await staff.page.goto(site + '/records/'); await staff.sheet(); await staff.saved(); await staff.sheet();
     ok('leaving the page at once loses nothing', await staff.value('lrLessor') === 'Last words', await staff.value('lrLessor'));
 
-    // The same where the browser does not ask first, as on a phone: the inspection stores its form last of all.
+    // The inspection, in its frame, stores its form last of all, after the sheet has sent everything.
     await staff.tab('buildInsp'); const late = await (await staff.frame.waitForSelector('#biFrame')).contentFrame(); await late.waitForSelector('#f_sn', { state: 'attached' });
-    await staff.frame.evaluate(() => window.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true));
-    await late.evaluate(() => { const e = document.getElementById('f_sn'); e.value = '77/7'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    await staff.frame.evaluate(() => addEventListener('pagehide', () => { document.getElementById('biFrame').contentDocument.getElementById('f_sn').value = '77/7'; }));
     await staff.page.goto(site + '/records/'); await staff.sheet(); await staff.saved(); await staff.sheet();
     ok('nor in the inspection', /77\/7/.test(await stored(staff, 'inspection')), await stored(staff, 'inspection'));
     await staff.tab('buildInsp'); await staff.reopens(() => staff.frame.click('#svClear')); await staff.sheet();
