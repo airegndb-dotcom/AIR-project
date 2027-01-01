@@ -188,7 +188,7 @@ const worksheets = [
     window.__raSet({ opt: '1', date, asOn }); return [date, asOn, document.getElementById('raResult').textContent, document.getElementById('raLifeWrap').hidden];
   }));
   await p.evaluate(patta => {
-    window.__raSet({});
+    window.__raSet({ asOn: '2026-12-31' }); // else the day of the test is in the file
     window.__pvSet([patta.map((v, i) => i === 18 ? '2' : i === 19 ? '45.5' : v)]);
     window.__prSet([['1', 'Land', 'S', 'V', '0', '1200 Sq.Ft', '10/1', '50,00,000', 'Full'], ['2', 'Land', 'S', 'V', '0', '1300 Sq.Ft', '10/2', '20,00,001', 'Full']]);
     window.__ptSet([['1', 'Person "One", A', '50', 'Male', 'Individual', '0000000001']]);
