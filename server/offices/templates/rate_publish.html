@@ -3,7 +3,7 @@
 <h1>Publish these rates?</h1>
 <section class="card"><div class="stats"><div class="main"><span>Changed</span><b>{{ changed }} of {{ count }} rates</b></div></div>
 <dl><dt>Period</dt><dd>{{ s|period }}</dd><dt>Order</dt><dd>{{ s.reference }}</dd><dt>Compared with</dt><dd>Rates for {{ before|period }}</dd></dl>
-{% if not changed %}<p class="msg error">{% icon "alert-triangle" %}<span>No rate is different from the ones before.</span></p>{% endif %}
+{% if not changed %}<p class="msg error">{% icon "alert-triangle" %}<span>No rate is different from the ones before. Go back and change the draft first.</span></p>{% endif %}
 {% for w in warnings %}<p class="msg warn">{% icon "alert-triangle" %}<span>{{ w|linebreaksbr }}</span></p>{% endfor %}
 <p class="last">Compare every rate below with the order. The button to publish is at the end of the page.</p></section>
 {% include "_rates.html" %}

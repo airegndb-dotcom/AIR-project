@@ -47,6 +47,7 @@ from .forms import (
     to_know,
 )
 from .lease import PAYMENT_TYPES, calculate, explain, inr, term
+from .middleware import SIGNED_OUT
 from .models import (
     DataMark,
     HistoryEntry,
@@ -204,7 +205,7 @@ class ChangePassword(PasswordChangeView):
         person = locked(User).get(pk=request.user.pk)
         if not still_signed_in(request.session, person):
             logout(request)
-            messages.error(request, "You were signed out. Nothing was changed.")
+            messages.error(request, SIGNED_OUT)
             return redirect("login")
         request.user = person
         return super().post(request, *args, **kwargs)
@@ -369,7 +370,9 @@ def case_edit(request, pk=None):
     else:
         case = get_object_or_404(cases_for(request.user).select_for_update(), pk=pk)
         if case.status == LeaseCase.APPROVED and request.method != "POST":
-            messages.error(request, "This calculation is approved and locked.")
+            how = "Reopen it" if request.user.is_officer else "Ask an officer to reopen it"
+            text = f"This calculation is approved and locked. {how} first to change it."
+            messages.error(request, text)
             return redirect("case_detail", pk=pk)
         initial = case.inputs
 
@@ -831,6 +834,7 @@ def back_to_records(request):
 
 
 NOT_FOLLOWED = "The figures do not follow the dates."
+CORRECT_DATES = " Open it, correct the dates and save it again."
 
 
 def unread_note(data):
@@ -870,7 +874,10 @@ def lease_note(data):
     fields = fields if isinstance(fields, dict) else {}
     left = ", ".join(lease_examples(fields))
     examples = f"Still example figures: {left}." if left else ""
-    return " ".join(note for note in (dates_note(fields), examples) if note)
+    dates = dates_note(fields)
+    if dates:
+        dates += CORRECT_DATES
+    return " ".join(note for note in (dates, examples) if note)
 
 
 def lease_examples(fields):
@@ -978,7 +985,7 @@ def sheet_read(request):
         if not file:
             raise reader.ReadError("Choose a file first.")
         if file.size > reader.MAX_BYTES:
-            raise reader.ReadError("This file is larger than 15 MB.")
+            raise reader.ReadError(reader.TOO_BIG)
         who = request.user.office_id, request.user.pk
         text, notes, fields = reader.read(file.name, file.read(), who)
     except reader.Busy as error:
@@ -1142,9 +1149,11 @@ def rate_new(request):
 def rate_discard(request, pk):
     draft = get_object_or_404(RateSchedule.objects.select_for_update(), pk=pk)
     if draft.withdrawn_at and not draft.published_at:
-        messages.error(request, "This draft was discarded already.")
+        text = "This draft was discarded already. To make another one, press New rates."
+        messages.error(request, text)
     elif draft.published_at:
-        messages.error(request, "These rates are published, so they were not discarded.")
+        text = "These rates are published, so they were not discarded. Withdraw them instead."
+        messages.error(request, text)
     elif request.POST.get("version") != str(draft.version):
         who = by(draft.changed_by, request.user)
         messages.error(request, f"{who} changed this draft. Please check it again.")
@@ -1278,7 +1287,8 @@ def rate_publish(request, pk):
     s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)
     if s.published_at or s.withdrawn_at:
         done = "published" if s.published_at else "discarded"
-        messages.error(request, f"These rates are {done} already.")
+        text = f"These rates are {done} already. To change them, start new rates."
+        messages.error(request, text)
         return redirect("rate_detail", pk=pk)
     problem = rates.problem(s)
     if problem:
@@ -1330,7 +1340,8 @@ def rate_withdraw(request, pk):
     """Takes published rates out of use, after a reason and a confirmation."""
     s = get_object_or_404(RateSchedule.objects.select_for_update(of=("self",)), pk=pk)
     if not s.published_at or s.withdrawn_at:
-        messages.error(request, "Only rates that are in use can be withdrawn.")
+        text = "These rates are not in use, so there is nothing to withdraw."
+        messages.error(request, text)
         return redirect("rate_detail", pk=pk)
     form = WithdrawForm(request.POST or None)
     if request.method == "POST" and form.is_valid():

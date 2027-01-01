@@ -611,8 +611,9 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // A page shown by a button: Reload and Back open the office again, not an empty page.
     {
       const login = admin.page, info = () => login.textContent('main'), office = login.url();
-      await login.fill('#create-login [name=first_name]', 'Back Sample'); await login.fill('#create-login [name=username]', 'back.sample'); await login.click('#create-login button'); await login.waitForSelector('#temp-password');
-      await login.click('text="Done"'); await login.waitForURL(office); await login.click('tr:has-text("back.sample") >> text="Reset password"'); await login.click('#confirm-yes'); await login.waitForURL(/admin\/user/); await login.waitForSelector('#temp-password');
+      await login.fill('#create-login [name=first_name]', 'Back Sample'); await login.fill('#create-login [name=username]', 'back.sample'); await login.click('#create-login button'); await login.waitForSelector('#temp-password'); await login.waitForLoadState(); await login.reload();
+      ok('Reload after a login was created opens the office and says why', login.url() === office && /shown only once. Reset it again/.test(await info()), await info());
+      await login.click('tr:has-text("back.sample") >> text="Reset password"'); await login.click('#confirm-yes'); await login.waitForURL(/admin\/user/); await login.waitForSelector('#temp-password');
       await login.click('text="Done"'); await login.waitForURL(office); await login.goBack(); await login.waitForLoadState();
       ok('Back after a password was reset opens the office and says why', login.url() === office && /shown only once. Reset it again/.test(await info()), await info());
       await login.click('tr:has-text("back.sample") >> text="Reset password"'); await login.click('#confirm-yes'); await login.waitForSelector('#temp-password'); await login.waitForLoadState(); await login.reload();
@@ -625,7 +626,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const boxes = admin.page.locator('#rates input[data-old]');
     ok('there is a box for each of the 135 rates', await boxes.count() === 135, await boxes.count());
     await boxes.nth(0).fill('12.5');
-    await boxes.nth(0).locator('..').locator('text="Whole rupees only"').waitFor().catch(() => {});
+    await boxes.nth(0).locator('..').locator('text="Whole rupees only, like 2130"').waitFor().catch(() => {});
     ok('a rate that is not whole is pointed out at once', /Whole rupees only/.test(await boxes.nth(0).locator('..').textContent()));
     await boxes.evaluateAll(all => all.forEach(b => { b.value = +b.dataset.old + 100; b.dispatchEvent(new Event('input', { bubbles: true })); }));
     const typing = await boxes.nth(0).locator('..').locator('small').first().textContent(), counted = await admin.page.textContent('#rate-count');

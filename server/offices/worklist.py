@@ -11,6 +11,11 @@ from django.utils import timezone
 from .models import Office, WorkItem, record
 from .sheetstore import follows, storable, who_changed
 
+NOT_CLEAR = (
+    "This row could not be understood. Check what you typed. "
+    "If it is right, tell your administrator."
+)
+
 # The names are those of the sheet, so that a message can say which box is meant.
 FIELDS = {
     "tp": "TP No.",
@@ -44,13 +49,13 @@ QUIET = timedelta(minutes=10)
 def _clean(row):
     """Only the known fields, so nothing else can get into the page."""
     if not isinstance(row, dict):
-        raise ValueError("This row could not be understood.")
+        raise ValueError(NOT_CLEAR)
     data = {name: row.get(name) or "" for name in FIELDS}
     files = row.get("files") or []
     if not isinstance(files, list) or len(files) > 100:
-        raise ValueError("This row has too many files.")
+        raise ValueError("This row has too many files. Remove one first.")
     if not all(isinstance(v, str) for v in [*data.values(), *files]):
-        raise ValueError("This row could not be understood.")
+        raise ValueError(NOT_CLEAR)
     data, files = storable(data), storable(files)
     for name, value in [*data.items(), *(("", name) for name in files)]:
         if len(value) > MAX_TEXT:
@@ -147,7 +152,7 @@ def parse(body):
         delete = sent.get("delete") is True
         row, prev = sent.get("row"), sent.get("prev")
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
-        raise ValueError("This row could not be understood.") from None
+        raise ValueError(NOT_CLEAR) from None
     return key, version, None if delete else _clean(row), prev
 
 

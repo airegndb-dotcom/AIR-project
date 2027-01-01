@@ -280,7 +280,7 @@ class WorkListTests(Base):
         with self.assertLogs("django.request", "WARNING"):
             answer = self.save(uuid.uuid4(), 0, {"remark": "அ" * 1_000_000})
         self.assertEqual(answer.status_code, 400)
-        self.assertEqual(answer.json()["error"], "This is too large to save.")
+        self.assertEqual(answer.json()["error"], "This is too large to save. Shorten it.")
 
     def test_a_sheet_without_a_work_list_is_left_alone(self):
         self.path.write_text("<body>Hello</body>", encoding="utf-8")

@@ -84,6 +84,51 @@ const TABS=['docCheck','buildInsp','lease','stampSlab','heir','target','guidelin
  const say=()=>p.evaluate(()=>{const e=document.getElementById('pvStatus'),above=e.previousElementSibling.hidden?e.previousElementSibling.previousElementSibling:e.previousElementSibling;return {text:e.textContent,red:getComputedStyle(e).color==='rgb(178, 59, 59)',gap:Math.round(e.getBoundingClientRect().top-above.getBoundingClientRect().bottom)};});
  const refused=await say();ok('a refused entry is said in red, with space above',/^Nothing to save/.test(refused.text)&&refused.red&&refused.gap>=8,refused);
  await p.evaluate(()=>{document.getElementById('pvStatus').textContent='Property details added.';});await wait(p);const fine=await say();ok('and the next message is not red',!fine.red,fine);
+
+ // ---- the largest letters on a phone ----
+ {const p=await open(360);await tab(p,'heir');await p.fill('#heirPurchaserName','Test Person');
+  for(let i=0;i<8;i++)await p.click('#fsInc');
+  for(const t of TABS){await p.evaluate(t=>document.querySelector(`.tab-btn[data-tab="${t}"]`).click(),t);if(t==='buildInsp')await p.waitForTimeout(1300);await wait(p);
+   const wide=await p.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,[...document.querySelectorAll('.tabpanel.active *')].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().right>innerWidth+1&&!e.closest('.tablewrap,nav,#heirLawOut,.flow-tree,.dc-tw')).slice(0,4).map(e=>e.id||e.className||e.tagName)]);ok(`${t} fits 360 px with the largest letters`,wide[0]<=0,wide);}
+  await tab(p,'heir');ok('the table of all heirs moves sideways by itself',await p.locator('#heirFinalView table').evaluate(e=>getComputedStyle(e.parentElement).overflowX)==='auto');await p.context().close();}
+
+ // ---- each message says what to do next ----
+ {const p=await open(1366),text=s=>p.textContent(s),said=[];let answer='';p.removeAllListeners('dialog');p.on('dialog',d=>{answer=d.message();d.accept().catch(()=>{});});
+  const next=async(name,s,words)=>{const x=typeof s==='string'&&s[0]==='#'?await text(s):s;said.push(x);ok(`${name}: it says what to do`,x.includes(words),x);};
+  await tab(p,'lease');await p.fill('#inStartDate','2026-04-01');await p.fill('#inEndDate','2020-01-01');await wait(p);await next('dates the wrong way round','#leaseDateNote',' Correct the date.');
+  await p.fill('#inStartDate','');await wait(p);await next('one date missing','#leaseDateNote',' Enter the date.');
+  await p.fill('#inEndDate','');await wait(p);await next('no dates','#leaseDateNote',' Enter both dates.');
+  await p.fill('#inMonthlyRent','1.00.000');await p.press('#inMonthlyRent','Tab');await wait(p);await next('an amount that cannot be read','#lease .numLine','Correct the marked boxes.');
+  await tab(p,'guideline');await p.fill('#gvStreetSearch','zzzz');await wait(p);await next('guideline search','#gvResultCount','Nothing found. Check the spelling or choose All Areas.');
+  await tab(p,'acts');await p.fill('#actSearch','zzzz');await next('search in the Act','#actInfo','Check the spelling, use fewer words or press Show all.');
+  await p.fill('#actPg','999');await p.press('#actPg','Enter');await wait(p);await next('page of the Act','#actInfo','Enter a page from 1 to');
+  await p.fill('#actSec','999');await p.press('#actSec','Enter');await wait(p);await next('section of the Act','#actInfo','Check the number or use the search box.');
+  await tab(p,'docCheck');await p.click('[data-dcsub=dcTokenPanel]');await p.fill('#tkPaste','nothing here');await p.click('#tkAdd');await next('no token found','#tkMsg','looks like TP/61/2026');
+  ok('nothing to print: the buttons are off',await p.isDisabled('#tkRepPrint')&&await p.isDisabled('#tkRepCsv'));
+  await p.click('[data-dcsub=dcWorkPanel]');await p.fill('#dcWorkPanel input[type=search]','zzzz');await wait(p);await next('search in the work list','#dcWorkPanel tbody','Check the spelling or change the filters above.');
+  await p.click('[data-dcsub=dcPattaPanel]');await p.click('#pvSave');await next('nothing to save','#pvStatus','Paste the details first.');
+  await tab(p,'heir');await p.evaluate(()=>{const W=window.__wordReport;W.save=()=>{throw new TypeError('x is not a function');};});
+  await tab(p,'target');await p.click('.subtab-btn >> nth=0');await p.click('#trGo');await next('a report that fails','#trMsg','could not be created. Try again. If it happens again, tell your administrator.');
+  await p.locator('input[type=file][accept*=json]').first().setInputFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from('{}')});await wait(p);await wait(p);await next('a file that is no backup',answer,'Choose another backup file.');
+  ok('no message shows the words of the program',!said.some(x=>/is not a function|undefined|NaN/.test(x)),said);
+  await tab(p,'buildInsp');await p.waitForTimeout(1300);const f=p.frames()[1];
+  await f.fill('#f_date','2030-01-01');await wait(p);await next('building rates out of date',await f.textContent('#rateNote'),'Check the date. If it is right, ask your administrator, or whoever gave you this sheet, for the new rates');
+  ok('main part and headings of tables are named',await f.evaluate(()=>!!document.querySelector('[role=main]'))&&await p.evaluate(()=>document.querySelectorAll('[role=main]').length===1&&![...document.querySelectorAll('th')].some(e=>!e.textContent.trim()&&!e.getAttribute('aria-label')))&&await f.evaluate(()=>![...document.querySelectorAll('th')].some(e=>!e.textContent.trim()&&!e.getAttribute('aria-label'))));
+  await p.context().close();}
+
+ // ---- the calculator, and less motion ----
+ {const p=await open(1366);await tab(p,'calc');await p.waitForFunction(()=>document.activeElement.id==='ccExpr');
+  const box=()=>p.evaluate(()=>{const e=document.getElementById('ccExpr'),r=document.getElementById('ccRes');return [e.getAttribute('aria-invalid'),e.getAttribute('aria-describedby'),r.getAttribute('role'),r.textContent];});
+  await p.fill('#ccExpr','12..5');let s=await box();ok('calculator: nothing is called wrong while someone types',s[0]===null&&!/Write it/.test(s[3]),s);await p.waitForTimeout(800);s=await box();ok('calculator: an amount that cannot be read is marked and explained',s[0]==='true'&&s[1]==='ccRes'&&s[2]==='status'&&/Write it like 100000/.test(s[3]),s);
+  await p.fill('#ccExpr','12..6');await p.press('#ccExpr','Enter');s=await box();ok('and at once after Enter',s[0]==='true'&&/Check the amount\. Write it like/.test(s[3]),s);
+  await p.fill('#ccExpr','125');s=await box();ok('and the mark goes',s[0]===null&&s[1]===null&&/125/.test(s[3]),s);
+  ok('the message of the Act is read out',await p.getAttribute('#actInfo','role')==='status');
+  await tab(p,'acts');ok('Go to Section shows all of its example',await p.evaluate(()=>{const e=document.getElementById('actSec');e.value=e.placeholder;const fits=e.scrollWidth<=e.clientWidth;e.value='';return fits;}));
+  await tab(p,'stampSlab');ok('space above the note below the table',await p.evaluate(()=>[...document.querySelectorAll('#stampSlab .tablewrap + .note')].every(n=>n.getBoundingClientRect().top-n.previousElementSibling.getBoundingClientRect().bottom>=12)));
+  await tab(p,'heir');ok('the Total rows have a line below',await p.evaluate(()=>['#heirFinalView','#heirLawOut'].every(s=>{const c=document.querySelector(s+' tfoot td');return c&&getComputedStyle(c).borderBottomStyle==='solid';})));
+  await p.emulateMedia({reducedMotion:'reduce'});ok('no change of colour is slowed down with reduced motion',await p.evaluate(()=>getComputedStyle(document.querySelector('.tab-btn')).transitionProperty==='none'));
+  await p.context().close();}
+
  ok('no page errors',!p.errs.length,p.errs);
  if(bad)process.exitCode=1;await b.close();
 })().catch(e=>{console.log('FAIL '+e.message);process.exit(1);});

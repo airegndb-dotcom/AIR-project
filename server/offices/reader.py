@@ -63,7 +63,15 @@ class Busy(ReadError):
     """Another file is being read. The page sends this one again by itself."""
 
 
-TOO_MUCH = "This file is too large or too complicated to read."
+TOO_MUCH = (
+    "This file is too large or too complicated to read. Upload fewer pages at a time."
+)
+LONG_TEXT = (
+    "This file has a very long text. Only the first part was read. "
+    "Upload the rest as another file."
+)
+TOO_BIG = "This file is larger than 15 MB. Scan it at a lower quality or split it."
+NO_WORD = "This Word file could not be read. Save it as a PDF and upload that."
 
 # ---- A process for each document ----
 
@@ -308,7 +316,7 @@ class _WordText:
         self.in_run = self.in_text = False
 
     def doctype(self, *_):
-        raise ReadError("This Word file could not be read.")  # it can hide a huge text
+        raise ReadError(NO_WORD)  # it can hide a huge text
 
     def add(self, text):
         if self.cells[-1:] == [len(self.parts)]:
@@ -368,10 +376,12 @@ def _docx(data):
     with zipfile.ZipFile(BytesIO(data)) as archive:
         item = archive.getinfo("word/document.xml")
         if item.file_size > MAX_XML:
-            raise ReadError("This Word file is too large to read.")
+            raise ReadError(
+                "This Word file is too large to read. Split it and upload the parts."
+            )
         # Word uses no other kind, and the others unpack without any limit.
         if item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-            raise ReadError("This Word file could not be read.")
+            raise ReadError(NO_WORD)
         with archive.open(item) as file:
             while chunk := file.read(65536):
                 parser.feed(chunk)
@@ -384,7 +394,7 @@ def _kind(name, data):
     if kind not in TYPES:
         raise ReadError("Upload a PDF, photo (JPG or PNG), Word (.docx) or text file.")
     if len(data) > MAX_BYTES:
-        raise ReadError("This file is larger than 15 MB.")
+        raise ReadError(TOO_BIG)
     return kind
 
 
@@ -407,11 +417,15 @@ def read_text(name, data):
         raise
     except Exception as error:  # a damaged file can fail in many ways
         raise ReadError(
-            "This file could not be read. It may be damaged or have a password."
+            "This file could not be read. It may be damaged or have a password. Open it "
+            "on your computer, save it again without a password and upload that."
         ) from error
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").strip()
     if not text:
-        raise ReadError("No text was found in this file.")
+        raise ReadError(
+            "No text was found in this file. If it is a scan, scan it again, straight and "
+            "dark enough."
+        )
     notes = []
     if scanned:
         notes.append("Read from a picture of the page, so check every value.")
@@ -421,12 +435,15 @@ def read_text(name, data):
                 " pale, scan it again."
             )
         if "tamil" not in _engines:
-            notes.append("Tamil could not be read: its reader is not installed yet.")
+            notes.append(
+                "Tamil could not be read: its reader is not installed yet. Tell your "
+                "administrator."
+            )
     if cut:
         pages = "page was" if cut == 1 else f"{cut} pages were"
-        notes.append(f"Only the first {pages} read.")
+        notes.append(f"Only the first {pages} read. Upload the rest as another file.")
     if len(text) > MAX_TEXT:
-        notes.append("This file has a very long text. Only the first part was read.")
+        notes.append(LONG_TEXT)
     return text[:MAX_TEXT], notes
 
 

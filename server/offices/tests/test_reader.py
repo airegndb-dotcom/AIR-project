@@ -619,7 +619,8 @@ class PagesTests(SimpleTestCase):
         with patch.object(reader, "MAX_PAGES", 2):
             for name, data in [("a.tif", tiff([30, 31, 32])), ("a.pdf", text_pdf(3))]:
                 text, notes = read_text(name, data)
-                self.assertIn("Only the first 2 pages were read.", notes)
+                rest = " Upload the rest as another file."
+                self.assertIn("Only the first 2 pages were read." + rest, notes)
                 self.assertNotIn("w32", text)
                 self.assertLessEqual(text.count("DEED"), 2)
             for name, data in [("a.tif", tiff([30, 31])), ("a.pdf", text_pdf(2))]:
@@ -629,7 +630,8 @@ class PagesTests(SimpleTestCase):
         with patch.object(reader, "MAX_SECONDS", -1):
             for name, data in [("a.tif", tiff([30, 31])), ("a.pdf", text_pdf(2))]:
                 _, notes = read_text(name, data)
-                self.assertIn("Only the first page was read.", notes)
+                rest = " Upload the rest as another file."
+                self.assertIn("Only the first page was read." + rest, notes)
 
     def test_a_later_page_with_too_many_pixels(self):
         with (

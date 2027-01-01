@@ -103,7 +103,7 @@
     answer.notes.forEach(note => say(note));
     const { fields } = answer;
     if (!open && !Object.keys(fields).length) {
-      say('No work list details were found in this file, so no row was added.');
+      say('No work list details were found in this file, so no row was added. Press + Add document and type them.');
       part.append(details(answer.text));
       return false;
     }
@@ -183,7 +183,7 @@
         return el('li', {}, el('b', { textContent: label(name) + ': ' }), `row has “${now}”, file has “${value}” `, use);
       })));
     }
-    if (!filled.length && !differ.length) part.append(el('p', { textContent: Object.keys(fields).length ? 'Everything found is already in the row.' : 'No work list details were found in this file.' }));
+    if (!filled.length && !differ.length) part.append(el('p', { textContent: Object.keys(fields).length ? 'Everything found is already in the row.' : 'No work list details were found in this file. Type them in the row.' }));
   }
 
   // ---- Saving ----
