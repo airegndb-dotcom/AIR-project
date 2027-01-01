@@ -263,7 +263,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const upload = async (press, name, content) => {
       const [chooser] = await Promise.all([staff.page.waitForEvent('filechooser'), press()]);
       await chooser.setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
-      await staff.frame.waitForFunction(name => { const p = document.getElementById('upPanel'); return !p.inert && p.textContent.includes(name); }, name);
+      await staff.frame.waitForFunction(name => { const p = document.getElementById('upPanel'); return !p.inert && p.textContent.includes(name); }, name, { timeout: 30000 }); // one step waits its turn for 6 seconds
       return staff.frame.textContent('#upPanel');
     };
     const toNew = () => staff.frame.click('button:text-is("Upload to new row")');
