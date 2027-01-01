@@ -171,14 +171,22 @@ def _main(kind, seconds, memory, look):
 # ---- File to text ----
 
 
-def load_engines():
-    """An English and a Tamil recogniser. The Tamil one is downloaded only once."""
+def _no_download(*args, **kwargs):
+    raise OSError("It is not on this computer. manage.py get_reader downloads it.")
+
+
+def load_engines(download=False):
+    """An English and a Tamil recogniser. Only manage.py get_reader downloads the Tamil one."""
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
+    from rapidocr.utils.download_file import DownloadFile
+
+    if not download:
+        DownloadFile._make_http_request = _no_download
 
     global _problem, _retry_at
 
     def ready(params):
-        # The library loads (and downloads) its files on first use. Doing it here
+        # The library loads (or downloads) its files on first use. Doing it here
         # shows a problem now, and not in the middle of reading a scan.
         engine = RapidOCR(params=params)
         engine._load_det_model()
@@ -197,7 +205,7 @@ def load_engines():
         }
         try:
             _engines["tamil"] = ready(common | tamil)
-        except Exception as error:  # no internet: English still works, for now
+        except Exception as error:  # it is missing: English still works
             _retry_at = time.monotonic() + RETRY_AFTER
             _problem = f"{type(error).__name__}: {error}"
     return _engines

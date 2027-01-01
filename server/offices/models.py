@@ -1,5 +1,6 @@
 import uuid
 
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -50,6 +51,27 @@ class User(AbstractUser):
     def normalize_username(cls, username):
         """Names are stored, looked up and locked in this one form."""
         return super().normalize_username(username).strip().lower()
+
+    def check_password(self, raw_password):
+        """Like Django's, which also saves an old hash again in a newer, stronger form.
+
+        Here that is only done while the old hash is still there. Otherwise signing in at
+        the moment of a reset would bring the old password back.
+        """
+        before = self.password
+
+        def stronger(raw):
+            self.set_password(raw)
+            self._password = None
+            same = User.objects.filter(pk=self.pk, password=before)
+            same.update(password=self.password)
+            self.refresh_from_db(fields=["password"])
+
+        good = check_password(raw_password, before, stronger)
+        # What is saved now counts: it can be a new password.
+        return good and (
+            self.password == before or check_password(raw_password, self.password)
+        )
 
     @property
     def is_admin(self):

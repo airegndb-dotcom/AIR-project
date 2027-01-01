@@ -87,6 +87,22 @@ class BackupTests(TransactionTestCase):
             self.assertEqual(databases(), before)
         self.assertEqual(HistoryEntry.objects.count(), 3)
 
+    def test_nobody_is_signed_in_with_a_backup(self):
+        key = "open-sign-in-of-somebody"
+        ends = timezone.now() + timezone.timedelta(hours=1)
+        Session.objects.create(session_key=key, session_data=key, expire_date=ends)
+        file = self.make()
+        self.assertRegex(manage("restore_check", str(file)), r"django_session +0\b")
+        text = file.read_bytes()
+        if POSTGRES:  # the rows in the file are compressed
+            shown = ["pg_restore", "--file=-", str(file)]
+            text = subprocess.run(shown, capture_output=True, check=True).stdout
+            self.assertIn(b"staff", text)
+        self.assertNotIn(key.encode(), text)
+        self.assertTrue(Session.objects.exists())  # it stays in the live database
+        manage("mark_restored")  # an older backup can hold some
+        self.assertFalse(Session.objects.exists())
+
     def test_only_the_newest_are_kept_and_other_files_are_left_alone(self):
         suffix = ".dump" if POSTGRES else ".sqlite3"
         old = [f"office-2020010{day}-000000{suffix}" for day in range(1, 5)]
