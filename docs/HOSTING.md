@@ -139,9 +139,9 @@ curl https://lease.example.in/health/    # ok
 `systemctl list-timers 'airoffice*'` must show the backup and the cleanup.
 
 The service can write nothing except temporary files, and can only reach programs on this
-computer, so it cannot send data to anybody else by itself. Downloads (`pip`, `get_reader`) are run by you
-and are not limited. If PostgreSQL is on another computer, add its address to
-`IPAddressAllow=` in every `.service` file.
+computer, so it cannot connect to other computers directly. Only you download something,
+with `pip` and `get_reader`, and that is not limited. The service itself never tries to. If
+PostgreSQL is on another computer, add its address to `IPAddressAllow=` in every `.service` file.
 
 Then, from another computer, type a wrong password five times for a login that does not
 exist. The fifth try must say it is locked. From a different internet connection the same
@@ -234,7 +234,7 @@ If anything fails, it puts everything back and says so.
 **Sheets and forms that are open during the restore cannot save any more**, because they
 could overwrite newer work without noticing. They say that the data was restored from a
 backup and keep what was typed on the screen, so that it can be copied. Ask everybody to
-open the sheet again. The script does this by itself; if you ever put a backup in place
+sign in and open the sheet again. The script does this by itself; if you ever put a backup in place
 another way, run `sudo deploy/manage.sh mark_restored` before the site starts.
 
 **If the server itself goes down in the middle**, start it again and look at the list of
@@ -407,15 +407,19 @@ request.
 | Logins: name, username, role, last sign-in, password as a hash | Database | No limit. A login can be disabled, not deleted | Administrators |
 | Each sign-in: username, address, browser, time (`axes_accesslog`) | Database | 90 days, by the cleanup timer | Only somebody with access to the server |
 | Wrong sign-ins: the same, with the username that was typed (`axes_accessattempt`) | Database | Until the first sign-in or wrong try after 15 minutes | Only somebody with access to the server |
-| Sessions | Database | One hour without use. The cleanup timer removes the rest | Nobody |
+| Sessions: who is signed in now | Database, but not in the backups | One hour without use. The cleanup timer removes the rest | Nobody |
 | An office's own sheet | `server/private/` | Until you remove it | That office |
 | Uploaded documents | Not kept: only in memory, or a temporary file while they arrive | Until they are read | The person who sent them |
-| Backups: all of the database | `/var/backups/airoffice`, and your copy elsewhere | The newest 30. Your copy: as you decide | Only somebody with access to the server. **They are not encrypted** |
+| Backups: the database without the sessions | `/var/backups/airoffice`, and your copy elsewhere | The newest 30. Your copy: as you decide | Only somebody with access to the server. **They are not encrypted** |
 
 - **Deleted means hidden.** A deleted row or record disappears from every page, but stays in
   the database. Its number or title also stays in the history. A name can be in a history
   entry too, because an entry says what was changed.
 - What was removed from the database is still in the backups until the last of those is gone.
+- A backup lets nobody in directly: it holds no open sign-ins, and every password, also a
+  temporary one, only as a hash. Somebody who has the file can still try to guess weak
+  passwords from it. Backups made before this version can hold open sign-ins, which
+  `restore.sh` removes.
 - Downloaded reports, CSV files and backup files of the sheet are on the office's computers.
   The server cannot remove them.
 - Search words are in the address of the page, so the browser of that computer keeps them.

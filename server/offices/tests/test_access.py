@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 from axes.models import AccessAttempt
 from django.apps import apps
 from django.conf import settings
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.core.management import CommandError, call_command
@@ -1181,6 +1182,24 @@ class SessionTests(Base):
         self.sign_in("staff")
         answer = self.client.post(reverse("password_change"), wrong)
         self.assertEqual(answer.status_code, 200)
+
+    def test_a_stronger_hash_never_brings_an_old_password_back(self):
+        weak = PBKDF2PasswordHasher().encode(PASSWORD, "invented-salt-1", iterations=1000)
+        User.objects.filter(username="staff").update(password=weak)
+        strong = ["django.contrib.auth.hashers.PBKDF2PasswordHasher"]
+        with override_settings(PASSWORD_HASHERS=strong):
+            # Three sign-ins have read the old hash. A reset comes before the last one.
+            one, two, late = [User.objects.get(username="staff") for _ in range(3)]
+            self.assertTrue(one.check_password(PASSWORD) and two.check_password(PASSWORD))
+            staff = User.objects.get(username="staff")
+            self.assertNotIn("$1000$", staff.password)
+            self.assertEqual({one.password, two.password}, {staff.password})
+            self.assertFalse(two.check_password("wrong"))
+            staff.set_password("Temporary-1234")
+            staff.save()
+            self.assertFalse(late.check_password(PASSWORD))
+            staff.refresh_from_db()
+            self.assertTrue(staff.check_password("Temporary-1234"))
 
     def test_page_titles_name_nobody(self):
         self.sign_in("boss")
