@@ -29,7 +29,9 @@ class LoginForm(AuthenticationForm):
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
         if user.office and not user.office.active:
-            raise ValidationError("This office account is closed. Ask your administrator.", code="closed")
+            raise ValidationError(
+                "This office account is closed. Ask your administrator.", code="closed"
+            )
 
 
 def ask(form, **words):
