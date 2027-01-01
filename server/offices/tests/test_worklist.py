@@ -88,6 +88,7 @@ class WorkListTests(Base):
         row = self.rows("staff")[0]
         old = DataMark.current()
         call_command("mark_restored", stdout=StringIO())
+        self.sign_in("staff")
         for headers in [{"X-Sheet-Mark": old}, {"X-Sheet-Mark": ""}]:
             answer = self.client.post(
                 reverse("work_list_save"),
