@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load ui %}{% block title %}Legal heirs: {{ item.title }}{% endblock %}
+{% extends "base.html" %}{% load ui %}{% block title %}Legal heirs{% endblock %}
 {% block content %}
 <p class="back"><a href="{% url 'records' %}?kind=heir">{% icon "arrow-left" %}Records</a></p>
 <div class="bar"><div class="title"><h1>{{ item.title }} <span class="tag {{ item.status }}">{{ item.get_status_display }}</span></h1>
