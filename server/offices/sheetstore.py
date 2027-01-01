@@ -37,6 +37,7 @@ PERSONAL = {
     "sheetSave.entry",
     "sheetSave.calc",
     "sheetSave.inspection",
+    "sheetSave.check",
     "sheetSave.undo",
     "sheetSave.lastBackup",
     "a11yZoom",

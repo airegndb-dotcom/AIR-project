@@ -272,7 +272,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const upload = async (press, name, content) => {
       const [chooser] = await Promise.all([staff.page.waitForEvent('filechooser'), press()]);
       await chooser.setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
-      await staff.frame.waitForFunction(name => { const p = document.getElementById('upPanel'); return !p.inert && p.textContent.includes(name); }, name);
+      await staff.frame.waitForFunction(name => { const p = document.getElementById('upPanel'); return !p.inert && p.textContent.includes(name); }, name, { timeout: 30000 }); // one step waits its turn for 6 seconds
       return staff.frame.textContent('#upPanel');
     };
     const toNew = () => staff.frame.click('button:text-is("Upload to new row")');
@@ -361,6 +361,15 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       return [performance.now() - from, JSON.parse(localStorage.getItem('villivakkamSavedEntries')).length];
     });
     ok('a list of 1500 entries is taken over at once', many[0] < 2000 && many[1] === 1500, many);
+
+    // ---- The Check worksheet, and a closed month ----
+    await staff.sheet(); await staff.tab('buildInsp'); let check = await inspect(staff);
+    await check.evaluate(() => { document.querySelector('.tab[data-tab="check"]').click(); ck_gv.value = '7100'; ck_gv.dispatchEvent(new Event('input', { bubbles: true })); }); await staff.saved();
+    await staff.sheet(); await staff.tab('buildInsp'); check = await inspect(staff); await check.waitForFunction(() => ck_gv.value !== '', null, { timeout: 4000 }).catch(() => {});
+    ok('the Check worksheet is back after a reload', /^7,?100$/.test(await check.inputValue('#ck_gv')));
+    await staff.tab('target'); staff.answers = ['Month one']; await staff.frame.click('#srvKeep'); await staff.saved(); await staff.frame.click('#startNewMonthBtn'); await staff.saved();
+    staff.asked = []; staff.answers = ['']; await staff.frame.click('#srvKeep');
+    ok('a closed month takes its name with it', staff.asked.length === 1 && /^Save this tab for your office/.test(staff.asked[0]), staff.asked);
 
     // ---- Clearing a tab ----
     await staff.tab('lease'); await staff.type('lrLessor', 'To clear'); await staff.saved();
@@ -625,12 +634,12 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
 
     // ---- One person with two windows, another login, and a restored backup ----
     {
-      const me = await login('staff'), nobody = { context: me.context };
+      const me = await login('staff');
       await me.context.addInitScript(() => { const real = setInterval; window.setInterval = (run, wait, ...more) => real(run, wait === 30000 ? 500 : wait, ...more); });
       const stop = what => me.context.route(what, r => r.abort()), go = what => me.context.unroute(what), store = '**/sheet/store/', list = '**/sheet/work-list/';
-      const signIn = async name => {
-        await me.context.clearCookies(); nobody.page = await me.context.newPage(); await nobody.page.goto(site + '/login/');
-        await nobody.page.fill('[name=username]', name); await nobody.page.fill('[name=password]', 'demo-' + name); await nobody.page.click('main button'); await nobody.page.waitForURL(/sheet/); await nobody.page.close();
+      const signIn = async (name, { context } = me) => {
+        await context.clearCookies(); const page = await context.newPage(); await page.goto(site + '/login/');
+        await page.fill('[name=username]', name); await page.fill('[name=password]', 'demo-' + name); await page.click('main button'); await page.waitForURL(url => !/login/.test(url.pathname)); await page.close();
       };
       await me.sheet(); await me.tab('lease'); await stop(store); await me.type('lrLessor', 'Tried again'); await me.says('srvState', 'NOT SAVED'); await go(store); await me.saved();
       ok('what could not be saved is tried again without a click', true);
@@ -714,7 +723,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       await me.context.clearCookies(); await me.page.goto(site + '/login/'); await enter('staff');
 
       // One of the two scripts does not arrive.
-      const reader = '**/doc-reader.js*', keeper = '**/sheet-store.js*', rowsNow = () => me.frame.evaluate(() => window.__dcRows().length);
+      const reader = '**/doc-reader.js*', keeper = '**/sheet-store.js*';
       await stop(reader); await me.sheet(); await work(me); await me.frame.click('#dcAdd'); await me.page.waitForTimeout(600);
       ok('without doc-reader.js the sheet says that the work list is not saved', /did not load completely\. Nothing in the Work List is saved/.test(await me.state()) && !/✓/.test(await me.state()), await me.state());
       ok('and asks before closing', await me.asksToClose(), me.asked);
@@ -723,8 +732,9 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       ok('and asks too, and leaves nothing in the browser', await me.asksToClose() && await me.page.evaluate(() => localStorage.length) === 0, [me.asked, await me.page.evaluate(() => JSON.stringify(localStorage).slice(0, 200))]);
       await go(keeper); await me.sheet(); await me.saved();
 
-      // The administrator restores a backup while the sheet is open.
-      await me.tab('lease'); await me.saved(); await officer.sheet(); await officer.tab('lease'); await officer.saved(); manage('mark_restored'); await me.says('srvState', 'The data was restored from a backup');
+      // The administrator restores a backup while the sheet is open. Everybody then has to sign in again.
+      await me.tab('lease'); await me.saved(); await officer.sheet(); await officer.tab('lease'); await officer.saved(); manage('mark_restored'); await signIn('staff'); for (const [name, who] of Object.entries({ staff, officer, viewer, admin })) await signIn(name, who);
+      await me.says('srvState', 'The data was restored from a backup');
       ok('an open sheet notices a restored backup by itself', /^NOT SAVED/.test(await me.state()), await me.state());
       await me.type('lrLessor', 'Typed after the backup'); await work(me); await openRow(me, 'TP/100000021'); await put(me, 'floor', 'From an old page'); await me.says('upState', 'restored from a backup');
       await officer.type('lrLessor', 'Typed at once'); await officer.says('srvState', 'Copy what you typed since then');
@@ -955,6 +965,15 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       if (over > 0) wideTabs.push(`${name}: ${over}`);
     }
     ok('all nine tabs of the sheet fit at 390 px', tabs.length === 9 && !wideTabs.length, wideTabs);
+
+    // ---- Disabling a login ----
+    await admin.page.goto(site + '/admin/'); await admin.page.click('table a:has-text("Demo Registrar Office")');
+    const person = admin.page.locator('tr:has-text("Demo Viewer")');
+    await viewer.page.goto(site + '/records/'); const openPage = viewer.page.url();
+    await person.locator('text="Disable"').click(); await admin.page.click('#confirm-yes'); await person.locator('text="Enable"').waitFor();
+    ok('a disabled login can be enabled again', /Disabled/.test(await person.textContent()));
+    await viewer.page.goto(site + '/records/');
+    ok('and its open window is signed out', /\/records\/$/.test(openPage) && /\/login\//.test(viewer.page.url()), [openPage, viewer.page.url()]);
 
     ok('no script errors', !errors.length, errors);
     const fault = log.search(/" 500 /); ok('no server errors', fault < 0, log.slice(Math.max(0, fault - 300), fault + 3500));

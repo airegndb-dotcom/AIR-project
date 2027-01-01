@@ -106,6 +106,7 @@ $manage create_admin admin >/dev/null
 sql() { as_postgres psql -XAtq -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
 newest() { find "$T/backups" -name 'office-*.dump' | sort | tail -n 1; }
 sql airoffice "INSERT INTO offices_office (name, active) VALUES ('Before', true)"
+sql airoffice "INSERT INTO django_session VALUES ('open', '', now() + interval '1 hour')"
 $manage backup "$T/backups"
 GOOD=$(newest)
 sql airoffice "UPDATE offices_office SET name = 'After'"
@@ -226,6 +227,7 @@ for time in first second; do
     $restore "$GOOD" >"$T/out" 2>&1 || expect "the $time restore" "a failure" "it works"
     expect "the $time restore: live data" "$(sql airoffice 'SELECT name FROM offices_office')" Before
     expect "the $time restore: open pages cannot save any more" "$(mark | grep -vc "$before")" 1
+    expect "the $time restore: nobody is signed in" "$(sql airoffice 'SELECT count(*) FROM django_session')" 0
     expect "the $time restore: service" "$(healthy)" ok
     old=$(sed -n 's/.*from before is \(.*\)\.$/\1/p' "$T/out")
     expect "the $time restore: the data from before is kept" "$(sql "$old" 'SELECT name FROM offices_office')" After

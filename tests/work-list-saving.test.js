@@ -7,6 +7,7 @@ const open=async()=>{const c=await b.newContext(),p=await c.newPage(),s={sent:[]
  p.on('dialog',d=>d.accept());
  await p.route('**/*',r=>{const q=r.request(),u=new URL(q.url());if(u.host!=='localhost')return r.abort();
   if(u.pathname==='/doc-reader.js')return r.fulfill({contentType:'text/javascript',body:reader});
+  if(u.pathname==='/read')return r.fulfill({json:{fields:s.found,notes:[],text:'a'}});
   if(u.pathname==='/save'){const d=q.postDataJSON();s.sent.push({...d,token:q.headers()['x-csrftoken'],user:q.headers()['x-sheet-user']});
    if(s.reply)return r.fulfill(s.reply);
    const t=s.clash[d.row.tp];if(t&&d.version<t.version)return r.fulfill({status:409,json:t});
@@ -48,4 +49,19 @@ h.s.reply=null;await h.c.addCookies([{name:'csrftoken',value:'new-token',url:'ht
 ok('after signing in again, Try again works with the new token',/All changes saved/.test(await h.state())&&h.s.sent.at(-1).token==='new-token',[await h.state(),h.s.sent.at(-1).token]);
 h.s.reply={status:403,json:{error:'Someone else has signed in.'}};await h.edit(0,'x');await h.wait();
 ok('the server\'s own reason is shown',/Someone else has signed in/.test(await h.state()),await h.state());
+
+// What the panel says about a file whose details are already in the row, or are not.
+const read=async(now,found)=>{h.s.found=found;await h.p.evaluate(now=>{document.querySelector('tr.dc-row[data-i="0"]').click();for(const [k,v] of Object.entries(now)){const e=document.querySelector(`#dcEditor [data-f=${k}]`);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));}},now);
+ await h.p.evaluate(()=>document.getElementById('upPanel').replaceChildren());
+ const w=h.p.waitForEvent('filechooser');await h.p.evaluate(()=>document.querySelector('tr.dc-row[data-i="0"] .up-cell button').click());
+ await (await w).setFiles({name:'a.txt',mimeType:'text/plain',buffer:Buffer.from('a')});
+ await h.p.waitForFunction(()=>/Everything found|Different from|Filled in/.test(document.getElementById('upPanel').textContent));
+ return h.p.evaluate(()=>document.getElementById('upPanel').textContent);};
+h=await open();
+for(const [what,now,found] of [['two Tamil villages','மாம்பாக்கம்','பெரும்பாக்கம்'],['two villages with one other sign','பாலூர்','பேலூர்']]){const t=await read({village:now},{village:found});
+ ok(what+' are different',/Different from/.test(t)&&t.includes(found)&&!/Everything found/.test(t),t);}
+for(const [k,now,found] of [['sno','45/2அ','45/2ஆ'],['sno','45/2','452'],['sno','45/2, 3','45/23'],['extent','1.25 acres','12.5 acres']]){const t=await read({[k]:now},{[k]:found});
+ ok(now+' and '+found+' are different',/Different from/.test(t)&&!/Everything found/.test(t),t);}
+for(const [k,now,found] of [['village','கொளத்தூர்','கொளத்தூர்'.normalize('NFD')],['village','anna  nagar','Anna Nagar'],['sno','45 / 2A','45/2a'],['extent','Ac. 1.25','ac 1.25'],['extent','1,200 sq.ft','1200 Sq. Ft.']]){const t=await read({[k]:now},{[k]:found});
+ ok(now+' and '+found+' are the same',/Everything found is already in the row/.test(t)&&!/Different from/.test(t),t);}
 if(bad)process.exitCode=1;await b.close();})().catch(e=>{console.error(e);process.exit(1)});

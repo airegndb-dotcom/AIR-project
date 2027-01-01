@@ -151,7 +151,15 @@
     box(name).value = value;
     box(name).dispatchEvent(new Event('input', { bubbles: true }));
   };
-  const same = (a, b) => a.replace(/\W/g, '').toLowerCase() === b.replace(/\W/g, '').toLowerCase();
+  // The letters of every script, their signs and the numbers count. So does what stands between
+  // two numbers ("45/2", "1.25", "45, 46"), but not the comma of "1,200", nor spaces and other signs.
+  const bare = text => text.normalize('NFC').toLowerCase()
+    .replace(/(?<![\d/.,])\d{1,3}(?:,\d{2,3})*,\d{3}(?![\d/,])/g, number => number.replaceAll(',', ''))
+    .replace(/(?<=\p{N})\s+(?=\p{N})/gu, '_')
+    .replace(/(?<=[\p{L}\p{M}\p{N}])\s*([/,.–-])\s*(?=\p{N})/gu, (all, sign, at, whole) =>
+      sign !== '/' && !/\p{N}\p{L}*$/u.test(whole.slice(0, at)) ? '' : sign === '–' ? '-' : sign)
+    .replace(/[^\p{L}\p{M}\p{N}/.,_-]|[/.,-](?!\p{N})/gu, '');
+  const same = (a, b) => bare(a) === bare(b);
 
   function fill(part, fields, fileName) {
     const filled = [], differ = [], title = () => $('dcEdTitle').textContent.split(' — ').pop();
