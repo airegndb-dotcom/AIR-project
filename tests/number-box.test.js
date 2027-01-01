@@ -161,6 +161,10 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
     ok(`market value ${mv}: every column keeps its place`, same(s, row(mv)), s); ok(`market value ${mv}: ${value ? 'read' : 'named in the status'}`, value ? !/could not be read/.test(said) : said.includes(`The Market Value could not be read in row 1 (“${mv}”)`), said);
     await wait(750); s = [await p.inputValue('#feVal'), await p.textContent('#feCross')]; ok(`market value ${mv}: the fee card ${value ? 'takes it' : 'does not guess'}`, s[0] === value && (!!value || s[1].includes(`Property 1, Market Value “${mv}”`)), s);
   }
+  const columns = (...x) => p.evaluate(x => { window.__prClear(); window.__prParse(['1', 'House', 'Villivakkam', 'Padi', '300', '1,200 sq.ft', '12,345', ...x].join('\n')); return window.__prGet()[0].slice(5); }, x);
+  s = await columns('10.00.000'); ok('market value: without a sale type, the survey number is not taken for it', same(s, ['1,200 sq.ft', '12,345', '10.00.000', '']), s);
+  s = await columns('1000000', 'Private', 'sale'); ok('market value: nor with a sale type on two lines', same(s, ['1,200 sq.ft', '12,345', '1000000', 'Private sale']), s);
+  await p.evaluate(rows => window.__prSet(rows), [row('10,00,000'), ['2', ...row('5.00.000').slice(1)]]); await wait(750); s = [await p.inputValue('#feVal'), await p.textContent('#feCross')]; ok('market value: a sum without one of the properties is not used', s[0] === '' && /Property 2, Market Value “5\.00\.000”/.test(s[1]), s);
   await p.evaluate(() => window.__prClear()); s = await add(HEAD + ['1', 'Flat', ...row('10,00,000').slice(2)].join('\t')); await wait(750);
   ok('a second property is added', /^Added 1/.test(s), s);
   const DUES = (a, b, c, d, e) => `Fee Details\nStamp Duty Payable\n${a}\nRegistration Fee Payable\n${b}\nOther Fee Details\nSr. No.\tParticulars\tAmount (₹)\n1\tComputer fee\t100\nTotal(₹)\t${c}\nAmount to be paid in office\nRemaining Stamp Duty(₹)\tRemaining fee(₹)\n${d}\t${e}`, dues = async (...x) => { await p.evaluate(() => window.__dvClear()); await add(DUES(...x)); await wait(750); return p.textContent('#feCross'); };
