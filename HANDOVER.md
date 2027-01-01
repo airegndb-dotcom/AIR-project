@@ -69,6 +69,10 @@ Corrected on purpose, so different from the original:
 - **New Entry:** opening a saved entry kept the text of the paste box and the chosen party. **Save
   entry** now stops while the paste box holds text that was not added.
 - **New Entry:** boundaries alone could not be saved.
+- **New Entry:** the heading of another document ("Step 2 for Deed of … [TP/…]") put its number and
+  nature on the entry that was there, with the details of that one. It now asks first, like
+  **Action** in Today Token.
+- **Today Token:** an edited token could be saved with no number, or with one already in the list.
 - **Today Token:** a second **Edit**, or a search, dropped what was typed in the row being edited.
   Every row now stays open until Save or Cancel. When the page closes, the typed text is kept.
 - **Calculator:** the Sale Deed result stayed on screen after its sum was gone.
@@ -108,7 +112,8 @@ inside `#saveBackupAddon`.
    on a server.
 5. In the offline sheet, two open windows can overwrite each other. It warns, but the
    last change wins. On the office server, the second person is asked.
-6. The "Check" worksheet in Building Inspection is not saved.
+6. The "Check" worksheet in Building Inspection is kept like the other unfinished forms
+   (`sheetSave.check`), but it is never a saved entry or a record.
 7. On the office server, the sheet's own figures are worked out in the browser. Lease
    pages calculate on the server, and the Records page works out each inspection again
    (`offices/inspection.py`) and shows a warning when it differs. Heir shares

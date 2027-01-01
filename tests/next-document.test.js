@@ -8,8 +8,8 @@ const ok = (name, good, seen) => console.log((good ? 'PASS ' : 'FAIL ') + name +
 
 (async () => {
   const browser = await chromium.launch(), c = await browser.newContext({ viewport: { width: 1366, height: 768 } }), p = await c.newPage(), errors = [];
-  let asked = [];
-  require('./waits.js')(p); p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => { asked.push(d.message()); d.accept(); });
+  let asked = [], answer = true; const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  require('./waits.js')(p); p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => { asked.push(d.message()); return answer ? d.accept() : d.dismiss(); });
   await c.route(/^https?:/, r => r.abort());
   await p.goto(SHEET); await p.waitForTimeout(800);
   const tab = t => p.evaluate(t => document.querySelector(`.tab-btn[data-tab="${t}"]`).click(), t), text = id => p.textContent('#' + id);
@@ -150,6 +150,53 @@ const ok = (name, good, seen) => console.log((good ? 'PASS ' : 'FAIL ') + name +
   ok('Daily Feed: another day and Month View keep the figures', day === 1 ? /7/.test(feed[1]) : /12/.test(feed[0]) && /7/.test(feed[1]), [day, feed]);
   const target = await p.evaluate(() => { document.querySelectorAll('#target .subtab-btn')[0].click(); const e = [...document.querySelectorAll('#targetEditView input.tbl-input')].find(x => x.inputMode === 'decimal'); e.value = '31'; e.dispatchEvent(new Event('input', { bubbles: true })); renderTargetTab(); return [targetDocsRows[0].v1, targetDocsRows[0].v2]; });
   ok('Target keeps a figure when its table is drawn again', target.includes(31), target);
+
+  await (async () => { // names of its own
+  // ---- The heading of another document ----
+  await tab('docCheck'); await p.click('[data-dcsub="dcPattaPanel"]'); await p.click('#pvClear'); answer = true;
+  const paste = async t => { await p.fill('#pvPaste', t); await p.click('#pvShow'); return p.evaluate(() => [pvTp.value, pvNature.value, JSON.stringify(window.__prGet()), pvPaste.value]); };
+  const second = 'Step 2 for Deed of Settlement [TP/2/2026]';
+  asked = []; await paste('Step 2 for Deed of Sale [TP/1/2026]'); const one = await paste('Property Type\n1\tLand\tSample Office\tSAMPLE\t0\t1200 Sq.Ft\t10/1\t50,00,000\tFull');
+  ok('a first document and its property are taken without a question', !asked.length && one[0] === 'TP/1/2026' && one[1] === 'Sale' && /50,00,000/.test(one[2]), [asked, one]);
+  await paste('Step 3 for Deed of Sale [TP/1/2026]'); ok('and so is its own number again', !asked.length, asked);
+  answer = false; const kept1 = await paste(second); answer = true;
+  ok('the heading of another document asks first', asked.length === 1 && /TP\/2\/2026.*\n\n.*TP\/1\/2026, which is not saved/.test(asked[0]), asked);
+  ok('Cancel changes nothing and keeps the pasted text', same(kept1, [...one.slice(0, 3), second]) && /Nothing was changed/.test(await text('pvStatus')), [kept1, await text('pvStatus')]);
+  asked = []; const moved = await paste(second); ok('OK takes the new number and nature', asked.length === 1 && moved[0] === 'TP/2/2026' && moved[1] === 'Settlement' && moved[3] === '', [asked, moved]);
+  await p.click('#pvSave'); await p.click('[data-dcsub="dcSavedPanel"]'); await p.locator('#seBody [data-v]').first().click(); answer = false; asked = [];
+  const viewed = await paste('Step 2 for Deed of Sale [TP/3/2026]'); answer = true; ok('a saved entry that is open asks too', asked.length === 1 && viewed[0] && viewed[0] !== 'TP/3/2026', [asked, viewed]);
+  await p.click('#pvClear');
+
+  // ---- A token number that is empty, wrong or already in the list ----
+  await p.click('[data-dcsub="dcTokenPanel"]'); await p.fill('#tkSearch', ''); await p.evaluate(() => { window.__tokens().length = 0; }); await p.fill('#tkPaste', 'TP/501/2026\nTP/502/2026'); await p.click('#tkAdd');
+  await p.click('[data-tkedit="1"]'); await p.fill(box(1, 'remark'), 'typed');
+  for (const [wrong, why] of [['', /Enter the number like/], ['502', /Enter the number like/], [' tp/501/2026 ', /TP\/501\/2026 is already in the list/]]) {
+    await p.fill(box(1, 'tp'), wrong); await p.click('[data-tksave="1"]');
+    const said = await p.evaluate(() => { const e = document.activeElement; return [e.dataset.ed, e.value, e.getAttribute('aria-invalid'), document.getElementById(e.getAttribute('aria-describedby'))?.textContent]; });
+    ok(`Today Token: "${wrong}" is refused, with the reason, and the row stays open`, said[0] === 'tp' && said[1] === wrong && said[2] === 'true' && why.test(said[3]) && await p.inputValue(box(1, 'remark')) === 'typed' && (await tokens()).join('|') === 'TP/501/2026,|TP/502/2026,', [said, await tokens()]);
+  }
+  await p.reload(); await p.waitForTimeout(400); ok('leaving the page takes no number twice', (await tokens()).join('|') === 'TP/501/2026,|TP/502/2026,typed', await tokens());
+  await p.click('[data-dcsub="dcTokenPanel"]'); await p.click('[data-tkedit="1"]'); await p.fill(box(1, 'tp'), 'TP/503/2026'); await p.click('[data-tksave="1"]'); ok('a new number is taken', (await tokens())[1] === 'TP/503/2026,typed', await tokens());
+  await p.evaluate(() => { document.getElementById('tkGen').disabled = true; }); await p.waitForTimeout(300);
+  const off = await p.evaluate(() => { const s = getComputedStyle(document.getElementById('tkGen')); return [s.backgroundColor, s.color]; });
+  await p.evaluate(() => { document.getElementById('tkGen').disabled = false; }); await p.waitForTimeout(300); const on = await p.evaluate(() => { const s = getComputedStyle(document.getElementById('tkGen')); return [s.backgroundColor, s.color]; });
+  ok('a button that cannot be used does not look like one that can', off[0] !== on[0] && off[1] !== on[1], [off, on]);
+
+  // ---- The Check worksheet is kept like the unfinished inspection ----
+  const insp = async () => { await tab('buildInsp'); const f = await (await p.waitForSelector('#biFrame')).contentFrame(); await f.waitForFunction(() => window.__biSave && window.__ckGet && document.readyState === 'complete'); await f.evaluate(() => document.getElementById('biLogin')?.remove()); return f; };
+  let f = await insp(); const sheetOf = f => f.evaluate(() => [window.__ckGet(), ck_cnt.textContent, ck_bv.textContent, ck_land.textContent, ck_cmp.textContent]);
+  await f.click('.tab[data-tab="check"]'); await f.selectOption('#ck_loc', '1'); await f.selectOption('#ck_btype', 'apartment'); await f.click('#ckAdd');
+  await f.evaluate(() => { [['1', '850', '12'], ['2', '400', '3']].forEach((v, i) => ['desc', 'area', 'age'].forEach((k, n) => { const e = document.querySelectorAll('#ckItems tbody tr')[i].querySelector(`[data-f="${k}"]`); e.value = v[n]; e.dispatchEvent(new Event('input', { bubbles: true })); })); });
+  for (const [k, v] of [['gv', '7100'], ['ext', '1200'], ['dland', '1000'], ['doc', '2000']]) await f.fill('#ck_' + k, v);
+  const worked = await sheetOf(f); ok('the Check worksheet is filled', worked[0].rows.length === 2 && worked[0].loc === '1' && /Warning/.test(worked[4]), worked);
+  await tab('calc'); await p.fill('#ccExpr', '12'); await opened(() => p.click('#svClear')); f = await insp();
+  ok('clearing another tab keeps the Check worksheet', same(await sheetOf(f), worked), await sheetOf(f));
+  await tab('calc'); await opened(() => p.click('#svUndo')); f = await insp(); ok('and so does undoing it', same(await sheetOf(f), worked), await sheetOf(f));
+  await p.reload(); f = await insp(); await f.selectOption('#f_loc', '2'); await f.click('.tab[data-tab="check"]'); ok('a reload does not take the place from the inspection again', await f.inputValue('#ck_loc') === '1');
+  await f.selectOption('#ck_btype', 'house'); await f.click('#ckReset'); await p.waitForTimeout(600); ok('an empty worksheet is not kept', await p.evaluate(() => localStorage.getItem('sheetSave.check')) === null);
+  await f.fill('#ck_gv', '7100'); await opened(() => p.click('#svClear')); f = await insp(); ok('Clear this tab empties it', await f.inputValue('#ck_gv') === '' && asked.some(x => /Check worksheet/.test(x)), asked.slice(-2));
+  await opened(() => p.click('#svUndo')); f = await insp(); ok('and Undo brings it back', /^7,?100$/.test(await f.inputValue('#ck_gv')));
+  })();
   ok('no page errors', !errors.length, errors);
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
