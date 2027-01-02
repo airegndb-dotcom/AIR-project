@@ -21,7 +21,9 @@ class LongEnough(rules.MinimumLengthValidator):
 
 class NotCommon(rules.CommonPasswordValidator):
     def get_error_message(self):
-        return "Many people use this password, so it is easy to guess. Choose another one."
+        return (
+            "Many people use this password, so it is easy to guess. Choose another one."
+        )
 
     def get_help_text(self):
         return "Do not use a password that is easy to guess, like password123."
