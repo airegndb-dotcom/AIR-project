@@ -59,8 +59,34 @@ FRAME_STORE = (
 )
 
 
+# A script can fail to arrive when the connection is bad. The rest of the page then still looks
+# right, so this small part, which comes with the page itself, says that it is not. Without
+# sheet-store.js nothing may be stored in the browser either, which others may use.
+LOAD_CHECK = """<script>
+if (!window.__sheetStore) Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+  getItem: () => null, removeItem() {}, setItem() { throw new Error('sheet-store.js is missing'); },
+} });
+document.addEventListener('DOMContentLoaded', () => {
+  const store = window.__sheetStore, edit = EDIT;
+  if (store && (!edit || window.__workListScript)) return;
+  const what = store ? 'Nothing in the Work List' : 'Nothing';
+  window.__sheetIncomplete = `The sheet did not load completely. ${what} is saved. Open the sheet again.`;
+  addEventListener('beforeunload', event => event.preventDefault());
+  if (store) return window.__showSaving();
+  const bar = document.getElementById('svBar'), line = document.createElement('p');
+  line.id = 'srvState';
+  line.style.color = 'var(--red)';
+  line.textContent = window.__sheetIncomplete;
+  bar.before(line);
+  bar.style.display = 'none';
+});
+</script>"""
 UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")  # PostgreSQL refuses these
-TOO_LARGE = "This is too large to save."
+TOO_LARGE = "This is too large to save. Shorten it."
+NOT_CLEAR = (
+    "This entry could not be understood. Check what you typed. "
+    "If it is right, tell your administrator."
+)
 
 
 class Locked(Exception):
@@ -110,13 +136,13 @@ def _rows(data, *names):
     for name in names:
         rows = data.get(name)
         if not isinstance(rows, list) or not all(isinstance(r, dict | list) for r in rows):
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
 
 
 def _text(row, name):
     value = row.get(name)
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("This entry could not be understood.")
+        raise ValueError(NOT_CLEAR)
     return value.strip()
 
 
@@ -127,27 +153,27 @@ def _clean(area, data):
         raise ValueError(TOO_LARGE)
     if area not in LISTS:
         if not isinstance(data, str):
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
         return CODE.sub("＆", data), SHARED.get(area, "")
     if not isinstance(data, dict):
-        raise ValueError("This entry could not be understood.")
+        raise ValueError(NOT_CLEAR)
     if area == INSPECTION:
         data = _plain(data)
         title = _text(data, "docFull")
         _rows(data, "rows")
         texts = [data.get(n) or "" for n in ("date", "village", "street", "doc", "cls")]
         if not all(isinstance(v, str) for v in texts):
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
     elif area == RECORD:
         title = _text(data, "title")
         if data.get("tab") not in TABS or set(data) != {"tab", "title", "text"}:
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
         try:
             saved = json.loads(_text(data, "text"))
         except ValueError:
-            raise ValueError("This entry could not be understood.") from None
+            raise ValueError(NOT_CLEAR) from None
         if not isinstance(saved, dict) or not isinstance(saved.get("d"), dict):
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
         # The tab is JSON inside a text, which can hide such characters once more.
         if storable(saved) != saved:
             data["text"] = json.dumps(storable(saved), ensure_ascii=False)
@@ -164,7 +190,7 @@ def parse(body):
     try:
         return _parse(body)
     except RecursionError:
-        raise ValueError("This entry could not be understood.") from None
+        raise ValueError(NOT_CLEAR) from None
 
 
 def _parse(body):
@@ -181,7 +207,7 @@ def _parse(body):
             raise ValueError
         more = {"restored": sent.get("restored") is True, "prev": sent.get("prev")}
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
-        raise ValueError("This entry could not be understood.") from None
+        raise ValueError(NOT_CLEAR) from None
     if data is None:
         return {"area": area, "key": key, "version": version} | more
     data, title = _clean(area, data)
@@ -191,9 +217,11 @@ def _parse(body):
     }
 
 
-def _log(user, item, action):
+def _log(user, item, action, before=""):
+    """before: the number or name the item had until now, if that was another one."""
     if item.owner_id is None:
-        record(user, action, detail=f"{item.kind}: {item.title}")
+        detail = f"{item.kind}: {item.title}" + (f", before: {before}" if before else "")
+        record(user, action, detail=detail)
 
 
 def follows(user, item, version, prev, clean):
@@ -219,7 +247,7 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
     # The item is locked too, so an approval at the same moment is never undone.
     Office.objects.select_for_update(no_key=True).get(pk=user.office_id)
     if area not in LISTS and key != single_key(user, area):
-        raise ValueError("This entry could not be understood.")
+        raise ValueError(NOT_CLEAR)
     items = SheetItem.objects.select_for_update().filter(office_id=user.office_id)
     item = items.filter(key=key).first()
     if item is None:
@@ -228,8 +256,7 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         same = _same_name(items, area, title, data)
         if restored:
             for other in items.filter(area=area, title=title, deleted=False):
-                # Tabs saved under one name can differ, so a backup may add the second one.
-                if other.data == data or (area != RECORD and other in same):
+                if other.data == data or other in same:
                     found = {"version": other.version, "key": str(other.key)}
                     return found | {"data": other.data}, 200
         if same and not (restored and same[0].status == SheetItem.DRAFT):
@@ -253,7 +280,7 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         _log(user, item, "Saved in the sheet")
         return {"version": item.version}, 200
     if item.area != area or item.owner_id not in (None, user.pk):
-        raise ValueError("This entry could not be understood.")
+        raise ValueError(NOT_CLEAR)
     unchanged = data == (None if item.deleted else item.data)
     # An earlier text of the page may still be on its way. A new version keeps that one out.
     if unchanged and (not prev or item.status == item.APPROVED):
@@ -290,13 +317,11 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         item.deleted = True
     else:
         if not recent:
-            action = "Changed in the sheet"
-            if item.deleted:
-                action = "Brought back in the sheet"
-            elif title != item.title:
-                action = f"Changed in the sheet, before: {item.title}"[:60]
+            back = "Brought back in the sheet"
+            action = back if item.deleted else "Changed in the sheet"
+            before = item.title if title != item.title else ""
             item.title, item.logged_at = title, now
-            _log(user, item, action)
+            _log(user, item, action, before)
         item.data, item.deleted = data, False
     item.version += 1
     item.content_version = item.version
@@ -394,6 +419,7 @@ def fill(page, user, script, wanted=None):
         return page  # an older sheet, which has no saving to stand in for
     data = _script_json(snapshot(user, wanted))
     start = f'<head><script type="application/json" id="srvData">{data}</script>{script}'
+    start += LOAD_CHECK.replace("EDIT", "true" if user.can_edit else "false")
     text = page.decode("utf-8").replace("<head>", start, 1)
 
     more = rates.for_page()

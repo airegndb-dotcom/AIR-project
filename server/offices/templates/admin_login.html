@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% load ui %}{% block title %}Login ready{% endblock %}{% block width %}narrow{% endblock %}
-{% block content %}<div class="card"><h1>Login ready</h1><p>Give these to {{ person.display_name }} privately.</p>
+{% block content %}<div class="card" data-address="{% url 'admin_user' person.pk %}"><h1>Login ready</h1><p>Give these to {{ person.display_name }} privately.</p>
 <dl class="secret"><dt>Username</dt><dd><code id="login-name">{{ person.username }}</code></dd><dt>Temporary password</dt><dd><code id="temp-password">{{ password }}</code></dd></dl>
 <p class="msg warn">{% icon "alert-triangle" %}<span><b>The password is shown only once.</b> If it is lost, reset it again.</span></p>
 <p class="buttons"><button type="button" class="btn" data-copy="#login-name, #temp-password">{% icon "copy" %}<span>Copy username and password</span></button>

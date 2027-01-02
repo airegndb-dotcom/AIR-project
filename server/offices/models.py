@@ -17,9 +17,10 @@ class Office(models.Model):
         return self.name
 
     def clean(self):
-        same = Office.objects.filter(name__iexact=self.name).exclude(pk=self.pk)
-        if same.exists():
-            text = "There is already an office with this name."
+        self.name = " ".join(self.name.split())
+        others = Office.objects.exclude(pk=self.pk).values_list("name", flat=True)
+        if self.name.casefold() in (" ".join(name.split()).casefold() for name in others):
+            text = "There is already an office with this name. Choose another one."
             raise ValidationError({"name": text})
 
 

@@ -29,7 +29,9 @@ class LoginForm(AuthenticationForm):
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
         if user.office and not user.office.active:
-            raise ValidationError("This office account is closed.", code="closed")
+            raise ValidationError(
+                "This office account is closed. Ask your administrator.", code="closed"
+            )
 
 
 def ask(form, **words):
@@ -42,7 +44,10 @@ def ask(form, **words):
 def never_cut(form):
     """With maxlength a browser cuts pasted text in silence. The server says it instead."""
     for field in form.fields.values():
-        field.widget.attrs.pop("maxlength", None)
+        if field.widget.attrs.pop("maxlength", None):
+            field.error_messages["max_length"] = (
+                f"This is longer than {field.max_length} characters. Shorten it."
+            )
 
 
 def short(label):
@@ -59,6 +64,9 @@ class NewPasswordForm(PasswordChangeForm):
         self.fields["new_password2"].label = "New password again"
         self.fields["new_password2"].help_text = "Type the new password again."
         ask(self, old_password=f"your {kind} password", new_password1="a new password")
+        self.error_messages = self.error_messages | {
+            "password_incorrect": f"The {kind} password is not right. Type it again."
+        }
 
     def validate_password_for_user(self, user, password_field_name=None):
         # A weak password is explained at the first box, where it has to be changed.
@@ -76,7 +84,7 @@ def limits(minimum, maximum):
         "min_value": f"This cannot be less than {quantity(minimum)}.",
         "max_value": f"This cannot be more than {quantity(maximum)}.",
         "invalid": amounts.NOT_READ,
-        "whole": "This must be a whole number.",
+        "whole": "This must be a whole number, like 12.",
     }
 
 
@@ -189,11 +197,14 @@ class LeaseInputsForm(forms.Form):
         start, end = data.get("start_date"), data.get("end_date")
         if start and end:
             if end < start:
-                self.add_error("end_date", "The end date is before the start date.")
+                text = "The end date is before the start date. Correct one of them."
+                self.add_error("end_date", text)
             elif start.year not in START_YEARS or end.year > start.year + MAX_YEARS:
                 self.add_error("end_date", "Please check these dates.")
         if len(self.payment_rows) > 50:
-            raise ValidationError("Too many payments.")
+            raise ValidationError(
+                "There are too many payments. Enter several of one type as one sum."
+            )
         data["payments"] = payments = []
         field = NumberField()
         field.error_messages["required"] = "Enter the amount, or remove this payment."
@@ -208,6 +219,10 @@ class LeaseInputsForm(forms.Form):
                 text = '<a href="#pay-{}">Payment {}: {}</a>'
                 self.add_error(None, format_html(text, place, place, error.messages[0]))
         return data
+
+
+def every(number, unit):
+    return unit if str(number) == "1" else f"{number} {unit}s"
 
 
 def to_know(data):
@@ -230,10 +245,10 @@ def to_know(data):
     whole = 12 if data["esc_unit"] == "month" else 1
     if data["escalation"] and data["esc_interval"] % whole:
         years = every_years(data)
+        asked = quantity(data["esc_interval"])
         said.append(
             f"The rent goes up at the start of a lease year only, so an increase every "
-            f"{quantity(data['esc_interval'])} {data['esc_unit']}s counts as every "
-            + ("year." if years == 1 else f"{years} years.")
+            f"{every(asked, data['esc_unit'])} counts as every {every(years, 'year')}."
         )
     return said
 
@@ -300,8 +315,15 @@ class OfficeForm(forms.ModelForm):
         fields = ["name"]
         labels = {"name": "Office name"}
         error_messages = {
-            "name": {"unique": "There is already an office with this name."}
+            "name": {
+                "unique": "There is already an office with this name. Choose another one."
+            }
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        never_cut(self)
+        ask(self)
 
 
 class RateScheduleForm(forms.ModelForm):
@@ -327,7 +349,8 @@ class RateScheduleForm(forms.ModelForm):
         start, end = data.get("start"), data.get("end")
         if start and end:
             if end < start:
-                self.add_error("end", "The last day is before the first day.")
+                text = "The last day is before the first day. Correct one of them."
+                self.add_error("end", text)
             elif start.year not in START_YEARS:
                 self.add_error("start", "Please check this date.")
             elif rates.too_long(start, end):
@@ -364,6 +387,7 @@ class NewUserForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        never_cut(self)
         ask(self, username="a username")
         # Django's own rule also allows @ and +, and its message says so.
         self.fields["username"].validators = [
@@ -383,5 +407,5 @@ class NewUserForm(forms.ModelForm):
     def clean_username(self):
         name = User.normalize_username(self.cleaned_data["username"])
         if User.objects.filter(username__iexact=name).exists():
-            raise ValidationError("This username is already taken.")
+            raise ValidationError("This username is already taken. Choose another one.")
         return name

@@ -19,7 +19,8 @@ def table(b):
       'columns':[int(c.get(W+'w')) for c in b.find(W+'tblGrid')],
       'widths':[sum(int(c.find(W+'tcPr/'+W+'tcW').get(W+'w')) for c in r.findall(W+'tc')) for r in rows]}
 body=d.find(W+'body')
-print(json.dumps({'tables':[table(b) for b in body.findall(W+'tbl')],'text':[t(p) for p in body.findall(W+'p')]}))`, file));
+keep=[p.find(W+'pPr/'+W+'keepNext') is not None for p in body.findall(W+'p')]
+print(json.dumps({'keep':keep,'tables':[table(b) for b in body.findall(W+'tbl')],'text':[t(p) for p in body.findall(W+'p')]}))`, file));
 
 const LAWS = {
   hindu: 'Hindu / Buddhist / Jain / Sikh — Hindu Succession Act, 1956',
@@ -116,6 +117,7 @@ const dmy = iso => iso.split('-').reverse().join('/');
       '3. Notes', ...[...s.notes, ADVICE].map(x => '•' + x),
     ];
     ok(`${name}: every line, in order`, same(r.text, lines), [r.text, lines]);
+    ok(`${name}: the advice does not stand alone on a page`, r.keep.slice(-2).join() === 'true,false', r.keep);
     const widths = [WIDTHS.info, ...(s.family ? [WIDTHS.family] : []), ...(s.shares ? [s.shares[0].length === 6 ? WIDTHS.amounts : WIDTHS.shares] : [])];
     ok(`${name}: widths of the tables`, same(r.tables.map(t => t.columns), widths) && r.tables.every(t => t.widths.every(w => w === 9638)), r.tables.map(t => [t.columns, t.widths]));
     ok(`${name}: the counts and the shares agree, or a point says why not`, agrees(tables, s, points), [tables, points]);

@@ -12,7 +12,10 @@ W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 t=lambda e:''.join(x.text or '' for x in e.iter(W+'t'))
 T=[[[t(c) for c in r.findall(W+'tc')] for r in b.findall(W+'tr')] for b in d.iter(W+'tbl')]
 S=[len({sum(int(c.find(W+'tcPr/'+W+'tcW').get(W+'w')) for c in r.findall(W+'tc')) for r in b.findall(W+'tr')}) for b in d.iter(W+'tbl')]
-print(json.dumps({'tables':T,'widths':S,'text':[t(p) for p in d.find(W+'body').findall(W+'p')]}))`, f));
+kn=lambda q:q.find(W+'pPr/'+W+'keepNext') is not None
+K=[[all(kn(q) for q in r.iter(W+'p')) for r in b.findall(W+'tr')] for b in d.iter(W+'tbl')]
+B=list(d.find(W+'body'));L=B[-2].find(W+'pPr/'+W+'spacing')
+print(json.dumps({'keep':K,'slab':[kn(q) for q in d.iter(W+'p') if t(q).startswith('Applicable slab')],'last':[B[-3].tag==W+'tbl',t(B[-2]),L.get(W+'line'),L.get(W+'lineRule')],'tables':T,'widths':S,'text':[t(p) for p in d.find(W+'body').findall(W+'p')]}))`, f));
 const dmy = s => (s ? s.split('-').reverse().join('-') : 'Not entered');
 const NAMES = { lrRef: 'TP/12/2026', lrLessor: 'திரு. மாதிரி <b>One</b> & "Co"', lrLessee: "Sample 'Two' > 1", lrProp: 'மனை 4, Test <Street> & Lane' };
 const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent: '100', inMonthlyRent: '10000', inEscalation: '5', inEscInterval: '1', inEscUnit: 'year', inCarCount: '2', inCarRate: '1000', inBikeCount: '3', inBikeRate: '500',
@@ -70,6 +73,8 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
     ok(`${name}: payments`, s.payments ? rest.length === 3 && same(rest[0], s.payments) : rest.length === 2 && r.text.includes('No deposits or other payments.'), rest);
     ok(`${name}: summary, stamp duty and slab`, same(rest.slice(-2), [s.summary, s.duty]) && r.text.includes('Applicable slab: ' + s.slab), rest.slice(-2));
     ok(`${name}: the sums can be done by hand from what is printed`, byHand(rent, charges, rest), [rent, charges, rest]);
+    ok(`${name}: a short table stays on one page, a long one keeps its first and last rows together`, r.keep.every(k => k.slice(0, -1).every((x, i) => x === (k.length < 14 || i < 2 || i > k.length - 4)) && !k.at(-1)), r.keep);
+    ok(`${name}: the slab line stays with its table, and the end of the report cannot make an empty page`, same(r.slab, [true]) && same(r.last, [true, '', '20', 'exact']), [r.slab, r.last]);
     ok(`${name}: rows of each table have one width`, r.widths.every(w => w === 1), r.widths);
     const heads = ['Lease Calculation Report', 'Points to check before using this report', 'Result'], at = heads.map(h => r.text.indexOf(h));
     const stampNote = await p.evaluate(() => { const e = document.getElementById('stampDateNote'); return e.hidden ? '' : e.textContent.replace(/^⚠ /, ''); });
@@ -88,6 +93,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   r = await lease('fixed maintenance', { inMaintMode: 'fixed', inMaintFixed: '7500' }, [['Security Deposit', 1234567]]);
   ok('fixed maintenance is shown as such', same(r.tables[4][3], ['Maintenance (fixed rate × months)', '—', '₹ 7,500', '36', '₹ 2,70,000']), r.tables[4][3]);
   r = await lease('no payments'); ok('no payments: no points', !r.points.length, r.points);
+  r = await lease('18 years and 14 payments', { inEndDate: '2044-03-31' }, Array.from({ length: 14 }, () => ['Advance', 1000])); ok('both long tables were checked', r.keep[3].length === 20 && r.keep[5].length > 14, r.keep.map(k => k.length));
   r = await lease('one month', { inStartDate: '2026-04-01', inEndDate: '2026-04-30' });
   ok('one month: one row of rent', r.tables[3].length === 3 && r.tables[3][1][5] === '₹ 10,000' && r.term === '0 years, 1 months, 0 days (both dates counted)', r.tables[3]);
   r = await lease('part of a year', { inEndDate: '2032-02-27', inEscInterval: '2', inStampNJ: '0' }); ok('part of a year: days are shown', r.tables[3].length === 8 && /5 years, 10 months, 27 days/.test(r.term), r.term);
@@ -96,7 +102,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   const kept = await lease('kept term');
   const wrong = 'The end date is before the start date. The figures do not follow these dates: they are for 36 months.';
   r = await lease('dates the wrong way round', { inEndDate: '2025-03-31' });
-  ok('wrong dates: message on screen', r.note === wrong && await p.evaluate(() => !document.getElementById('leaseDateNote').classList.contains('info')), r.note);
+  ok('wrong dates: message on screen', r.note === wrong + ' Correct the date.' && await p.evaluate(() => !document.getElementById('leaseDateNote').classList.contains('info')), r.note);
   ok('wrong dates: first point in the report', same(r.points, [wrong]), r.points);
   ok('wrong dates: no figure changes', same(r.tables.slice(3), kept.tables.slice(3)) && same(r.tables[1], kept.tables[1]));
   // After 2 years 6 months, the sheet goes on with 2 years. The report must not name a term that its own months contradict.
@@ -106,9 +112,9 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   await lease('kept term again');
   for (const [name, x] of [['start', { inStartDate: '' }], ['end', { inEndDate: '' }]]) {
     r = await lease(`no ${name} date`, x); const say = `The ${name} date is missing or not complete. The figures do not follow these dates: they are for 36 months.`;
-    ok(`no ${name} date: said in both places`, r.note === say && same(r.points, [say]), [r.note, r.points]);
+    ok(`no ${name} date: said in both places`, r.note === say + ' Enter the date.' && same(r.points, [say]), [r.note, r.points]);
   }
-  r = await lease('no dates', { inStartDate: '', inEndDate: '' }); ok('no dates: said in both places', r.note === 'The start and end dates are not entered. The figures are for 36 months.' && same(r.points, [r.note]), [r.note, r.points]);
+  r = await lease('no dates', { inStartDate: '', inEndDate: '' }); ok('no dates: said in both places', r.note === 'The start and end dates are not entered. The figures are for 36 months. Enter both dates.' && same(r.points, [r.note.replace(' Enter both dates.', '')]), [r.note, r.points]);
   r = await lease('dates put right'); ok('correct dates: the message goes', r.note === '' && !r.points.length, r.note);
   r = await lease('one day', { inEndDate: '2026-04-01' }); ok('the same day twice is a term of one day', r.note === '' && r.term === '0 years, 0 months, 1 days (both dates counted)', [r.note, r.term]);
 
@@ -117,7 +123,7 @@ const FULL = { inStartDate: '2026-04-01', inEndDate: '2029-03-31', inLeaseExtent
   for (const [name, x, why] of [['five-digit end year', { inEndDate: '20290-03-31' }, 'The year of the end date cannot be right.'], ['five-digit start year', { inStartDate: '20260-04-01', inEndDate: '20290-03-31' }, 'The year of the start date cannot be right.'],
     ['year 1899', { inStartDate: '1899-12-31', inEndDate: '1900-12-30' }, 'The year of the start date cannot be right.'], ['1000 years', { inEndDate: '3026-03-31' }, 'The dates give a term of more than 999 years.']]) {
     await lease('before ' + name); r = await lease(name, x);
-    ok(`${name}: said in both places, and no figure follows it`, r.note === why + follow && same(r.points, [r.note]) && r.s.months === '36 months' && same(r.tables.slice(3), kept.tables.slice(3)), [r.note, r.points, r.s.months]);
+    ok(`${name}: said in both places, and no figure follows it`, r.note === why + follow + ' Correct the date.' && same(r.points, [why + follow]) && r.s.months === '36 months' && same(r.tables.slice(3), kept.tables.slice(3)), [r.note, r.points, r.s.months]);
   }
   r = await lease('year 1900', { inStartDate: '1900-01-01', inEndDate: '1902-12-31' }); ok('the year 1900 can be used', r.note === '' && r.term === '3 years, 0 months, 0 days (both dates counted)', [r.note, r.term]);
   r = await lease('999 years', { inEndDate: '3025-03-31', inEscalation: '0' }); ok('999 years can be used', r.note === '' && r.term === '999 years, 0 months, 0 days (both dates counted)', [r.note, r.term]);

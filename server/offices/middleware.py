@@ -23,6 +23,9 @@ class PlainTextMiddleware:
         return self.get_response(request)
 
 
+SIGNED_OUT = "You were signed out. Nothing was changed. Sign in again."
+
+
 class SignInFirstMiddleware(LoginRequiredMiddleware):
     """After signing in, people get the page they asked for, but no button is repeated."""
 
@@ -31,7 +34,7 @@ class SignInFirstMiddleware(LoginRequiredMiddleware):
             return super().handle_no_permission(request, view_func)
         # The full sheet saves by itself, and says so on its own page.
         if "X-Sheet-User" not in request.headers:
-            messages.error(request, "You were signed out. Nothing was changed.")
+            messages.error(request, SIGNED_OUT)
         return redirect("login")
 
 

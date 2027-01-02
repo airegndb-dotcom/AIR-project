@@ -20,7 +20,8 @@ document.addEventListener('keydown', e => {
 // autocomplete="off" asks the browser not to fill the forms, and the reset does not rely on it.
 let refilled = false, touched = false;
 // A form that was refused is not sent again by Reload or Back: its address is opened instead.
-history.replaceState(null, '', location.href);
+// The page with a new password names another address, which says that it was shown only once.
+history.replaceState(null, '', document.querySelector('[data-address]')?.dataset.address ?? location.href);
 document.addEventListener('input', () => { touched = true; }, true);
 window.addEventListener('pageshow', e => {
   if (e.persisted) { refilled = true; location.reload(); }
@@ -147,7 +148,7 @@ document.querySelectorAll('[data-copy]').forEach(button => button.addEventListen
     button.after(box); box.select(); done = document.execCommand('copy'); box.remove(); button.focus();
   }
   label.setAttribute('role', 'status');
-  label.textContent = done ? 'Copied' : 'Could not copy. Select the text above.';
+  label.textContent = done ? 'Copied' : 'Could not copy. Select the text above and press Ctrl+C.';
   setTimeout(() => { label.textContent = before; }, 2500);
 }));
 
@@ -161,7 +162,7 @@ document.querySelectorAll('[data-filter]').forEach(input => {
     rows.forEach(r => { const text = [...r.cells].filter(c => !c.matches('.actions')).map(c => c.textContent).join(' ').toLowerCase(); r.hidden = !words.every(w => text.includes(w)); });
     const found = rows.filter(r => !r.hidden).length;
     table.closest('.card').hidden = !found;
-    bar.querySelector('[role=status]').textContent = !found ? 'Nothing found. Change the search.' : input.value.trim() ? `${found} of ${rows.length}` : '';
+    bar.querySelector('[role=status]').textContent = !found ? 'Nothing found. Check the spelling.' : input.value.trim() ? `${found} of ${rows.length}` : '';
   };
   input.addEventListener('input', find); addEventListener('pageshow', find);
 });
@@ -261,7 +262,7 @@ if (rates) {
   };
   const show = box => {
     const now = read(box.value), good = Number.isInteger(now) && now >= 1 && now <= 999999, text = box.nextElementSibling;
-    text.textContent = good ? note(now, +box.dataset.old) : 'Whole rupees only';
+    text.textContent = good ? note(now, +box.dataset.old) : 'Whole rupees only, like 2130';
     text.className = good && now !== +box.dataset.old ? 'changed' : '';
     box.parentElement.classList.toggle('bad', !good);
     box.setCustomValidity(good ? '' : 'A marked rate is not a whole number of rupees, like 2130 or 2,130.');
