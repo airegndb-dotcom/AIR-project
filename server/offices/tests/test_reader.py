@@ -1,5 +1,6 @@
 import contextlib
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -8,7 +9,7 @@ import time
 import tracemalloc
 import zipfile
 import zlib
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest import skipUnless
 from unittest.mock import patch
@@ -910,6 +911,21 @@ class MissingTamilReaderTests(SimpleTestCase):
             self.assertIn("SALE", text)
             self.assertIn("not installed", notes[-1])
         self.assertEqual(self.tries, 1)  # not a slow download for every scan
+
+    def test_only_the_command_downloads(self):
+        from rapidocr.utils.download_file import DownloadFile, DownloadFileInput
+
+        reader.load_engines()
+        with tempfile.TemporaryDirectory() as folder, patch("requests.get") as asked:
+            wanted = DownloadFileInput(
+                "https://reader.example.in/x", Path(folder) / "x", logging.getLogger()
+            )
+            with self.assertRaisesMessage(Exception, "manage.py get_reader"):
+                DownloadFile.run(wanted)
+        asked.assert_not_called()
+        with patch.object(reader, "load_engines", return_value={"tamil": 1}) as load:
+            call_command("get_reader", stdout=StringIO())
+        load.assert_called_once_with(download=True)
 
     def test_the_command_does_not_claim_success(self):
         with self.assertRaisesMessage(CommandError, "OSError: no internet"):
