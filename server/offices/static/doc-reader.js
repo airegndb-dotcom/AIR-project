@@ -157,7 +157,7 @@
     .replace(/(?<![\d/.,])\d{1,3}(?:,\d{2,3})*,\d{3}(?![\d/,])/g, number => number.replaceAll(',', ''))
     .replace(/(?<=\p{N})\s+(?=\p{N})/gu, '_')
     .replace(/(?<=[\p{L}\p{M}\p{N}])\s*([/,.–-])\s*(?=\p{N})/gu, (all, sign, at, whole) =>
-      sign !== '/' && !/\p{N}\p{L}*$/u.test(whole.slice(0, at)) ? '' : sign === '–' ? '-' : sign)
+      sign !== '/' && !/\p{N}[\p{L}\p{M}]*$/u.test(whole.slice(0, at)) ? '' : sign === '–' ? '-' : sign)
     .replace(/[^\p{L}\p{M}\p{N}/.,_-]|[/.,-](?!\p{N})/gu, '');
   const same = (a, b) => bare(a) === bare(b);
 

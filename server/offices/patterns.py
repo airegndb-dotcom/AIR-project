@@ -60,7 +60,7 @@ ACRE = rf"(?:acres?\b|ac\b\.?|ஏக்கர{TA_END})"
 CENT = rf"(?:cents?\b|cts?\b\.?|[சஸ]ெ?[னண]்(?:ட்)?ட{TA_END})"
 ARE = r"(?:ares\b|ஏர்(?:ஸ்|கள்)?)"
 SMALL_UNIT = (
-    r"(?:sq\.?\s*(?:ft|feet|yards?|yds?|mts?|m|met(?:re|er)s?)\b\.?|sft\b|s\.\s?ft\b\.?"
+    r"(?:sq\.?\s*(?:ft|feet|yards?|yds?|mts?|mtrs?|m|met(?:re|er)s?)\b\.?|sft\b|s\.\s?ft\b\.?"
     r"|square\s+(?:feet|yards?|met(?:re|er)s?)|grounds?\b(?!\s*floor)"
     # The old measures: 100 kuzhi are a maa, 20 maa a veli. "Ma" and "மா" have other meanings.
     r"|ku(?:zh|l)is?\b|maa\b|ma(?=\s*(?:,|&|and\b)?\s*\d[\d.,]*\s*ku(?:zh|l)i)|velis?\b"
@@ -89,6 +89,11 @@ AREA = (  # "2 grounds and 1200 sq.ft" is one extent
     rf"(?:{NOT_INSIDE}{HECTARES}\s*(?:{HECTARE}|{ARE})|{UNIT_FIRST}"
     rf"|{FIGURE}\s*{UNIT}(?:(?<!ft)(?<!ft\.)(?<!feet)(?<!அடி)(?<!ில்)"
     rf"\s*(?:,|&|and|மற்றும்)?\s*{FIGURE}\s*{SMALL_UNIT}){{0,2}})"
+)
+# Between an extent and the same one in another unit: "1500 sq.ft or 139.35 sq.m".
+SAME = re.compile(
+    r"(?i)\s*(?:[,(\[]?\s*(?:or|i\.?\s?e\.?|equal\s+to|equivalent\s+to|அதாவது|இதற்கு)[\s,=/(]"
+    r"|[=/(\[])[\s(]*"
 )
 # "2.52 acres, in this on the south 1.26 acres": then the second is what the deed is about.
 PART_SOLD = re.compile(r"(?i)\b(?:in\s+this|of\s+this|(?:out\s+)?of\s+which)\b|இதில்")
@@ -141,7 +146,7 @@ ONE = rf"(?:{SLASHED}|\d+\b(?!/)" + NOT_AN_AREA + PARTLY + ")"
 # After a comma, a number alone can be a door number: "Survey No. 45, 12, Main Road".
 SURVEYS = (
     rf"{ONE}(?:{JOIN}{NOT_A_SHARE}{ONE}|\s*,\s*{NOT_A_SHARE}{SLASHED}"
-    rf"|\s*,\s*{NOT_A_SHARE}{ONE}(?=(?:\s*,\s*\d{{1,5}}){{0,20}}\s*(?:&|and\b|மற்றும்)\s*\d))*"
+    rf"|\s*,\s*{NOT_A_SHARE}{ONE}(?=(?:\s*,\s*\d{{1,5}}){{0,20}}\s*(?:&|and\b|மற்றும்)\s*\d)(?:{JOIN}{SUBDIVISION})?)*"
 )
 # A number after a list of numbers that was not understood as a part of it. Whatever it is,
 # the person has to look. An extent, a share, a date, "2nd Street" and "30 feet road" are clear.
