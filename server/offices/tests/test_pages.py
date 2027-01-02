@@ -203,7 +203,7 @@ class PageTests(Base):
         advice = re.compile(
             r"\b(Enter|Choose|Check|check|Correct|Sign|Ask|ask|Give|Tick|Upload|Use|Type|Copy"
             r"|Shorten|Remove|Write|Split|Save|Scan|scan|Publish|Withdraw|Open|press|like"
-            r"|Try|start|Tell|tell|Confirm|confirm|different from)\b"
+            r"|Try|start|Tell|tell|confirm|different from)\b"
         )
         seen = 0
         for file in Path(__file__).parents[1].glob("*.py"):
