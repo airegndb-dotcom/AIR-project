@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load rates ui %}{% block title %}Building rates{% endblock %}
+{% block content %}<p class="back"><a href="{% url 'guide' %}">{% icon "arrow-left" %}Guide</a></p>
+<div class="bar"><div class="title"><h1>Building rates for {{ s|period }}</h1><p>{% if s.reference %}{{ s.reference }}. {% endif %}₹ per sq.ft., before depreciation.</p></div></div>
+{% if all|length > 1 %}<nav class="jump" aria-label="Periods">{% for x in all %}<a href="{% if x.pk %}{% url 'guide_rates_of' x.pk %}{% else %}{% url 'guide_rates' %}{% endif %}"{% if x.pk == s.pk %} aria-current="page"{% endif %}>{{ x|period }}</a>{% endfor %}</nav>{% endif %}
+{% include "_rates.html" %}{% endblock %}

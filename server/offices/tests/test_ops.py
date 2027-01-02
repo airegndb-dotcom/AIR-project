@@ -366,6 +366,7 @@ class LogTests(SimpleTestCase):
             "from django.test import Client\n"
             "print(Client().get('/login/', headers={'host': 'typed.example'}).status_code)\n"
             "logging.getLogger('axes').warning('Locking out')\n"
+            "logging.getLogger('anthropic').error('Quoted question')\n"
         )
         env = {k: v for k, v in os.environ.items() if not k.startswith("APP_")}
         done = subprocess.run(
@@ -379,6 +380,7 @@ class LogTests(SimpleTestCase):
             check=True,
         )
         self.assertIn("Broken", done.stderr)
+        self.assertNotIn("Quoted question", done.stderr)
         self.assertIn("ValueError", done.stderr)
         self.assertIn("Locking out", done.stderr)
         self.assertNotIn(SECRET, done.stderr)

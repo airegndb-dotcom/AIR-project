@@ -6,7 +6,8 @@ const { chromium } = require('playwright'), { spawn, execFileSync } = require('c
 const fs = require('fs'), os = require('os'), path = require('path');
 const server = path.join(__dirname, '..'), port = 8100 + process.pid % 800, site = `http://localhost:${port}`;
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-'));
-const env = { ...process.env, APP_DEV: '1', APP_DB_NAME: process.env.JOURNEY_DB || '', APP_DB_FILE: path.join(folder, 'test.sqlite3'), APP_SHEETS: path.join(folder, 'sheets'), PYTHONUNBUFFERED: '1' };
+const assistant = require('./assistant.js'), standIn = assistant.start(python, server, port + 1000);
+const env = { ...process.env, ...standIn.env, APP_DEV: '1', APP_DB_NAME: process.env.JOURNEY_DB || '', APP_DB_FILE: path.join(folder, 'test.sqlite3'), APP_SHEETS: path.join(folder, 'sheets'), PYTHONUNBUFFERED: '1' };
 const manage = (...args) => execFileSync(python, ['manage.py', ...args], { cwd: server, env, encoding: 'utf8' });
 let bad = 0;
 const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(seen))); };
@@ -967,6 +968,8 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     }
     ok('all nine tabs of the sheet fit at 390 px', tabs.length === 9 && !wideTabs.length, wideTabs);
 
+    await assistant.check({ ok, site, staff, officer, viewer, admin });
+
     // ---- Disabling a login ----
     await admin.page.goto(site + '/admin/'); await admin.page.click('table a:has-text("Demo Registrar Office")');
     const person = admin.page.locator('tr:has-text("Demo Viewer")');
@@ -981,7 +984,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
   } catch (error) {
     bad++; console.log('FAIL the journey stopped: ' + error.stack + '\n' + log.slice(-1500));
   } finally {
-    await browser.close(); app.kill(); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }); // Windows keeps files of a closing program
+    await browser.close(); app.kill(); standIn.stop(); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }); // Windows keeps files of a closing program
   }
   process.exit(bad ? 1 : 0);
 })();

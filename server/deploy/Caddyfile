@@ -20,3 +20,21 @@ lease.example.in {
 	# visitor sends. Do not add "trusted_proxies" unless another proxy is in front.
 	reverse_proxy 127.0.0.1:8000
 }
+
+# Only for the assistant (docs/HOSTING.md, step 11). The application itself can reach nothing
+# outside this computer. This lets it reach one address of one company, and nothing else.
+# Without these lines nothing leaves, also when an office is switched on.
+#http://127.0.0.1:8100 {
+#	bind 127.0.0.1
+#	@question {
+#		method POST
+#		path /v1/messages
+#	}
+#	handle @question {
+#		reverse_proxy https://api.anthropic.com {
+#			header_up Host api.anthropic.com
+#			header_up -X-Forwarded-*
+#		}
+#	}
+#	respond 403
+#}

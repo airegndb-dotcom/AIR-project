@@ -1,7 +1,19 @@
+from uuid import UUID
+
 from django.conf import settings
 from django.test import Client
+from django.urls import reverse
 
 from offices.models import DataMark
+
+
+def address(page, number=1):
+    """The address of an entry of urlpatterns, about the row with this number."""
+    if "<" not in str(page.pattern):
+        return reverse(page.name)
+    if "<uuid:" in str(page.pattern):
+        number = UUID(int=number % 2**128)
+    return reverse(page.name, args=[number])
 
 
 class PageClient(Client):

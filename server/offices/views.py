@@ -167,6 +167,10 @@ def page(request, items, size=25):
     return Paginator(items, size).get_page(request.GET.get("page"))
 
 
+# Left out where the history shows only the work.
+ROUTINE = ("Signed in", "Asked the assistant")
+
+
 # ---- Signing in ----
 
 
@@ -274,7 +278,7 @@ def dashboard(request):
     recent = HistoryEntry.objects.none()
     if request.user.is_officer:
         recent = HistoryEntry.objects.filter(office_id=request.user.office_id)
-        recent = recent.exclude(action="Signed in")  # often, and rarely of interest
+        recent = recent.exclude(action__in=ROUTINE)  # often, and rarely of interest
     return render(
         request,
         "dashboard.html",
@@ -595,7 +599,7 @@ def history(request):
         )
     action = typed_text(request.GET, "action")
     if action == "work":
-        entries = entries.exclude(action="Signed in")
+        entries = entries.exclude(action__in=ROUTINE)
     elif action:
         entries = entries.filter(action=action)
     first, last = day_of(request, "from"), day_of(request, "to")
@@ -1034,7 +1038,15 @@ def admin_office(request, pk):
         return render(request, "admin_login.html", {"person": user, "password": password})
     users = office.user_set.order_by("-is_active", "username")
     return render(
-        request, "admin_office.html", {"office": office, "users": users, "form": form}
+        request,
+        "admin_office.html",
+        {
+            "office": office,
+            "users": users,
+            "form": form,
+            "assistant": settings.ASSISTANT.ready,
+            "agreed": AGREED,
+        },
     )
 
 
@@ -1057,6 +1069,33 @@ def password_was_shown(request, pk):
     text = "The password is shown only once. Reset it again if it was lost."
     messages.info(request, text)
     return redirect("admin_office", pk=person.office_id)
+
+
+AGREED = (
+    "The office has agreed in writing that what its people ask the assistant, and what is "
+    "read to answer them, goes to the AI service outside the office."
+)
+
+
+@admin
+@button_only(lambda request, pk: redirect("admin_office", pk=pk))
+def admin_office_assistant(request, pk):
+    """Switching off always works. Switching on needs the agreement of the office."""
+    office = get_object_or_404(locked(Office), pk=pk)
+    on = request.POST.get("on") == "1"
+    if on and not settings.ASSISTANT.ready:
+        raise Http404
+    if on and request.POST.get("agreed") != "1":
+        messages.error(request, "Confirm first that the office has agreed in writing.")
+        return redirect("admin_office", pk=pk)
+    if office.chat_on != on:
+        office.chat_on = on
+        office.save(update_fields=["chat_on"])
+        word = "on" if on else "off"
+        detail = f"Confirmed: {AGREED}" if on else ""
+        record(request.user, f"Assistant switched {word}", detail=detail, office=office)
+        messages.success(request, f"The assistant is now {word} for {office.name}.")
+    return redirect("admin_office", pk=pk)
 
 
 @admin
