@@ -1086,7 +1086,8 @@ def admin_office_assistant(request, pk):
     if on and not settings.ASSISTANT.ready:
         raise Http404
     if on and request.POST.get("agreed") != "1":
-        messages.error(request, "Confirm first that the office has agreed in writing.")
+        text = "Ask the office to agree in writing first. Then tick the box."
+        messages.error(request, text)
         return redirect("admin_office", pk=pk)
     if office.chat_on != on:
         office.chat_on = on
