@@ -621,8 +621,9 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // A page shown by a button: Reload and Back open the office again, not an empty page.
     {
       const login = admin.page, info = () => login.textContent('main'), office = login.url();
-      await login.fill('#create-login [name=first_name]', 'Back Sample'); await login.fill('#create-login [name=username]', 'back.sample'); await login.click('#create-login button'); await login.waitForSelector('#temp-password');
-      await login.click('text="Done"'); await login.waitForURL(office); await login.click('tr:has-text("back.sample") >> text="Reset password"'); await login.click('#confirm-yes'); await login.waitForURL(/admin\/user/); await login.waitForSelector('#temp-password');
+      await login.fill('#create-login [name=first_name]', 'Back Sample'); await login.fill('#create-login [name=username]', 'back.sample'); await login.click('#create-login button'); await login.waitForSelector('#temp-password'); await login.waitForLoadState(); await login.reload();
+      ok('Reload after a login was created opens the office and says why', login.url() === office && /shown only once. Reset it again/.test(await info()), await info());
+      await login.click('tr:has-text("back.sample") >> text="Reset password"'); await login.click('#confirm-yes'); await login.waitForURL(/admin\/user/); await login.waitForSelector('#temp-password');
       await login.click('text="Done"'); await login.waitForURL(office); await login.goBack(); await login.waitForLoadState();
       ok('Back after a password was reset opens the office and says why', login.url() === office && /shown only once. Reset it again/.test(await info()), await info());
       await login.click('tr:has-text("back.sample") >> text="Reset password"'); await login.click('#confirm-yes'); await login.waitForSelector('#temp-password'); await login.waitForLoadState(); await login.reload();
@@ -635,7 +636,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     const boxes = admin.page.locator('#rates input[data-old]');
     ok('there is a box for each of the 135 rates', await boxes.count() === 135, await boxes.count());
     await boxes.nth(0).fill('12.5');
-    await boxes.nth(0).locator('..').locator('text="Whole rupees only"').waitFor().catch(() => {});
+    await boxes.nth(0).locator('..').locator('text="Whole rupees only, like 2130"').waitFor().catch(() => {});
     ok('a rate that is not whole is pointed out at once', /Whole rupees only/.test(await boxes.nth(0).locator('..').textContent()));
     await boxes.evaluateAll(all => all.forEach(b => { b.value = +b.dataset.old + 100; b.dispatchEvent(new Event('input', { bubbles: true })); }));
     const typing = await boxes.nth(0).locator('..').locator('small').first().textContent(), counted = await admin.page.textContent('#rate-count');
@@ -661,7 +662,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
 
     // The page reads the same as the server: offices/tests/test_amounts.py.
     const readAs = await boxes.nth(0).evaluate((box, all) => all.map(t => { box.value = t; box.dispatchEvent(new Event('input', { bubbles: true })); return box.nextElementSibling.textContent; }), ['2,230', '2,230/-', '₹ 2,230', 'Rs. 2230.00', '1,5', '1.00.000', '-2230', '2230.5', '2e3', '1 5', '']);
-    ok('the usual ways of writing are read, and nothing is guessed', readAs.slice(0, 4).every(t => /^\+₹ 100/.test(t)) && readAs.slice(4).every(t => t === 'Whole rupees only'), readAs);
+    ok('the usual ways of writing are read, and nothing is guessed', readAs.slice(0, 4).every(t => /^\+₹ 100/.test(t)) && readAs.slice(4).every(t => t === 'Whole rupees only, like 2130'), readAs);
     await pasteAt(0, '1,5\t2,230/-'); now = await values(); ok('nor in a pasted block', now[0] === '1,5' && now[1] === '2230', now);
     await pasteAt(0, was.slice(0, 3).join('\t') + '\n' + was.slice(3).join('\t'));
     const last = boxes.nth(32); await last.evaluate(box => { const d = new DataTransfer(); d.setData('text', box.value + '\t7\n8'); box.focus(); box.select(); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); });
@@ -806,7 +807,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     // A list on one page is searched while typing.
     for (let i = 0; i < 8; i++) { await admin.page.goto(site + '/admin/'); await admin.page.fill('[name=name]', 'Sample Office ' + i); await admin.page.click('text="Create office"'); await admin.page.waitForLoadState(); }
     await admin.page.goto(site + '/admin/'); await admin.page.fill('[data-filter]', 'zzzz');
-    ok('a search without a match says so', await admin.page.textContent('.filters [role=status]') === 'Nothing found. Change the search.' && !await admin.page.isVisible('#offices'));
+    ok('a search without a match says so', await admin.page.textContent('.filters [role=status]') === 'Nothing found. Check the spelling.' && !await admin.page.isVisible('#offices'));
     await admin.page.fill('[data-filter]', 'sample office 3');
     ok('and one with a match shows it', await admin.page.textContent('.filters [role=status]') === '1 of 9' && await admin.page.isVisible('#offices'), await admin.page.textContent('.filters [role=status]'));
     await officer.page.setViewportSize({ width: 1366, height: 768 }); await officer.sheet(); await officer.tab('target'); await officer.page.waitForTimeout(300);

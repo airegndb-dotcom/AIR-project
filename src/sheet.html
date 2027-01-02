@@ -108,7 +108,7 @@
   .card h3.sub{font-size:13px;color:var(--ink);margin:18px 0 8px;font-weight:700;}
   .card h3.sub:first-of-type{margin-top:0;}
 
-  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px;}
+  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-bottom:16px;}
   .stat{background:var(--navy-soft);border-radius:10px;padding:14px 16px;}
   .stat.amber{background:var(--amber-bg);}
   .stat .label{font-size:11.5px;color:var(--ink-soft);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;}
@@ -330,11 +330,11 @@
   footer.foot{margin-top:28px;font-size:11.5px;color:#5b6472;text-align:center;}
 
   @media (max-width:600px){
-    .kv{grid-template-columns:140px 1fr;}
+    .kv{grid-template-columns:minmax(0,140px) 1fr;}
   }
 
   /* ---- Input form ---- */
-  .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 18px;}
+  .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px 18px;}
   .field{display:flex;flex-direction:column;gap:5px;}
   .field[hidden]{display:none;}
   [hidden]{display:none !important;}
@@ -362,7 +362,7 @@
   .field select:focus{outline:none;border-color:var(--navy);background:#fff;}
   .field-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
 
-  .term-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px;}
+  .term-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:10px;margin-bottom:10px;}
   .term-box{background:var(--navy-soft);border-radius:8px;padding:10px 12px;text-align:center;}
   .term-box .term-label{font-size:11px;color:var(--ink-soft);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
   .term-box .term-value{font-size:19px;font-weight:700;font-family:var(--mono);color:var(--navy);}
@@ -434,7 +434,7 @@
   .dc-p-draft{background:var(--amber-bg);color:var(--amber);}
   .dc-p-pend{background:var(--navy-soft);color:var(--navy);}
   .dc-p-ret{background:#eee;color:#555;}
-  #docCheck .dc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 14px;}
+  #docCheck .dc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px 14px;}
   #docCheck .dc-full{grid-column:1/-1;}
   #docCheck .dc-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
   #docCheck .dc-hint{font-size:12px;color:var(--ink-soft);}
@@ -508,6 +508,8 @@
   #calc .cc-keys button.op{background:var(--navy-soft);color:var(--navy);}
   #calc .cc-keys button.eq{background:var(--navy);color:#fff;}
   #calc .cc-keys button.cl{color:#b42318;}
+  #calc #ccExpr[aria-invalid]{border-color:var(--red) !important;}
+  #calc #ccExpr[aria-invalid] ~ #ccRes{font-size:14px;color:var(--red);word-break:normal;overflow-wrap:anywhere;}
   #calc .cc-note{margin:8px 0 0;padding:8px 10px;border-radius:8px;font-size:13px;line-height:1.5;}
   #calc .cc-note.ok{background:#e7f6ec;color:#067647;}
   #calc .cc-note.bad{background:#fdecea;color:#b42318;font-weight:700;}
@@ -571,6 +573,11 @@
   .num-bad .final-view-table tfoot td:first-child::after{content:" (not complete)";color:var(--red);}
   .form-grid .field{justify-content:flex-end;}
   .form-grid + .note,.legend + .note{margin-top:12px;}
+  @media screen{
+  .tablewrap + .note{margin-top:12px;}
+  .final-view-table tfoot td{border-bottom:1px solid var(--line);}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none !important;}}
   .form-grid + .flow-tree{margin-top:20px;}
   .btn-reset{min-height:34px;color:var(--ink);}
   .btn-reset:hover{background-color:var(--navy-soft);}
@@ -652,7 +659,7 @@
   <button type="button" id="trBtn" aria-expanded="false" aria-controls="gtWrap">Translate</button>
   <div id="gtWrap" hidden><div id="gtAsk" role="group" aria-labelledby="gtText"><p id="gtText"><b>Load Google Translate?</b> It is a program from Google. It will be able to read everything on this page, including names and saved records, until the page is closed or loaded again.</p><button type="button" id="gtNo">Cancel</button> <button type="button" id="gtYes">Load Google Translate</button></div><div id="google_translate_element"></div><div id="gtMsg" style="font-size:12px;color:#666"></div></div>
 </div>
-<div class="wrap">
+<div class="wrap" role="main">
 
   <header class="top">
     <div>
@@ -817,7 +824,7 @@
       </div>
       <div class="tablewrap" style="margin-top:14px;">
         <table>
-          <thead><tr><th>Payment Type</th><th class="num">Amount</th><th></th></tr></thead>
+          <thead><tr><th>Payment Type</th><th class="num">Amount</th><th aria-label="Remove"></th></tr></thead>
           <tbody id="paymentsBody"></tbody>
           <tfoot>
             <tr class="total-row"><td colspan="2">Total (Lessee → Lessor, included in Grand Total)</td><td class="num" id="paymentsTotalOut">₹ 0</td></tr>
@@ -1664,11 +1671,11 @@
         <h2 style="margin-top:0">The Registration Act, 1908 <span style="font-weight:400;font-size:13px;color:var(--ink-soft)">&mdash; text not included in this copy</span></h2>
         <div class="act-bar">
           <input type="search" id="actSearch" placeholder="Search the Act and comments (e.g. compulsory registration, power of attorney)&hellip;">
-          <input id="actSec" inputmode="text" placeholder="Go to Section (e.g. 17, 22-A)" style="max-width:190px">
+          <input id="actSec" inputmode="text" placeholder="Go to Section (e.g. 17, 22-A)" style="width:250px">
           <input id="actPg" inputmode="numeric" placeholder="Go to page" style="max-width:120px">
           <button type="button" class="btn-reset" id="actAll">Show all</button>
         </div>
-        <div class="dc-hint" id="actInfo"></div>
+        <div class="dc-hint" id="actInfo" role="status"></div>
         <div class="dc-hint">Text was read from a scanned book (OCR), so a few words may be misread &mdash; check the printed Act for exact wording before relying on it.</div>
       </div>
       <div id="actBody"></div>
@@ -1680,7 +1687,7 @@
     <div class="cc-wrap">
       <div class="cc-box">
         <input id="ccExpr" aria-label="Amount or sum" inputmode="decimal" autocomplete="off" placeholder="0" spellcheck="false">
-        <div id="ccRes"></div>
+        <div id="ccRes" role="status"></div>
         <div id="ccTds" class="cc-note" hidden></div>
         <div class="cc-keys" id="ccKeys">
           <button class="cl" data-k="C">C</button><button data-k="B">&#9003;</button><button class="op" data-k="%">%</button><button class="op" data-k="/">&divide;</button>
@@ -1751,7 +1758,7 @@
     var c=$('feCross'),go=$('feGo'),r=window.__feRes||{},d=window.__dvGet?window.__dvGet():{pay:[],fees:[],due:[]};
     var ps=0,pr=0,has=false;(d.pay||[]).forEach(function(x){if(/Stamp Duty/i.test(x[0])){ps=num(x[1]);has=has||x[1]!=='';}if(/Registration Fee/i.test(x[0])){pr=num(x[1]);has=has||x[1]!=='';}});
     var errs=[],lines=[];
-    if(r.bad){c.hidden=false;c.style.borderColor='var(--red)';c.textContent=r.bad+' The stamp duty and registration fee are not worked out.';go.hidden=true;return;}
+    if(r.bad){c.hidden=false;c.style.borderColor='var(--red)';c.textContent=r.bad+' The stamp duty and registration fee are not worked out. Correct the marked boxes.';go.hidden=true;return;}
     if(!($('pvNature').value||'').trim()){c.hidden=false;c.style.borderColor='var(--navy)';c.innerHTML='Select the <b>Nature of document</b> to cross-check the stamp duty and registration fee.';go.hidden=true;return;}
     if(!r.v&&propOdd().length){c.hidden=false;c.style.borderColor='var(--red)';c.textContent=window.__num.say(propOdd())+' Check it in the pasted Property Details and enter the Value by hand.';go.hidden=true;return;}
     if(!r.v){c.hidden=false;c.style.borderColor='var(--navy)';c.innerHTML='Enter the <b>Value</b> (or paste the Property Details) so the stamp duty and registration fee can be calculated.';go.hidden=true;return;}
@@ -1825,16 +1832,16 @@
     var q=$('actSearch').value.trim();if(!q){showAll();return;}
     var terms=q.split(/\s+/).filter(Boolean),low=terms.map(function(t){return t.toLowerCase();});
     var hit=D.filter(function(p){var t=p.t.toLowerCase();return low.every(function(w){return t.indexOf(w)>=0;});});
-    render(hit,terms);info.textContent=hit.length?hit.length+' page(s) contain: '+q:'No page contains: '+q;
+    render(hit,terms);info.textContent=hit.length?hit.length+' page(s) contain: '+q:'Nothing found for \u201c'+q+'\u201d. Check the spelling, use fewer words or press Show all.';
   }
   function go(el){if(!el)return;el.scrollIntoView({behavior:'smooth',block:'start'});el.style.outline='2px solid var(--navy)';setTimeout(function(){el.style.outline='';},1600);}
   $('actSearch').addEventListener('input',search);
   $('actAll').onclick=showAll;
-  $('actPg').addEventListener('keydown',function(e){if(e.key!=='Enter')return;var n=parseInt(this.value);showAll();setTimeout(function(){go($('actp'+n));if(!$('actp'+n))info.textContent='Page '+n+' not found (1\u2013'+D.length+').';},30);});
+  $('actPg').addEventListener('keydown',function(e){if(e.key!=='Enter')return;var n=parseInt(this.value);showAll();setTimeout(function(){go($('actp'+n));if(!$('actp'+n))info.textContent='Page '+n+' not found. Enter a page from 1 to '+D.length+'.';},30);});
   $('actSec').addEventListener('keydown',function(e){
     if(e.key!=='Enter')return;var v=this.value.trim().toUpperCase().replace(/^S(EC(TION)?)?\.?\s*/,'');
     var p=D.filter(function(x){return (x.s||'').toUpperCase()===v;})[0];
-    showAll();setTimeout(function(){if(p)go($('actp'+p.p));else info.textContent='Section '+v+' not found in the page headings \u2014 try the search box.';},30);
+    showAll();setTimeout(function(){if(p)go($('actp'+p.p));else info.textContent='Section '+v+' not found in the page headings. Check the number or use the search box.';},30);
   });
   render(D);info.textContent=D.length+(D.length===1?' page':' pages')+'. Use the search box or jump to a section / page.';
   document.querySelectorAll('.act-sub button').forEach(function(b){b.addEventListener('click',function(){
@@ -1892,16 +1899,24 @@
   }
   function showTds(info){var n=$('ccTds');n.hidden=!info;if(info){n.className='cc-note '+info.cls;n.innerHTML=info.txt;}}
   function allVals(){var v=tape.map(function(x){return x.v;}),pd=pending();if(pd!==null)v.push(pd);return v;}
+  /* Not at once: “1,00” is only the first part of “1,00,000”. */
+  var late=0;
+  function wrong(on){
+    clearTimeout(late);
+    if(!on){ex.removeAttribute('aria-invalid');ex.removeAttribute('aria-describedby');return;}
+    ex.setAttribute('aria-invalid','true');ex.setAttribute('aria-describedby','ccRes');
+  }
   function refresh(){
     var pd=pending(),vals=allVals(),tot=sum(vals);
     var left=pd===null&&ex.value.trim();
-    $('ccRes').textContent=(vals.length?(tape.length||pd===null?'Total = ':'= ')+inr(tot):'')+(left?(vals.length?'. ':'')+'Not counted: \u201c'+left+'\u201d':'');
+    $('ccRes').textContent=(vals.length?(tape.length||pd===null?'Total = ':'= ')+inr(tot):'')+(left?(vals.length?'. ':'')+'Not counted: \u201c'+left+'\u201d':'');wrong(false);
+    if(left)late=setTimeout(function(){$('ccRes').textContent+='. Write it like 100000 or 1500+250.';wrong(true);},600);
     showTds(tdsInfo(vals));
     renderHist();
   }
   function commit(){
     var pd=pending();
-    if(pd===null){if(ex.value.trim())$('ccRes').textContent='Check the amount';return false;}
+    if(pd===null){if(ex.value.trim()){$('ccRes').textContent='Check the amount. Write it like 100000 or 1500+250.';wrong(true);}return false;}
     tape.push({e:ex.value.trim(),v:pd});ex.value='';refresh();return true;
   }
   function renderHist(){
@@ -1938,7 +1953,7 @@
   });
   $('ccSale').onclick=function(){
     var v=sum(allVals()),n=$('ccSd');
-    if(pending()===null&&ex.value.trim()){n.hidden=false;n.className='cc-note bad';n.textContent='Check the amount: \u201c'+ex.value.trim()+'\u201d cannot be read.';return;}
+    if(pending()===null&&ex.value.trim()){n.hidden=false;n.className='cc-note bad';n.textContent='Check the amount: \u201c'+ex.value.trim()+'\u201d cannot be read. Write it like 100000 or 1500+250.';return;}
     if(!(v>0)){n.hidden=false;n.className='cc-note bad';n.textContent='Enter the consideration amount first.';return;}
     v=Math.round(v);var st=Math.floor(v*7/100+1e-9),rg=Math.floor(v*2/100+1e-9);
     n.hidden=false;n.className='cc-note info';
@@ -2084,7 +2099,7 @@
     });
     if (payments.length === 0){
       var emptyRow = document.createElement('tr');
-      emptyRow.innerHTML = '<td colspan="3" style="color:#5b6472;">No payments added</td>';
+      emptyRow.innerHTML = '<td colspan="3" style="color:#5b6472;">No payments added. Choose a type and an amount above, then add it.</td>';
       body.appendChild(emptyRow);
     }
     document.getElementById('paymentsTotalOut').textContent = inr(forwardTotal);
@@ -2263,7 +2278,8 @@
     var dateProblem = leaseDateProblem();
     ['leaseDateNote', 'stampDateNote'].forEach(function(id){
       var dateNote = document.getElementById(id);
-      dateNote.textContent = dateProblem ? '⚠ ' + dateProblem : '';
+      // What to do is for the screen only. The Word report has the problem alone.
+      dateNote.textContent = dateProblem ? '⚠ ' + dateProblem + (val('inStartDate') && val('inEndDate') ? ' Correct the date.' : val('inStartDate') || val('inEndDate') ? ' Enter the date.' : ' Enter both dates.') : '';
       dateNote.hidden = !dateProblem;
       dateNote.classList.toggle('info', !val('inStartDate') && !val('inEndDate')); // red only when a date is wrong
     });
@@ -2769,7 +2785,7 @@
     var body = res.rows.map(function(r,i){
       var pct = (rVal(r.f)*100).toFixed(2).replace(/\.?0+$/,'')+'%';
       return '<tr><td class="num">'+(i+1)+'</td><td>'+r.rel+'</td><td>'+r.basis+'</td><td class="num"><b>'+rStr(r.f)+'</b>'+(r.note?'<div class="law-note">'+r.note+'</div>':'')+'</td><td class="num">'+pct+'</td>'+(pv?'<td class="num">₹ '+Math.round(pv*rVal(r.f)).toLocaleString('en-IN')+'</td>':'')+'</tr>';
-    }).join('') || '<tr><td colspan="'+(pv?6:5)+'" class="law-note" style="padding:10px">No heir in this class from the details entered.</td></tr>';
+    }).join('') || '<tr><td colspan="'+(pv?6:5)+'" class="law-note" style="padding:10px">No heir in this class from the details entered. Check the family members entered above.</td></tr>';
     out.innerHTML = '<div class="law-title">'+res.title+'</div><div class="law-flow">'+flow+'</div>'+
       '<table class="final-view-table"><thead><tr><th>#</th><th>Heir</th><th>Section / rule</th><th>Share</th><th>%</th>'+(pv?'<th>Amount</th>':'')+'</tr></thead><tbody>'+body+'</tbody>'+
       (res.rows.length?'<tfoot><tr><td colspan="3" style="text-align:right;font-weight:700">Total</td><td class="num" style="font-weight:700">'+rStr(total)+'</td><td class="num">'+(rVal(total)*100).toFixed(2).replace(/\.?0+$/,'')+'%</td>'+(pv?'<td></td>':'')+'</tr></tfoot>':'')+'</table>'+
@@ -2899,10 +2915,10 @@
     var purchaserDod = val('heirPurchaserDod');
     var purchaserLabel = q1 + (purchaserName ? ' — ' + purchaserName : '') + (purchaserDod ? ' (d. ' + formatDMY(purchaserDod) + ')' : '');
     el.innerHTML = '<div class="final-view-title">Final Legal Heirs of ' + gvEscapeHtml(purchaserLabel) + ' — Full View</div>'+
-      '<table class="final-view-table"><thead><tr><th>#</th><th>Relation</th><th>Status</th><th>Effective Heirs</th></tr></thead>'+
+      '<div class="tablewrap"><table class="final-view-table"><thead><tr><th>#</th><th>Relation</th><th>Status</th><th>Effective Heirs</th></tr></thead>'+
       '<tbody>' + rows.join('') + '</tbody>'+
       '<tfoot><tr><td colspan="3" style="text-align:right;font-weight:700;">Total</td><td class="num" style="font-weight:700;">' + total + '</td></tr></tfoot>'+
-      '</table>';
+      '</table></div>';
   }
 
   // Renders one son/daughter's chain (self-contained: re-rendering this does
@@ -2939,7 +2955,7 @@
             for (var w = 0; w < gen.heirs.wife; w++) chips.push('<span class="mini-chip" style="background:#6a4fb3">'+(spL === 'Husband' ? 'H' : spL === 'Wife' ? 'W' : 'Sp')+(gen.heirs.wife > 1 ? (w+1) : '')+'</span>');
             for (var i = 0; i < gen.heirs.sons; i++) chips.push('<span class="mini-chip" style="background:#1f3a5f">S'+(i+1)+'</span>');
             for (var j = 0; j < gen.heirs.daughters; j++) chips.push('<span class="mini-chip" style="background:#8a5a0c">D'+(j+1)+'</span>');
-            mini.innerHTML = chips.length ? '<div class="flow-stem" style="height:8px"></div><div class="mini-row">'+chips.join('')+'</div><div class="mini-lbl">'+chips.length+' legal heir'+(chips.length===1?'':'s')+'</div>' : '<div class="mini-lbl">No legal heirs entered</div>';
+            mini.innerHTML = chips.length ? '<div class="flow-stem" style="height:8px"></div><div class="mini-row">'+chips.join('')+'</div><div class="mini-lbl">'+chips.length+' legal heir'+(chips.length===1?'':'s')+'</div>' : '<div class="mini-lbl">No legal heirs entered. Enter them above.</div>';
           };
           drawMini();
           ed.addEventListener('input', function(e){
@@ -3706,7 +3722,7 @@
   }
   document.getElementById('pushToTargetBtn').addEventListener('click', function(){
     var bad = window.__num.say(dailyWrong());
-    if (bad){ var no = document.getElementById('pushToTargetNote'); no.hidden = false; no.textContent = 'Nothing was pushed. ' + bad; return; }
+    if (bad){ var no = document.getElementById('pushToTargetNote'); no.hidden = false; no.textContent = 'Nothing was pushed. ' + bad + ' Correct the marked boxes, then try again.'; return; }
     var over = notPushed(true);
     if (over && !confirm('Replace ' + over + ' figure' + (over === 1 ? '' : 's') + ' in the column “இம் மாதம்”?\n\nThe Daily Feed totals are different. They take the place of the figures that are there now.' + window.__forAll('They change'))) return;
     targetDocsRows.forEach(function(row, idx){ row.v2 = dailyCategoryTotal(dailyDocs, idx); });
@@ -3758,7 +3774,7 @@
   }
   document.getElementById('startNewMonthBtn').addEventListener('click', function(){
     var bad = window.__num.say(targetWrong());
-    if (bad){ var no = document.getElementById('startNewMonthNote'); no.hidden = false; no.textContent = 'The month was not closed. ' + bad; return; }
+    if (bad){ var no = document.getElementById('startNewMonthNote'); no.hidden = false; no.textContent = 'The month was not closed. ' + bad + ' Correct the marked boxes, then try again.'; return; }
     var my = getTargetPeriodMonthYear();
     if (!confirm('Close ' + MONTH_NAMES[my.month-1] + ' ' + my.year + ' and start the next month?\n\n“இம் மாதம்” is added to “சென்ற மாதம் முடிய”, and every day of the Daily Feed goes back to 0. This cannot be undone.' +
       (notPushed() ? '\n\nCAUTION: the Daily Feed totals are not the same as “இம் மாதம்”. Only “இம் மாதம்” is carried forward. To use the Daily Feed, press Cancel and then Push all totals to Target tab.' : '') + window.__forAll('It changes'))) return;
@@ -3858,7 +3874,7 @@
     }).join('');
 
     var withComposite = rows.filter(function(r){ return r[4] !== null && r[4] !== undefined; }).length;
-    document.getElementById('gvResultCount').textContent = rows.length.toLocaleString('en-IN') + ' of ' + guidelineData.length.toLocaleString('en-IN') + ' streets shown · Composite Value available for ' + withComposite.toLocaleString('en-IN') + ' of these';
+    document.getElementById('gvResultCount').textContent = !rows.length ? 'Nothing found. Check the spelling or choose All Areas.' : rows.length.toLocaleString('en-IN') + ' of ' + guidelineData.length.toLocaleString('en-IN') + ' streets shown · Composite Value available for ' + withComposite.toLocaleString('en-IN') + ' of these';
   }
 
   populateGvFilters();
@@ -3916,7 +3932,7 @@
       $d('dcBody').innerHTML = list.map(function(o){
         var r = o.r, s = dcStatus(r);
         return '<tr class="dc-row'+(o.i===cur?' dc-sel':'')+'" data-i="'+o.i+'"><td>'+(o.i+1)+'</td><td class="dc-tp"><button type="button" class="dc-open" title="View and edit">'+(dcEsc(r.tp)||'(new)')+'</button></td><td>'+dcEsc(r.nature)+'</td><td>'+dcEsc(r.village)+'</td><td>'+dcEsc([r.street,r.street2].filter(Boolean).join(' / '))+'</td><td>'+dcEsc([r.ts,r.sno].filter(Boolean).join(' \u00b7 '))+'</td><td>'+dcEsc(r.extent)+'</td><td>'+dcEsc(r.regno && !/draft|refus|porambol/i.test(r.regno) ? r.regno : '')+'</td><td><span class="dc-pill '+PILL[s]+'">'+s+'</span></td><td><div class="dc-rm">'+dcEsc(r.refusal||r.remark)+'</div></td></tr>';
-      }).join('') || '<tr><td colspan="10" class="dc-hint" style="padding:14px">'+(dcRows.length?'No documents match. Change the search or the filters above.':'No documents yet. Press + Add document.')+'</td></tr>';
+      }).join('') || '<tr><td colspan="10" class="dc-hint" style="padding:14px">'+(dcRows.length?'Nothing found. Check the spelling or change the filters above.':'No documents yet. Press + Add document.')+'</td></tr>';
       $d('dcCsv').disabled = !dcRows.length; $d('dcPrint').disabled = !list.length;
     }
     function setTitle(){ var r = dcRows[cur]; $d('dcEdTitle').textContent = 'Document ' + (r.tp || '(new)') + ' \u2014 ' + (cur+1) + ' of ' + dcRows.length; }
@@ -3999,7 +4015,7 @@
         return !q||[o.r.tp,o.r.nature,o.r.status,o.r.date].join(' ').toLowerCase().indexOf(q)>=0;});
       $('tkBody').innerHTML=rows.map(function(o,n){var r=o.r;
         if(open.has(r)){var d=open.get(r);return '<tr class="dc-sel"><td>'+(n+1)+'</td><td><input data-of="'+o.i+'" data-ed="tp" value="'+esc(d.tp)+'" style="width:100%"'+(d.err?' aria-invalid="true" aria-describedby="tkErr'+o.i+'"':'')+'>'+(d.err?'<small id="tkErr'+o.i+'" role="alert" style="display:block;color:var(--red);font-weight:600">'+esc(d.err)+'</small>':'')+'</td><td><input data-of="'+o.i+'" data-ed="nature" value="'+esc(d.nature)+'" style="width:100%"></td><td><input data-of="'+o.i+'" data-ed="status" value="'+esc(d.status)+'" style="width:100%"></td><td><input data-of="'+o.i+'" data-ed="date" value="'+esc(d.date)+'" style="width:100%"></td><td><input data-of="'+o.i+'" data-ed="remark" value="'+esc(d.remark||'')+'" style="width:100%"></td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-tksave="'+o.i+'">Save</button> <button type="button" class="btn-reset" data-tkcancel="'+o.i+'">Cancel</button> <button type="button" class="btn-remove" data-tkdel="'+o.i+'">Delete</button></td></tr>';}
-        return '<tr><td>'+(n+1)+'</td><td class="dc-tp">'+esc(r.tp)+'</td><td>'+esc(r.nature)+'</td><td>'+esc(r.status)+'</td><td>'+esc(r.date)+'</td><td><input data-tkrem="'+o.i+'" value="'+esc(r.remark||'')+'" placeholder="Remark" style="width:100%;min-width:120px;font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 6px"></td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-tkact="'+o.i+'" style="background:var(--navy);color:#fff;border-color:var(--navy)">Action</button> <button type="button" class="btn-reset" data-tkedit="'+o.i+'">Edit</button></td></tr>';}).join('')||'<tr><td colspan="7" class="dc-hint" style="padding:14px">'+(!list.length?'No tokens yet. Paste the token details above.':q||cv?'No tokens match. Change the search or the filter above.':'No tokens today. Press Show all for earlier ones.')+'</td></tr>';
+        return '<tr><td>'+(n+1)+'</td><td class="dc-tp">'+esc(r.tp)+'</td><td>'+esc(r.nature)+'</td><td>'+esc(r.status)+'</td><td>'+esc(r.date)+'</td><td><input data-tkrem="'+o.i+'" value="'+esc(r.remark||'')+'" placeholder="Remark" style="width:100%;min-width:120px;font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 6px"></td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-tkact="'+o.i+'" style="background:var(--navy);color:#fff;border-color:var(--navy)">Action</button> <button type="button" class="btn-reset" data-tkedit="'+o.i+'">Edit</button></td></tr>';}).join('')||'<tr><td colspan="7" class="dc-hint" style="padding:14px">'+(!list.length?'No tokens yet. Paste the token details above.':q||cv?'Nothing found. Check the spelling or change the filter above.':'No tokens today. Press Show all for earlier ones.')+'</td></tr>';
       ['tkCopy','tkClear','tkGen','tkRepPrint','tkRepCsv'].forEach(function(id){$(id).disabled=!list.length;});
       var days={};list.forEach(function(r){if(r.date)days[r.date]=1;});
       var dk=Object.keys(days).sort(function(a,b){return dkey(a)-dkey(b);}),cd=$('tkDay').value;
@@ -4012,7 +4028,7 @@
     }
     $('tkAdd').onclick=function(){
       var p=parse($('tkPaste').value),added=0,dup=0;
-      if(!p.length){$('tkMsg').textContent='No TP numbers found in the pasted text.';return;}
+      if(!p.length){$('tkMsg').textContent='No TP numbers found in the pasted text. A TP number looks like TP/61/2026. Copy the list again with these numbers.';return;}
       p.forEach(function(r){if(list.some(function(x){return x.tp===r.tp;})){dup++;}else{list.push(r);added++;}});
       save();$('tkPaste').value='';render();
       $('tkMsg').textContent=added+' token(s) added'+(dup?', '+dup+' already in the list':'')+'.';
@@ -4045,7 +4061,7 @@
     $('tkClear').onclick=function(){if(!list.length||!confirm('Clear all '+list.length+' tokens?'+window.__forAll('They are removed')))return;list=[];open.clear();save();render();$('tkMsg').textContent='';};
     $('tkCopy').onclick=function(){
       var t=list.map(function(r,i){return [i+1,r.tp,r.nature,r.status,r.date].map(window.__noFormula).join('\t');}).join('\n');
-      try{navigator.clipboard.writeText(t);$('tkMsg').textContent='List copied.';}catch(e){$('tkMsg').textContent='Copy not available here.';}
+      try{navigator.clipboard.writeText(t);$('tkMsg').textContent='List copied.';}catch(e){$('tkMsg').textContent='Copying is not possible here. Select the list and press Ctrl+C.';}
     };
     var MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
     function dkey(d){var m=/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(d||'');return m?new Date(+m[3],MON[m[2].toLowerCase()]||0,+m[1]).getTime():9e15;}
@@ -4069,7 +4085,7 @@
       $('tkReport').innerHTML=r.total?'<div style="font-weight:700;font-size:15px">Present less Document &mdash; Today Token Report</div><div class="dc-hint">Sub Registrar Office, Villivakkam &middot; '+r.total+' document'+(r.total===1?'':'s')+' &middot; '+r.days+' day'+(r.days===1?'':'s')+'</div>'+r.html:'<div class="dc-hint">No tokens for this selection.</div>';
     };
     $('tkRepPrint').onclick=function(){
-      var r=reportHtml(true);if(!r.total){$('tkMsg').textContent='No tokens to report.';return;}
+      var r=reportHtml(true);if(!r.total){$('tkMsg').textContent='No tokens to report. Add tokens above first.';return;}
       var area=document.getElementById('dcPrintArea');
       area.innerHTML='<h1>Present less Document \u2014 Today Token Report</h1><p>Sub Registrar Office, Villivakkam \u00b7 '+r.total+' document'+(r.total===1?'':'s')+'</p>'+r.html;
       document.body.classList.add('dc-printing');window.print();document.body.classList.remove('dc-printing');
@@ -4077,14 +4093,14 @@
     $('tkRepCsv').onclick=function(){
       var data=reportData(),out=[['Date','S.No','TP Number','Nature of Document','Remark']];
       data.forEach(function(g){g.rows.forEach(function(r,i){out.push([g.date,i+1,r.tp,r.nature,r.remark||'']);});});
-      if(out.length<2){$('tkMsg').textContent='No tokens to export.';return;}
+      if(out.length<2){$('tkMsg').textContent='No tokens to export. Add tokens above first.';return;}
       window.__csv('Today_Token_Report'+($('tkDay').value?'_'+$('tkDay').value:'')+'.csv',out);
     };
     /* A number that stays as it was is not checked: it may be an old one. */
     function wrongTp(r,v){
       v=(v||'').trim().toUpperCase();if(v&&v===r.tp.toUpperCase())return '';
       if(!TPRE.test(v))return 'Not saved. Enter the number like TP/100000001/2026.';
-      return list.some(function(x){return x!==r&&x.tp.toUpperCase()===v;})?'Not saved. '+v+' is already in the list.':'';
+      return list.some(function(x){return x!==r&&x.tp.toUpperCase()===v;})?'Not saved. '+v+' is already in the list. Enter another number.':'';
     }
     function put(r){var d=open.get(r);if(d)['tp','nature','status','date','remark'].forEach(function(k){r[k]=(d[k]||'').trim();});open.delete(r);}
     /* The page closes or opens again: what was typed is kept, but not half a number. */
@@ -4164,10 +4180,10 @@
       if(text.indexOf('\t')<0&&/\S {3,}\S/.test(text))text=text.split(/\r?\n/).map(function(l){return l.replace(/^ +| +$/g,'').replace(/ {3,}/g,function(m){return new Array(Math.max(1,Math.floor(m.length/4))+1).join('\t');});}).join('\n');
       var key=text.replace(/\s+/g,' ').trim();
       if(!key)return;
-      if(seen[key]){$('pvStatus').textContent='Already pasted \u2014 this same content was ignored.';return;}
+      if(seen[key]){$('pvStatus').textContent='Already pasted, so this was ignored. Paste the next details.';return;}
       var tpm=text.match(/TP\/\d+\/\d{4}/i);
       if(tpm&&(/Pre-?Registration|Step\s*\d+\s*for/i.test(text)||/^\s*\[?TP\/\d+\/\d{4}\]?\s*$/i.test(text))){
-        if(!window.__mayRename(tpm[0].toUpperCase())){$('pvStatus').textContent='Nothing was changed. New Entry still holds '+$('pvTp').value.trim()+'.';return false;}
+        if(!window.__mayRename(tpm[0].toUpperCase())){$('pvStatus').textContent='Nothing was changed. New Entry still holds '+$('pvTp').value.trim()+'. Save or clear that entry first.';return false;}
         $('pvTp').value=tpm[0].toUpperCase();
         var dm=text.match(/Step\s*\d+\s*for\s+(?:a\s+|an\s+)?(?:Deed\s+of\s+)?([A-Za-z][A-Za-z &\/-]*?)\s*[\[(]/i)||text.match(/Deed of ([A-Za-z ]+?)\s*[\[(]/i);
         if(dm){var nv=dm[1].trim(),opts=$('pvNature').options,hit='';for(var oi=0;oi<opts.length;oi++)if(opts[oi].value.toLowerCase()===nv.toLowerCase())hit=opts[oi].value;$('pvNature').value=hit||nv;}
@@ -4190,18 +4206,18 @@
       }
       if(/Executant Verification|Executant Name In Document|Name Matches/i.test(text)&&window.__evParse){var n4=window.__evParse(text);$('pvStatus').textContent='Added '+n4+' executant verification row(s).';show();return;}
       if(/Thumb Impression/i.test(text)&&window.__sgParse){var n3=window.__sgParse(text,FORCE[ctx]);$('pvStatus').textContent='Added '+n3+' presenter / signature row(s).';show();return;}
-      if((/Property Location/i.test(text)||(/Registration Village/i.test(text)&&/Guideline Village|Revenue District|Local Body/i.test(text)))&&window.__plParse){var npl=window.__plParse(text);$('pvStatus').textContent=npl>0?'Property location added.':(npl===0?'Already added \u2014 the same property location content is not repeated.':'Property location heading recognised \u2014 now paste the location details.');show();return;}
+      if((/Property Location/i.test(text)||(/Registration Village/i.test(text)&&/Guideline Village|Revenue District|Local Body/i.test(text)))&&window.__plParse){var npl=window.__plParse(text);$('pvStatus').textContent=npl>0?'Property location added.':(npl===0?'Already added \u2014 the same property location content is not repeated.':'Property location heading recognised. Now paste the location details.');show();return;}
       if(/EC Detail Link|Stard Date|Start Date - End Date/i.test(text)&&window.__ecParse){var nec=window.__ecParse(text);$('pvStatus').textContent=pvMsg(nec,'EC detail');show();return;}
       if(/FMB\s*\/\s*TSLR/i.test(text)&&window.__fmParse){var nfm=window.__fmParse(text);$('pvStatus').textContent=pvMsg(nfm,'FMB/TSLR sketch');show();return;}
       if(/Schedule Code/i.test(text)&&window.__paParse){var npa=window.__paParse(text);$('pvStatus').textContent=pvMsg(npa,'patta number');show();return;}
-      if(/Execution Date|duplicate copies presented|No\. of CD Copy/i.test(text)&&window.__odParse){var nod=window.__odParse(text);$('pvStatus').textContent=nod>0?'Other details added.':(nod===0?'Already added \u2014 the same other details content is not repeated.':'No other details found.');show();return;}
+      if(/Execution Date|duplicate copies presented|No\. of CD Copy/i.test(text)&&window.__odParse){var nod=window.__odParse(text);$('pvStatus').textContent=nod>0?'Other details added.':(nod===0?'Already added \u2014 the same other details content is not repeated.':'No other details found. Copy the whole table with its heading, then paste it again.');show();return;}
       if(/Previous Document/i.test(text)&&/Document Remarks|Section 47/i.test(text)&&window.__poParse){var npo=window.__poParse(text);$('pvStatus').textContent=pvMsg(npo,'previous document');show();return;}
       if(window.__pdIs&&window.__pdIs(text)){var npd=window.__pdParse(text);$('pvStatus').textContent=pvMsg(npd,'previous document');show();return;}
       if((/Supporting Details|Document For\b|Is document part of main/i.test(text)||(function(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=11&&/^\d{1,3}$/.test(k[0])&&k.some(function(x){return /^Uidai|Aadhaar|Voter|Passport|Driving/i.test(x);})&&!k.some(function(x){return /^[A-Z]{5}\d{4}[A-Z]$/.test(x);});})(text))&&window.__sdParse){var nsd=window.__sdParse(text);$('pvStatus').textContent=pvMsg(nsd,'supporting details');show();return;}
       if((/PAN Card|Form 60|Income Proof|Form 61A/i.test(text)||(function(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=8&&/^\d{1,3}$/.test(k[0])&&k.some(function(x){return /^[A-Z]{5}\d{4}[A-Z]$/.test(x);});})(text))&&window.__pnParse){var npn=window.__pnParse(text);$('pvStatus').textContent=pvMsg(npn,'PAN card');show();return;}
-      if(/Stamp Duty Payable|Registration Fee Payable|O?ther Fee Details|Amount to be paid in office|Remaining Stamp Duty|Remaining fee|Particulars\s*[\r\n\t]+\s*Amount/i.test(text)&&window.__dvParse){var ndv=window.__dvParse(text);$('pvStatus').textContent=ndv>0?'Document valuation details added.':(ndv===0?'Already added \u2014 the same document valuation content is not repeated.':'No valuation details found.');show();return;}
-      if(/Loan Details|Loan Amount as per/i.test(text)&&window.__lnParse){var nln=window.__lnParse(text);$('pvStatus').textContent=nln===-2?'Loan details apply to nature \u201cReceipt\u201d only \u2014 select Receipt first.':nln===-3?'Loan details added, but the loan amount cannot be read as a number. See Loan Details.':nln>0?'Loan details added.':(nln===0?'Already added \u2014 the same loan content is not repeated.':'No loan amount found.');show();return;}
-      if(/Linear Measurement|North Measurement|Computed Area/i.test(text)&&window.__lmParse){var nlm=window.__lmParse(text);$('pvStatus').textContent=nlm>0?'Linear measurement details added.':(nlm===0?'Already added \u2014 the same linear measurement content is not repeated.':'No linear measurement details found.');show();return;}
+      if(/Stamp Duty Payable|Registration Fee Payable|O?ther Fee Details|Amount to be paid in office|Remaining Stamp Duty|Remaining fee|Particulars\s*[\r\n\t]+\s*Amount/i.test(text)&&window.__dvParse){var ndv=window.__dvParse(text);$('pvStatus').textContent=ndv>0?'Document valuation details added.':(ndv===0?'Already added \u2014 the same document valuation content is not repeated.':'No valuation details found. Copy the whole table with its heading, then paste it again.');show();return;}
+      if(/Loan Details|Loan Amount as per/i.test(text)&&window.__lnParse){var nln=window.__lnParse(text);$('pvStatus').textContent=nln===-2?'Loan details apply to nature \u201cReceipt\u201d only \u2014 select Receipt first.':nln===-3?'Loan details added, but the loan amount cannot be read as a number. See Loan Details.':nln>0?'Loan details added.':(nln===0?'Already added \u2014 the same loan content is not repeated.':'No loan amount found. Copy the whole table with its heading, then paste it again.');show();return;}
+      if(/Linear Measurement|North Measurement|Computed Area/i.test(text)&&window.__lmParse){var nlm=window.__lmParse(text);$('pvStatus').textContent=nlm>0?'Linear measurement details added.':(nlm===0?'Already added \u2014 the same linear measurement content is not repeated.':'No linear measurement details found. Copy the whole table with its heading, then paste it again.');show();return;}
       if(/What is in the (North|South|East|West)/i.test(text)){
         var bt=text.split(/\r?\n/).map(function(x){return x.replace(/^"+|"+$/g,'').trim();}),cur=null,bo={};
         bt.forEach(function(x){var m=x.match(/^What is in the (North|South|East|West)\b/i);if(m){cur=m[1].toLowerCase().charAt(0);bo[cur]=[];return;}
@@ -4211,14 +4227,14 @@
         var bc=$('bnCard');if(bc)bc.hidden=false;
         $('pvStatus').textContent=ch?'Boundary details added (North, South, East, West).':'Already added \u2014 the same boundary content is not repeated.';show();return;
       }
-      if(/Tax Receipt No|Water Tax No|Electricity Board No|Party Defined Building Value/i.test(text)&&window.__bfParse){var nbf=window.__bfParse(text);$('pvStatus').textContent=nbf>0?'Building details added.':(nbf===0?'Already added \u2014 the same building content is not repeated.':'No building details found.');show();return;}
+      if(/Tax Receipt No|Water Tax No|Electricity Board No|Party Defined Building Value/i.test(text)&&window.__bfParse){var nbf=window.__bfParse(text);$('pvStatus').textContent=nbf>0?'Building details added.':(nbf===0?'Already added \u2014 the same building content is not repeated.':'No building details found. Copy the whole table with its heading, then paste it again.');show();return;}
       if(/Building Name|Building Age/i.test(text)&&window.__bdParse){var n2=window.__bdParse(text);$('pvStatus').textContent=pvMsg(n2,'building');show();return;}
       if(/Old Survey No|Pymash|Town Survey No/i.test(text)&&window.__nsParse){var n5=window.__nsParse(text);$('pvStatus').textContent='Added '+n5+' survey number row(s).';show();return;}
       if((/Survey Type|Total Survey Extent|Conveyed Survey Extent/i.test(text)||(function(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.replace(/^"+|"+$/g,'').trim();}).filter(Boolean);return k.length>=5&&/^\d{1,3}$/.test(k[0])&&/survey/i.test(k[1])&&k.filter(function(x){return /\bsq\.?\s*(ft|mt|m)\b/i.test(x);}).length>=2;})(text))&&window.__svParse){var n1=window.__svParse(text);$('pvStatus').textContent=pvMsg(n1,'survey');show();return;}
       function isPropRow(r){return r.length>=7&&/^\d{1,3}$/.test((r[0]||'').trim())&&r.some(function(c){return /\bsq\.?\s*(ft|mt|m)\b/i.test(c);})&&r.some(function(c){return /^\d{1,3}(,\d{2,3})+$/.test((c||'').trim());});}
       function pvMsg(n,label){var d=window.__pvDup||0;if(!n&&d)return 'Already added \u2014 the same '+label+' content is not repeated.';return 'Added '+n+' '+label+' row(s).'+(d?' ('+d+' duplicate row(s) skipped.)':'');}
       function isPropText(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=7&&/^\d{1,3}$/.test(k[0])&&/^[A-Za-z]/.test(k[1])&&k.some(function(x){return /\bsq\.?\s*(ft|mt|m)\b/i.test(x);});}
-      if((/Property Type|Conveyed Extent|Market Value/i.test(text)||parse(text).some(isPropRow)||isPropText(text))&&window.__prParse){var n0=window.__prParse(text,guessed);$('pvStatus').textContent=(n0||window.__pvDup)?pvMsg(n0,'property')+(window.__prOdd.length?' No readable Market Value in row '+window.__prOdd.join(', ')+'. Check that row.':''):/^\s*\d{1,3}\s+\S.*\d/m.test(text)?'No property row was added: its columns cannot be told apart. Copy the row from the portal page or from Excel.':'Property details heading recognised \u2014 now paste the property row.';show();return;}
+      if((/Property Type|Conveyed Extent|Market Value/i.test(text)||parse(text).some(isPropRow)||isPropText(text))&&window.__prParse){var n0=window.__prParse(text,guessed);$('pvStatus').textContent=(n0||window.__pvDup)?pvMsg(n0,'property')+(window.__prOdd.length?' No readable Market Value in row '+window.__prOdd.join(', ')+'. Check that row.':''):/^\s*\d{1,3}\s+\S.*\d/m.test(text)?'No property row was added: its columns cannot be told apart. Copy the row from the portal page or from Excel.':'Property details heading recognised. Now paste the property row.';show();return;}
       if(/Witness Type|Identification Type|Execution\/Identification Witness/i.test(text)&&window.__wtParse){var n=window.__wtParse(text);$('pvStatus').textContent=pvMsg(n,'witness');show();return;}
       function isRepText(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=5&&k.length<=7&&/^\d{1,3}$/.test(k[0])&&k.some(function(x,i){return i>=2&&/\b(power agent|general power|special power|representative|attorney|guardian|authori[sz]ed|signatory|agent|director|partner|trustee|manager)\b/i.test(x);})&&(/^[\d+\-\s]{8,}$/.test(k[k.length-1])||k.length===5);}
       if((/Representative Name|Representation By|GPA Details/i.test(text)||isRepText(text))&&window.__rpParse){var q=window.__rpParse(text);$('pvStatus').textContent=(q[0]+q[1]===0&&window.__pvDup)?pvMsg(0,'representative / GPA'):'Added '+q[0]+' representative row(s) and '+q[1]+' GPA row(s).'+(window.__pvDup?' ('+window.__pvDup+' duplicate row(s) skipped.)':'');show();return;}
@@ -4272,7 +4288,7 @@
       if(isRemark){window.__rmSet(text.replace(/\s*[\r\n\t]+\s*/g,' ').trim());$('pvStatus').textContent='Added property remark.';show();return;}
       if(np)cur=recs.length-1;
       if(nd&&window.__ddAdd)window.__ddAdd(docs);
-      $('pvStatus').textContent=(np||nd||pts.length)?('Added '+np+' patta row(s), '+nd+' document row(s) and '+pts.length+' party row(s)'+(pts.length?' to '+$('pvStage').selectedOptions[0].text.replace(/^\d\. /,''):'')+'.'):(delete seen[key],'Nothing recognised \u2014 check the pasted content.');
+      $('pvStatus').textContent=(np||nd||pts.length)?('Added '+np+' patta row(s), '+nd+' document row(s) and '+pts.length+' party row(s)'+(pts.length?' to '+$('pvStage').selectedOptions[0].text.replace(/^\d\. /,''):'')+'.'):(delete seen[key],'Nothing recognised. Copy the whole table with its heading, then paste it again.');
       show();
     }
     function go(){var t=$('pvPaste').value;$('pvPaste').value='';if(add(t)===false)$('pvPaste').value=t;}
@@ -4366,7 +4382,7 @@
       $('seCsv').disabled=$('seAll').disabled=!list.length;
       document.getElementById('dcSavedBtn').textContent='Saved Entries'+(list.length?' ('+list.length+')':'');
       if(!list.length){$('seBody').innerHTML='<p class="dc-hint" style="margin:0">No saved entries yet. Open <b>New Entry</b>, paste the details and press <b>Save entry</b>.</p>';return;}
-      $('seBody').innerHTML='<div class="dc-tw"><table class="pv-t"><thead><tr><th style="width:auto">#</th><th style="width:auto">TP No.</th><th style="width:auto">Nature</th><th style="width:auto">Saved</th><th style="width:auto">Document No.</th><th style="width:auto">Patta No.</th><th style="width:auto">T.S.No.</th><th style="width:auto">Parties</th><th style="width:auto"></th></tr></thead><tbody>'+
+      $('seBody').innerHTML='<div class="dc-tw"><table class="pv-t"><thead><tr><th style="width:auto">#</th><th style="width:auto">TP No.</th><th style="width:auto">Nature</th><th style="width:auto">Saved</th><th style="width:auto">Document No.</th><th style="width:auto">Patta No.</th><th style="width:auto">T.S.No.</th><th style="width:auto">Parties</th><th style="width:auto" aria-label="View or delete"></th></tr></thead><tbody>'+
         list.map(function(e,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(e.tp||'-')+'</td><td>'+esc(e.nature||'-')+'</td><td>'+esc(e.time)+'</td><td>'+esc(g(e.docs[0],1)||'-')+'</td><td>'+esc(g(e.patta[0],21)||'-')+'</td><td>'+esc(g(e.patta[0],2)||'-')+'</td><td>'+esc(e.parties.concat(e.partiesCl||[],e.partiesRp||[],e.partiesWt||[]).map(function(r){return g(r,1);}).join(', ')||'-')+'</td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-v="'+i+'">View</button> <button type="button" class="btn-reset" data-d="'+i+'">Delete</button></td></tr>';}).join('')+'</tbody></table></div>';
     }
     var refused='';function no(t){refused=t;$('pvStatus').textContent=t;}
@@ -4374,12 +4390,12 @@
     $('pvSave').onclick=function(){
       if($('pvPaste').value.trim()){no('Not saved yet: the box still holds text that is not in the entry. Press Show output to add it, or empty the box.');$('pvPaste').focus();return;}
       var pt=window.__pvGet(),dd=window.__ddGet(),pr=window.__ptGet(),pc=window.__ptGetCl(),pcr=window.__ptGetRp(),pcw=window.__ptGetWt(),ra=window.__raGet(),rg=window.__rpGet();
-      if(!pt.length&&!dd.length&&!pr.length&&!pc.length&&!pcr.length&&!pcw.length&&!ra.opt&&!rg.reps.length&&!rg.gpa.length&&!window.__wtGet().length&&!window.__prGet().length&&!window.__svGet().length&&!window.__bdGet().length&&!window.__plGet().length&&!window.__bfGet().length&&!window.__lmGet().length&&!(window.__lnGet().paste||window.__lnGet().amt)&&!window.__pnGet().length&&!window.__sdGet().length&&!window.__pdGet().length&&!window.__odGet().length&&!window.__dvAny()&&!window.__ecGet().length&&!window.__poGet().length&&!window.__paGet().length&&!window.__fmGet().length&&!window.__rmGet()&&!window.__sgGet().length&&!window.__evGet().length&&!window.__nsGet().length&&!Object.values(window.__bnGet()).join('').trim()){no('Nothing to save \u2014 paste the details first.');return;}
+      if(!pt.length&&!dd.length&&!pr.length&&!pc.length&&!pcr.length&&!pcw.length&&!ra.opt&&!rg.reps.length&&!rg.gpa.length&&!window.__wtGet().length&&!window.__prGet().length&&!window.__svGet().length&&!window.__bdGet().length&&!window.__plGet().length&&!window.__bfGet().length&&!window.__lmGet().length&&!(window.__lnGet().paste||window.__lnGet().amt)&&!window.__pnGet().length&&!window.__sdGet().length&&!window.__pdGet().length&&!window.__odGet().length&&!window.__dvAny()&&!window.__ecGet().length&&!window.__poGet().length&&!window.__paGet().length&&!window.__fmGet().length&&!window.__rmGet()&&!window.__sgGet().length&&!window.__evGet().length&&!window.__nsGet().length&&!Object.values(window.__bnGet()).join('').trim()){no('Nothing to save. Paste the details first.');return;}
       var tpv=$('pvTp').value.trim();
       if(!tpv){no('Enter the TP No. first \u2014 every entry starts with it.');$('pvTp').focus();return;}
       if(!$('pvNature').value.trim()){no('Select the Nature of document first.');$('pvNature').focus();return;}
       var bad=window.__num.boxes($('dcPattaPanel')).filter(function(x){return x.offsetParent;})[0];
-      if(bad){window.__num.mark();no('Not saved. '+window.__num.say(window.__num.list($('dcPattaPanel'))));bad.focus();return;}
+      if(bad){window.__num.mark();no('Not saved. '+window.__num.say(window.__num.list($('dcPattaPanel')))+' Correct the marked boxes, then press Save entry.');bad.focus();return;}
       var d=new Date();
       list.push({tp:tpv,nature:$('pvNature').value.trim(),time:two(d.getDate())+'-'+two(d.getMonth()+1)+'-'+d.getFullYear()+' '+two(d.getHours())+':'+two(d.getMinutes()),patta:pt,docs:dd,parties:pr,partiesCl:pc,partiesRp:pcr,partiesWt:pcw,auth:ra,reps:rg.reps,gpa:rg.gpa,wit:window.__wtGet(),prop:window.__prGet(),surv:window.__svGet(),bld:window.__bdGet(),loc:window.__plGet(),bform:window.__bfGet(),lmeas:window.__lmGet(),loan:window.__lnGet(),pan:window.__pnGet(),sdet:window.__sdGet(),prevdoc:window.__pdGet(),other:window.__odGet(),valu:window.__dvGet(),ecl:window.__ecGet(),prev2:window.__poGet(),pat:window.__paGet(),fmb:window.__fmGet(),remark:window.__rmGet(),sig:window.__sgGet(),ver:window.__evGet(),fee:window.__feGet(),ns:window.__nsGet(),bn:window.__bnGet()});
       persist();render();
@@ -4727,7 +4743,7 @@
       $('lnWords').innerHTML=(pasted?'Pasted \u2014 Loan Amount as per Registered Document: <b>'+(window.__num.wrong(pasted)?'':'\u20b9 ')+esc(seen(pasted))+'</b>':'')+(a?(pasted?' &nbsp;|&nbsp; ':'')+'Entered: <b>\u20b9 '+fmt(a)+'</b>':'');
       var c=$('lnCheck');$('lnGo').disabled=!a||window.__num.wrong(pasted);c.hidden=!(pasted||a);
       var bad=window.__num.wrong($('lnAmt').value);if(bad)c.hidden=false;
-      if(bad){c.style.borderColor='var(--red)';c.textContent='The amount entered cannot be read as a number, so it is not compared.';}
+      if(bad){c.style.borderColor='var(--red)';c.textContent='The amount entered cannot be read as a number, so it is not compared. Write it like 100000.';}
       else if(window.__num.wrong(pasted)){c.style.borderColor='var(--red)';c.textContent='The pasted loan amount \u201c'+window.__num.text(pasted)+'\u201d cannot be read as a number, so nothing is compared with it. Check the registered document and paste the amount again, written like 7,00,000.';}
       else if(ok){c.style.borderColor='var(--green)';c.innerHTML='<b style="color:var(--green)">\u2713 Checked \u2014 Loan Amount \u20b9 '+fmt(a)+' matches the registered document.</b>';}
       else if(pasted&&!a){c.style.borderColor='var(--red)';c.innerHTML='<b style="color:var(--red)">WARNING:</b> Check the Loan Amount with the registered document, enter the amount in the box above, then click <b>Proceed</b>.';}
@@ -5035,7 +5051,7 @@
       if(!o){r.innerHTML='Select the authority document.';$('raLifeWrap').hidden=true;return;}
       if(o==='br'||o==='cr'){$('raLifeWrap').hidden=true;r.innerHTML=$('raDate').value?(o==='br'?'Resolution dated ':'Dated ')+'<b>'+fd($('raDate').value)+'</b>.':'Enter the '+(o==='br'?'resolution date':'date')+'.';return;}
       if(d===null){r.innerHTML='Enter the date to check the 30-day rule.';$('raLifeWrap').hidden=true;return;}
-      if(d<0){r.innerHTML='<b style="color:var(--red)">The date is after the "check as on" date.</b>';$('raLifeWrap').hidden=true;return;}
+      if(d<0){r.innerHTML='<b style="color:var(--red)">The date is after the "check as on" date.</b> Correct one of them.';$('raLifeWrap').hidden=true;return;}
       if(d>30){r.innerHTML='<b style="color:var(--red)">Power given '+d+' days ago \u2014 more than 30 days: CHECK LIFE CERTIFICATE.</b>'+($('raLife').value?' Life certificate dated '+fd($('raLife').value)+'.':'');$('raLifeWrap').hidden=false;}
       else{r.innerHTML='<b style="color:var(--green)">Power given '+d+' day(s) ago \u2014 within 30 days, life certificate not required.</b>';$('raLifeWrap').hidden=true;}
     }
@@ -5187,7 +5203,7 @@
   document.getElementById('gtYes').onclick=function(){
     loaded=ask.hidden=true;msg.textContent='Loading translator (needs internet)\u2026';
     var sc=document.createElement('script');sc.src='https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
-    sc.onerror=function(){loaded=false;msg.textContent='Translator could not load. Check the internet connection.';};
+    sc.onerror=function(){loaded=false;msg.textContent='Translator could not load. Check the internet connection, then try again.';};
     document.head.appendChild(sc);
   };
 })();
@@ -5200,6 +5216,8 @@
   function txt(e){return e?e.textContent.replace(/\s+/g,' ').trim():'';}
   function v(i){return $(i).value.trim();}
   function given(i,t){var x=v(i);return window.__num.wrong(x)?'Not read: \u201c'+window.__num.text(x)+'\u201d':t;}
+  /* Only a reason that is written for people is shown. */
+  function why(e){return 'The report could not be created'+(e.plain?': '+e.message:'. Try again. If it happens again, tell your administrator.');}
   function rs(i){return given(i,inrRate(parseFloat(v(i))||0));}
   function dmy(s){var p=s.split('-');return p.length===3?p[2]+'-'+p[1]+'-'+p[0]:'Not entered';}
   function rows(id){return [].map.call($(id).rows,function(r){return [].map.call(r.cells,txt);});}
@@ -5210,7 +5228,7 @@
   var BAD=/NaN|Infinity|\u221e|undefined|\de[,+]/;
   function table(data,o){
     if(data.some(function(r){return r.some(function(c,k){return k&&(o.num||[]).indexOf(o.w.length-r.length+k)>-1&&BAD.test(c);});}))
-      throw new Error('a figure is too large or cannot be worked out. Check the numbers entered.');
+      throw Object.assign(new Error('a figure is too large or cannot be worked out. Check the numbers entered.'),{plain:true});
     var W=o.w.reduce(function(a,b){return a+b;},0);
     return '<w:tbl><w:tblPr><w:tblW w:w="'+W+'" w:type="dxa"/><w:tblBorders>'+
       ['top','left','bottom','right','insideH','insideV'].map(function(s){return '<w:'+s+' w:val="single" w:sz="4" w:space="0" w:color="BFC7D1"/>';}).join('')+
@@ -5321,14 +5339,14 @@
   function bullet(t){return '<w:p><w:pPr><w:spacing w:after="60"/><w:ind w:left="284" w:hanging="284"/></w:pPr>'+run('\u2022')+'<w:r><w:tab/></w:r>'+run(t)+'</w:p>';}
   function lead(t){return para(t).replace('<w:p>','<w:p><w:pPr><w:keepNext/></w:pPr>');}
   /* partial: a figure of this report could not be read, so its totals are named as not complete */
-  var api=window.__wordReport={para:para,lead:lead,table:table,bullet:bullet,save:save,END:END,partial:false};
+  var api=window.__wordReport={para:para,lead:lead,table:table,bullet:bullet,save:save,END:END,why:why,partial:false};
   $('lrGo').addEventListener('click',function(){
     try{
       calculate();
       api.partial=window.__num.list($('lease')).length>0;
       var pts=points(),name=save(body(pts),'Lease_Calculation_Report',v('lrRef'));
       $('lrMsg').textContent='Report created: '+name+(pts.length?'. '+pts.length+' point'+(pts.length>1?'s':'')+' to check, listed in the report.':'');
-    }catch(e){$('lrMsg').textContent='The report could not be created: '+e.message;}
+    }catch(e){$('lrMsg').textContent=why(e);}
   });
 })();
 </script>
@@ -5450,7 +5468,7 @@
       W.partial=window.__num.list($('heir')).length>0;
       var pts=checks(),name=W.save(body(pts),'Legal_Heir_Report',v('hrRef'));
       $('hrMsg').textContent='Report created: '+name+(pts.length?'. '+pts.length+' point'+(pts.length>1?'s':'')+' to check, listed in the report.':'');
-    }catch(e){$('hrMsg').textContent='The report could not be created: '+e.message;}
+    }catch(e){$('hrMsg').textContent=window.__wordReport.why(e);}
   });
 })();
 </script>
@@ -5495,7 +5513,7 @@
   function go(id,make){
     $(id+'Go').addEventListener('click',function(){
       try{$(id+'Msg').textContent='Report created: '+make();}
-      catch(e){$(id+'Msg').textContent='The report could not be created: '+e.message;}
+      catch(e){$(id+'Msg').textContent=W.why(e);}
     });
   }
   go('tr',function(){
@@ -5721,7 +5739,7 @@
       Object.keys(old).forEach(function(k){if(old[k]!==null)localStorage.setItem(k,old[k]);});
       if(oldUndo!==null)localStorage.setItem(UNDO,oldUndo);
       stopped=false;window.__svStop=false;
-      alert('Not enough browser storage. Nothing was changed.');return;
+      alert('Not enough browser storage. Nothing was changed. Download a backup, clear a tab you no longer need, then try again.');return;
     }
     try{sessionStorage.setItem(P+'done',JSON.stringify({tab:active(),text:done}));}catch(e){}
     location.reload();
@@ -5742,10 +5760,10 @@
   $('svFile').addEventListener('change',function(){
     var f=this.files[0];if(!f)return;
     var r=new FileReader();
-    r.onerror=function(){alert('The file could not be read. Nothing was changed.');};
+    r.onerror=function(){alert('The file could not be read. Nothing was changed. Choose it again.');};
     r.onload=function(){
       var b,o;
-      try{b=JSON.parse(r.result);o=check(b);}catch(e){alert('This is not a backup file from this sheet, or it is damaged. Nothing was changed.');return;}
+      try{b=JSON.parse(r.result);o=check(b);}catch(e){alert('This is not a backup file from this sheet, or it is damaged. Nothing was changed. Choose another backup file.');return;}
       var d=new Date(b.savedAt);
       if(!confirm('Restore the backup'+(isNaN(d)?'':' made on '+dmy(d)+' '+hhmm(d))+'?\n\nThe backup holds:\n'+describe(o)+'\n\nIt REPLACES everything now in this browser:\n'+describe(collect())+'\n\nYou can undo this for 24 hours.'))return;
       hold();replaceAll(o,'Undo restore','The backup was restored.');
@@ -5809,7 +5827,7 @@
   function unread(){
     var lease=window.__num.list($('lease'));
     [['lease',lease],['stampSlab',lease],['heir',window.__num.list($('heir'))],['target',targetWrong()]].forEach(function(x){
-      var box=$(x[0]).querySelector('.numLine'),t=x[1].length?'The figures are not complete. '+window.__num.say(x[1]):'';
+      var box=$(x[0]).querySelector('.numLine'),t=x[1].length?'The figures are not complete. '+window.__num.say(x[1])+' Correct the marked boxes'+(x[0]==='stampSlab'?' in Lease Calculation':'')+'.':'';
       if(!box){box=document.createElement('div');box.className='note numLine';box.setAttribute('role','status');box.hidden=true;$(x[0]).prepend(box);}
       if(box.textContent!==t)box.textContent=t;
       box.hidden=!t;$(x[0]).classList.toggle('num-bad',!!t&&x[0]!=='target'); /* Target names each sum itself */

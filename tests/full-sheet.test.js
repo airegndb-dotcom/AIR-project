@@ -64,7 +64,7 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
   ok('and its CSV and print are off', await p.isDisabled('#dcCsv') && await p.isDisabled('#dcPrint'));
   await p.evaluate(() => { window.__dcRows().push({ tp: 'TP/9/2026', nature: 'Sale', village: 'SAMPLE' }); window.__dcRefresh(); });
   ok('with a document they are on', await p.isEnabled('#dcCsv') && await p.isEnabled('#dcPrint'));
-  await p.fill('#dcWorkPanel input[type=search]', 'zzz'); ok('a search without a result says that', /No documents match/.test(await list()), await list());
+  await p.fill('#dcWorkPanel input[type=search]', 'zzz'); ok('a search without a result says that', /^Nothing found\. Check the spelling/.test(await list()), await list());
 
   // ---- Lease, heirs, target, calculator ----
   await p.tab('lease'); await p.click('#inMonthlyRent'); await p.evaluate(() => { const e = document.getElementById('inCarParking') || document.querySelector('#lease input[data-num]'); e.value = '0'; e.focus(); });

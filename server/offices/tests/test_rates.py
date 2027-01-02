@@ -577,7 +577,7 @@ class RateAdminTests(RateBase):
         self.edit(s, invented(1))
         self.publish(s)
         self.discard(s)
-        self.assertContains(self.withdraw(s, reason="Again"), "in use can be withdrawn")
+        self.assertContains(self.withdraw(s, reason="Again"), "nothing to withdraw")
         for change in (s.save, s.delete, lambda: s.withdraw(s.withdrawn_by, "Again")):
             with self.assertRaises(ValueError):
                 change()
@@ -588,7 +588,7 @@ class RateAdminTests(RateBase):
 
     def test_what_cannot_be_withdrawn(self):
         draft = self.draft()
-        self.assertContains(self.withdraw(draft), "in use can be withdrawn")
+        self.assertContains(self.withdraw(draft), "nothing to withdraw")
         with self.assertRaises(ValueError):
             draft.withdraw(draft.created_by, "x")
         page = self.client.get(reverse("rate_built_in"))

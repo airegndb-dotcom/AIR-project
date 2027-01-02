@@ -1,5 +1,6 @@
 """The pages around the work: overview, filters, messages and error pages."""
 
+import ast
 import re
 import uuid
 from datetime import timedelta
@@ -10,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from offices import sheetstore
-from offices.models import HistoryEntry, LeaseCase, SheetItem, User
+from offices.models import HistoryEntry, LeaseCase, Office, SheetItem, User
 
 from .test_access import FORM, Base
 
@@ -144,9 +145,106 @@ class PageTests(Base):
         reply = self.client.post(url, {"name": self.a.name})
         words = "There is already an office with this name."
         self.assertContains(reply, words, count=1)
-        for name in (self.a.name.upper(), f" {self.a.name.lower()} "):
+        wide = "  ".join(self.a.name.split())
+        for name in (self.a.name.upper(), f" {self.a.name.lower()} ", wide):
             self.assertContains(self.client.post(url, {"name": name}), words, count=1)
+        # An office from before this rule can have two spaces in its name.
+        Office.objects.create(name="North  Office")
+        reply = self.client.post(url, {"name": " north office "})
+        self.assertContains(reply, words, count=1)
+        self.client.post(url, {"name": " South   Office "})
+        self.assertTrue(Office.objects.filter(name="South Office").exists())
         self.a.full_clean()  # its own name is no clash
+
+    def test_names_of_offices_and_people(self):
+        """Said by the server: what is missing, and a name that is too long is not cut."""
+        self.sign_in("boss")
+        home = reverse("admin_home")
+        office = reverse("admin_office", args=[self.a.pk])
+        login = {"first_name": "New", "username": "new.name", "role": "staff"}
+        for url, sent, name, longest in (
+            (home, {}, "name", 120),
+            (office, login, "first_name", 150),
+            (office, login, "username", 150),
+        ):
+            with self.subTest(name=name):
+                page = self.client.get(url).content.decode()
+                box = re.search(rf'<input[^>]*name="{name}"[^>]*>', page)[0]
+                self.assertNotIn("maxlength", box)
+                for text, words in (
+                    ("", "Enter "),
+                    ("n" * (longest + 1), f"This is longer than {longest} characters."),
+                ):
+                    reply = self.client.post(url, sent | {name: text})
+                    problems = reply.context["form"].errors[name]
+                    self.assertEqual(len(problems), 1, problems)
+                    self.assertIn(words, problems[0])
+        self.assertFalse(User.objects.filter(username="new.name").exists())
+
+    def test_reload_after_a_new_login_says_why_the_password_is_gone(self):
+        self.sign_in("boss")
+        url = reverse("admin_office", args=[self.a.pk])
+        login = {"first_name": "New", "username": "new.name", "role": "staff"}
+        page = self.client.post(url, login).content.decode()
+        address = re.search(r'data-address="([^"]+)"', page)[1]  # app.js opens this one
+        reply = self.client.get(address, follow=True)
+        self.assertEqual(reply.redirect_chain[-1][0], url)
+        self.assertContains(reply, "shown only once. Reset it again if it was lost.")
+
+    def test_messages_say_what_to_do(self):
+        """Every refusal in the code, except those that name nothing to be done."""
+        fine = (
+            "cannot be deleted",
+            "cannot be changed",
+            "can be changed",
+            "cannot be withdrawn or discarded now",  # these four are for programmers
+            "nothing to withdraw",
+        )
+        advice = re.compile(
+            r"\b(Enter|Choose|Check|check|Correct|Sign|Ask|ask|Give|Tick|Upload|Use|Type|Copy"
+            r"|Shorten|Remove|Write|Split|Save|Scan|scan|Publish|Withdraw|Open|press|like"
+            r"|Try|start|Tell|tell|confirm|different from)\b"
+        )
+        seen = 0
+        for file in Path(__file__).parents[1].glob("*.py"):
+            tree = ast.parse(file.read_text(encoding="utf-8"))
+            for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call)):
+                called = ast.unparse(call.func)
+                if called not in ("ReadError", "ValidationError", "messages.error"):
+                    continue
+                parts = [n for a in call.args for n in ast.walk(a)]
+                text = "".join(
+                    n.value
+                    for n in parts
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                )
+                if " " not in text or any(words in text for words in fine):
+                    continue
+                seen += 1
+                with self.subTest(file=file.name, text=text):
+                    self.assertRegex(text, advice)
+        self.assertGreater(seen, 15)
+
+    def test_the_history_of_administrators_has_its_own_words(self):
+        self.sign_in("boss")
+        page = self.client.get(reverse("history"))
+        self.assertContains(page, "<h1>History of administrators</h1>")
+        self.assertNotContains(page, "action or number")
+        self.sign_in("officer")
+        self.assertContains(self.client.get(reverse("history")), "<h1>History</h1>")
+
+    def test_a_wrong_old_password_is_named_like_its_box(self):
+        new = {"new_password1": "another-Pass-77", "new_password2": "another-Pass-77"}
+        for first in (True, False):
+            User.objects.filter(username="staff").update(must_change_password=first)
+            self.sign_in("staff")
+            sent = new | {"old_password": "wrong"}
+            form = self.client.post(reverse("password_change"), sent).context["form"]
+            word = "temporary" if first else "current"
+            self.assertEqual(
+                form.errors["old_password"],
+                [f"The {word} password is not right. Type it again."],
+            )
 
     def test_weak_password_is_explained_at_the_first_box(self):
         self.sign_in("staff")

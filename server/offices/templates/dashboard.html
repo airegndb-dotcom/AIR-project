@@ -19,5 +19,5 @@
 </div>
 {% if user.is_officer %}<section class="card scroll"><h2>Recent history</h2>
 {% if recent %}<table class="list log"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>{% for h in recent %}<tr><td class="nowrap" data-label="When">{{ h.at|date:"d-m-Y H:i" }}</td><td data-label="Who">{{ h.who }}</td><td data-label="What"><b>{{ h.action }}</b></td><td class="detail" data-label="Details">{% if h.case %}<a href="{% url 'case_detail' h.case_id %}">{{ h.case.number }}</a> {% endif %}{{ h.detail|truncatechars:120 }}</td></tr>{% endfor %}</table>
-<p class="more"><a href="{% url 'history' %}">See the whole history</a></p>{% else %}<p class="hint">Nothing yet.</p>{% endif %}</section>{% endif %}
+<p class="more"><a href="{% url 'history' %}">See the whole history</a></p>{% else %}<p class="hint">Nothing yet. Saved work and approvals will be listed here.</p>{% endif %}</section>{% endif %}
 {% endblock %}
