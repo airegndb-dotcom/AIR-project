@@ -30,7 +30,7 @@ const OLD = '16.08.2025 to 15.08.2026', NEW = '16.08.2026 to 15.08.2027', REF = 
   let { f } = await open();
   const plain = await fill(f, '1', '2026-01-15'), late = await fill(f, '1', '2026-09-01');
   ok('offline: built-in rates and their period', plain.rate === '₹ 2,380.00' && plain.period === OLD && !plain.note && plain.basis === 'Valuation as per Common Schedule of Plinth Area Rates, TNPWD Proc. No. HDO(B)/65325/2001 dt. 07.08.2025, for the period ' + OLD, plain);
-  ok('offline: a later date keeps them, with the warning', late.rate === plain.rate && late.note === '⚠ The date of inspection (01-09-2026) is outside the rate period ' + OLD + '. The building rates may be out of date.', late);
+  ok('offline: a later date keeps them, with the warning', late.rate === plain.rate && late.note === '⚠ The date of inspection (01-09-2026) is outside the rate period ' + OLD + '. The building rates may be out of date. Check the date. If it is right, ask your administrator, or whoever gave you this sheet, for the new rates before you use the value.', late);
   await f.click('#saveBtn');
   ok('offline: a saved entry has nothing new in it', !('rates' in await f.evaluate(() => entries[0])));
   const saved = await f.evaluate(() => entries[0]);

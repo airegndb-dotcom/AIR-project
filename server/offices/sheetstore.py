@@ -60,7 +60,11 @@ FRAME_STORE = (
 
 
 UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")  # PostgreSQL refuses these
-TOO_LARGE = "This is too large to save."
+TOO_LARGE = "This is too large to save. Shorten it."
+NOT_CLEAR = (
+    "This entry could not be understood. Check what you typed. "
+    "If it is right, tell your administrator."
+)
 
 
 class Locked(Exception):
@@ -110,13 +114,13 @@ def _rows(data, *names):
     for name in names:
         rows = data.get(name)
         if not isinstance(rows, list) or not all(isinstance(r, dict | list) for r in rows):
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
 
 
 def _text(row, name):
     value = row.get(name)
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("This entry could not be understood.")
+        raise ValueError(NOT_CLEAR)
     return value.strip()
 
 
@@ -127,27 +131,27 @@ def _clean(area, data):
         raise ValueError(TOO_LARGE)
     if area not in LISTS:
         if not isinstance(data, str):
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
         return CODE.sub("＆", data), SHARED.get(area, "")
     if not isinstance(data, dict):
-        raise ValueError("This entry could not be understood.")
+        raise ValueError(NOT_CLEAR)
     if area == INSPECTION:
         data = _plain(data)
         title = _text(data, "docFull")
         _rows(data, "rows")
         texts = [data.get(n) or "" for n in ("date", "village", "street", "doc", "cls")]
         if not all(isinstance(v, str) for v in texts):
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
     elif area == RECORD:
         title = _text(data, "title")
         if data.get("tab") not in TABS or set(data) != {"tab", "title", "text"}:
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
         try:
             saved = json.loads(_text(data, "text"))
         except ValueError:
-            raise ValueError("This entry could not be understood.") from None
+            raise ValueError(NOT_CLEAR) from None
         if not isinstance(saved, dict) or not isinstance(saved.get("d"), dict):
-            raise ValueError("This entry could not be understood.")
+            raise ValueError(NOT_CLEAR)
         # The tab is JSON inside a text, which can hide such characters once more.
         if storable(saved) != saved:
             data["text"] = json.dumps(storable(saved), ensure_ascii=False)
@@ -164,7 +168,7 @@ def parse(body):
     try:
         return _parse(body)
     except RecursionError:
-        raise ValueError("This entry could not be understood.") from None
+        raise ValueError(NOT_CLEAR) from None
 
 
 def _parse(body):
@@ -181,7 +185,7 @@ def _parse(body):
             raise ValueError
         more = {"restored": sent.get("restored") is True, "prev": sent.get("prev")}
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
-        raise ValueError("This entry could not be understood.") from None
+        raise ValueError(NOT_CLEAR) from None
     if data is None:
         return {"area": area, "key": key, "version": version} | more
     data, title = _clean(area, data)
@@ -219,7 +223,7 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
     # The item is locked too, so an approval at the same moment is never undone.
     Office.objects.select_for_update(no_key=True).get(pk=user.office_id)
     if area not in LISTS and key != single_key(user, area):
-        raise ValueError("This entry could not be understood.")
+        raise ValueError(NOT_CLEAR)
     items = SheetItem.objects.select_for_update().filter(office_id=user.office_id)
     item = items.filter(key=key).first()
     if item is None:
@@ -253,7 +257,7 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         _log(user, item, "Saved in the sheet")
         return {"version": item.version}, 200
     if item.area != area or item.owner_id not in (None, user.pk):
-        raise ValueError("This entry could not be understood.")
+        raise ValueError(NOT_CLEAR)
     unchanged = data == (None if item.deleted else item.data)
     # An earlier text of the page may still be on its way. A new version keeps that one out.
     if unchanged and (not prev or item.status == item.APPROVED):

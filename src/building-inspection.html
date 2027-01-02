@@ -106,6 +106,7 @@ input.ro{background:#f3f5f8;color:#1a2b49;font-weight:700}
 .report{display:none}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:6px;font-size:14px;box-shadow:0 4px 14px rgba(27,51,80,.25);opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @page{size:A4;margin:12mm}
 @media print{
   body{background:#fff}
@@ -225,7 +226,7 @@ body.bi-locked #biLogin{display:flex}
 <button type="submit">Login</button><div class="m" id="biMsg"></div></form></div>
 <div id="biBar" hidden><b>User: Officer</b><button id="biOut" type="button">Log out</button></div>
 
-<div class="wrap">
+<div class="wrap" role="main">
 <header>
   <div>
     <h1>Building Inspection</h1>
@@ -261,7 +262,7 @@ body.bi-locked #biLogin{display:flex}
   <table id="ckItems">
     <thead><tr>
       <th>Description</th><th>Building type</th><th>Class</th><th>Area (sq.ft)</th><th>Age (yrs)</th>
-      <th style="text-align:right">Rate / sq.ft</th><th style="text-align:right">Depreciated rate</th><th style="text-align:right">Value (₹)</th><th class="noprint"></th>
+      <th style="text-align:right">Rate / sq.ft</th><th style="text-align:right">Depreciated rate</th><th style="text-align:right">Value (₹)</th><th class="noprint" aria-label="Remove"></th>
     </tr></thead>
     <tbody></tbody>
   </table>
@@ -288,7 +289,7 @@ body.bi-locked #biLogin{display:flex}
   <h2>Saved entries</h2>
   <div class="tbl-wrap">
   <table id="entries">
-    <thead><tr><th>Document no.</th><th>Date</th><th>Village</th><th>Street</th><th style="text-align:right">Extent</th><th style="text-align:right">Built-up area</th><th style="text-align:right">Land value (₹)</th><th style="text-align:right">Building value (₹)</th><th style="text-align:right">Total (₹)</th><th style="text-align:right">Compounding fee (₹)</th><th></th></tr></thead>
+    <thead><tr><th>Document no.</th><th>Date</th><th>Village</th><th>Street</th><th style="text-align:right">Extent</th><th style="text-align:right">Built-up area</th><th style="text-align:right">Land value (₹)</th><th style="text-align:right">Building value (₹)</th><th style="text-align:right">Total (₹)</th><th style="text-align:right">Compounding fee (₹)</th><th aria-label="Open or delete"></th></tr></thead>
     <tbody></tbody>
   </table>
   </div>
@@ -360,7 +361,7 @@ body.bi-locked #biLogin{display:flex}
   <table id="items">
     <thead><tr>
       <th>Description</th><th>Building type</th><th>Class</th><th>Area (sq.ft)</th><th>Age (yrs)</th>
-      <th style="text-align:right">Rate / sq.ft</th><th style="text-align:right">Depreciated rate</th><th style="text-align:right">Value (₹)</th><th class="noprint"></th>
+      <th style="text-align:right">Rate / sq.ft</th><th style="text-align:right">Depreciated rate</th><th style="text-align:right">Value (₹)</th><th class="noprint" aria-label="Remove"></th>
     </tr></thead>
     <tbody></tbody>
   </table>
@@ -550,12 +551,12 @@ function update(){
   $("#t_words").textContent="Rupees "+words(S.total)+" Only";
   const SH=shareVals(S);
   $("#sh_frac").textContent=SH.h.txt;$("#sh_land").textContent="₹ "+inr(SH.land,0);$("#sh_sland").textContent="₹ "+inr(S.land,0);$("#sh_sbldg").textContent="₹ "+inr(S.bldg,0);$("#sh_bldg").textContent="₹ "+inr(SH.bldg,0);$("#sh_total").textContent="₹ "+inr(SH.total,0);
-  $("#shareNote").textContent=SH.h.ok?"":"Share: numerator must not exceed denominator.";
+  $("#shareNote").textContent=SH.h.ok?"":"Share: the top figure must not be more than the bottom one. Correct it.";
   const N=natureCalc(S.total);
   $("#n_name").textContent=N.name;$("#n_sp").textContent=N.sp;$("#n_rp").textContent=N.rp;
   $("#n_stamp").textContent="₹ "+inr(N.stamp,0);$("#n_reg").textContent="₹ "+inr(N.reg,0);$("#n_sum").textContent="₹ "+inr(N.sum,0);
   $("#deficit").innerHTML=deficitHTML(S);
-  const rn=ratePeriodNote();$("#rateNote").hidden=!rn;$("#rateNote").textContent=rn?"⚠ "+rn:"";
+  const rn=ratePeriodNote();$("#rateNote").hidden=!rn;$("#rateNote").textContent=rn?"⚠ "+rn+rateAdvice():"";
   if(rateKept){
     const b=document.createElement("button");b.type="button";b.id="rateNew";b.className="lnk";
     b.textContent="Use the rates for "+ratePeriod(rateFor($("#f_date").value));b.onclick=()=>{newRates();update();};
@@ -587,6 +588,11 @@ function ratePeriodNote(){
   if(rateKept)return`This entry was saved with the building rates for ${per.join(" to ")}. Its date of inspection (${d.split("-").reverse().join("-")}) now has other rates.`;
   return d&&per.length===2&&(d<iso(per[0])||d>iso(per[1]))?`The date of inspection (${d.split("-").reverse().join("-")}) is outside the rate period ${per.join(" to ")}. The building rates may be out of date.`:"";
 }
+/* What to do about it. For the screen only: the Word report has the note alone. */
+function rateAdvice(){
+  if(!$("#f_date").value)return" Enter the date.";
+  return rateKept?"":" Check the date. If it is right, ask your administrator, or whoever gave you this sheet, for the new rates before you use the value.";
+}
 function warnHTML(S){
   const f=lowFlags(S),w=[];
   if(f.land)w.push(`As per document land value is less than as per calculation by ₹ ${inr(S.land-S.dl,0)}`);
@@ -595,7 +601,7 @@ function warnHTML(S){
 }
 function cmpTable(S){
   const f=lowFlags(S),c=x=>x?' class="low"':"";
-  return warnHTML(S)+`<table class="cmp"><thead><tr><th></th><th>As per calculation (₹)</th><th>As per document (₹)</th></tr></thead><tbody>
+  return warnHTML(S)+`<table class="cmp"><thead><tr><th aria-label="Value"></th><th>As per calculation (₹)</th><th>As per document (₹)</th></tr></thead><tbody>
     <tr><td>Land value</td><td>${inr(S.land,0)}</td><td${c(f.land)}>${inr(S.dl,0)}</td></tr>
     <tr><td>Building value</td><td>${inr(S.bldg,0)}</td><td${c(f.bldg)}>${inr(S.db,0)}</td></tr>
     <tr class="tot"><td>Total</td><td>${inr(S.total,0)}</td><td${c(f.tot)}>${inr(S.doc,0)}</td></tr></tbody></table>`;
@@ -622,7 +628,7 @@ function deficitHTML(S){
 /* Land + building summary */
 /* boxes of a tab that cannot be read: its figures are then not complete, and the document is not compared */
 function unread(tab){
-  const pane=$("#tab-"+tab),t=__num.say(__num.list(pane));let line=pane.querySelector(".num-line");
+  const pane=$("#tab-"+tab),bad=__num.say(__num.list(pane)),t=bad&&bad+" Correct the marked boxes.";let line=pane.querySelector(".num-line");
   if(!line){line=document.createElement("p");line.className="num-line";line.setAttribute("role","status");pane.querySelector(".total").before(line);}
   if(line.textContent!==t)line.textContent=t;
   line.hidden=!t;pane.classList.toggle("num-bad",!!t);return t;
@@ -743,7 +749,7 @@ function buildReport(){
   <div class="words">${S.bad?"Not complete: ":""}Land value ₹ ${inr(S.land,0)} + Building value ₹ ${inr(S.bldg,0)} = <b>₹ ${inr(S.total,0)}</b> (Rupees ${words(S.total)} Only)</div>
   ${S.hasDoc?`<h3 class="rh" style="margin-top:14px">Valuation check</h3>
   ${warnHTML(S)}
-  <table class="chk"><tr><th></th><th class="n">As per calculation (₹)</th><th class="n">As per document (₹)</th></tr>
+  <table class="chk"><tr><th aria-label="Value"></th><th class="n">As per calculation (₹)</th><th class="n">As per document (₹)</th></tr>
   <tr><td>Land value</td><td class="n">${inr(S.land,0)}</td><td class="n${lowFlags(S).land?" low":""}">${inr(S.dl,0)}</td></tr>
   <tr><td>Building value</td><td class="n">${inr(S.bldg,0)}</td><td class="n${lowFlags(S).bldg?" low":""}">${inr(S.db,0)}</td></tr>
   <tr><td><b>Total</b></td><td class="n"><b>${inr(S.total,0)}</b></td><td class="n${lowFlags(S).tot?" low":""}"><b>${inr(S.doc,0)}</b></td></tr></table>
@@ -821,7 +827,7 @@ function searchStreets(){
   const list=$("#streetList"),q=norm($("#f_street").value.split(" | ")[0]),all=villageStreets();
   streetHits=all.filter(x=>norm(x[1]).includes(q)).sort((a,b)=>(norm(b[1]).startsWith(q))-(norm(a[1]).startsWith(q))||a[1].localeCompare(b[1])).slice(0,60);
   streetAct=streetHits.length?0:-1;
-  list.innerHTML=streetHits.length?streetHits.map((x,i)=>`<li role="option" data-i="${i}"${i===streetAct?' class="act"':""}><b>${esc(x[1])}</b><span>${$("#f_village").value?"":GV.V[x[0]]+" · "}₹ ${inr(x[2],0)}/sq.ft · ${GV.C[x[3]]}</span></li>`).join(""):'<li class="none">No matching street</li>';
+  list.innerHTML=streetHits.length?streetHits.map((x,i)=>`<li role="option" data-i="${i}"${i===streetAct?' class="act"':""}><b>${esc(x[1])}</b><span>${$("#f_village").value?"":GV.V[x[0]]+" · "}₹ ${inr(x[2],0)}/sq.ft · ${GV.C[x[3]]}</span></li>`).join(""):'<li class="none">No matching street. Check the spelling, or enter the guideline value yourself.</li>';
   list.hidden=false;$("#f_street").setAttribute("aria-expanded","true");
 }
 function closeStreets(){$("#streetList").hidden=true;$("#f_street").setAttribute("aria-expanded","false");}
@@ -924,7 +930,7 @@ $("#saveBtn").onclick=()=>{
     if(confirm("Printed / saved as PDF ("+ttl+")?\n\nOK = clear this entry and start a new one.\nCancel = keep this entry on screen.")){
       doReset();msg.textContent=m;const d=$("#f_doc");if(d)d.focus();
     }
-  }catch(err){msg.innerHTML=`<span class="warn">Could not save: ${esc(err.message)}</span>`;}
+  }catch(err){msg.innerHTML=`<span class="warn">Not saved. Try again. If it happens again, tell your administrator.</span>`;}
 };
 
 $("#entries tbody").addEventListener("click",ev=>{
@@ -1043,7 +1049,7 @@ rows=[newRow()];render();showDoc();renderEntries();
     if(lowB)w.push(`As per document building value is less than as per calculation by ₹ ${inr(tV-db,0)}`);
     const cl=x=>x?' class="low"':"";
     c.innerHTML=(w.length?`<div class="warnbox"><b>⚠ Warning:</b> ${w.join("<br>")}</div>`:"")+
-      `<table class="cmp"><thead><tr><th></th><th>As per calculation (₹)</th><th>As per document (₹)</th></tr></thead><tbody>
+      `<table class="cmp"><thead><tr><th aria-label="Value"></th><th>As per calculation (₹)</th><th>As per document (₹)</th></tr></thead><tbody>
       <tr><td>Land value</td><td>${inr(land,0)}</td><td${cl(lowL)}>${inr(dl,0)}</td></tr>
       <tr><td>Building value</td><td>${inr(tV,0)}</td><td${cl(lowB)}>${inr(db,0)}</td></tr>
       <tr class="tot"><td>Total</td><td>${inr(tot,0)}</td><td${cl(dl+db<tot)}>${inr(dl+db,0)}</td></tr></tbody></table>`+
@@ -1164,7 +1170,7 @@ document.addEventListener("keydown",e=>{
   document.getElementById("biForm").addEventListener("submit",e=>{
     e.preventDefault();
     if(document.getElementById("biPass").value===P){document.getElementById("biMsg").textContent="";document.getElementById("biPass").value="";ok();}
-    else document.getElementById("biMsg").textContent="Wrong password.";
+    else document.getElementById("biMsg").textContent="Wrong password. Type it again.";
   });
   outBtn.addEventListener("click",()=>{try{sessionStorage.removeItem(K);}catch(e){}out.hidden=true;b.classList.add("bi-locked");});
 })();
@@ -1191,7 +1197,7 @@ document.addEventListener("keydown",e=>{
       if(j!==last){if(sig(o)===base)localStorage.removeItem(K);else localStorage.setItem(K,JSON.stringify({v:1,d:o}));last=j;}
       if(cj!==ckLast){if(ckSig()===ckBase)localStorage.removeItem(CK);else localStorage.setItem(CK,JSON.stringify({v:1,d:c}));ckLast=cj;}
     }
-    catch(e){$("#saveMsg").textContent="The browser could not keep this unfinished form.";}
+    catch(e){$("#saveMsg").textContent="The browser could not keep this unfinished form. Press Save & Print before you close the sheet.";}
   };
   try{
     const s=JSON.parse(localStorage.getItem(K)||"null");
@@ -1274,7 +1280,7 @@ document.addEventListener("keydown",e=>{
     try{
       const W=window.parent.__wordReport;W.partial=!!summary().bad;const o=body(W),n=W.save(o.b,"Building_Inspection_Report",docFull());
       msg.textContent=`Word report created: ${n}`+(o.pts.length?`. ${o.pts.length} point${o.pts.length>1?"s":""} to check, listed in the report.`:"");
-    }catch(e){msg.textContent="The Word report could not be created: "+e.message;}
+    }catch(e){msg.textContent=window.parent.__wordReport.why(e);}
   };
 })();
 </script>
