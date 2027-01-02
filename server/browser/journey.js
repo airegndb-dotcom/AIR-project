@@ -676,7 +676,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       ok('after signing in again it is saved, and the own lost save is no clash', /Saved on the server/.test(await me.state()), await me.state());
 
       // Two windows of one person. The older one is closed right after typing.
-      const newer = await login('staff'); await newer.page.close(); newer.page = await me.context.newPage();
+      const newer = await login('staff'); await newer.page.waitForURL(/sheet/); await newer.page.close(); newer.page = await me.context.newPage();
       await newer.sheet(); await newer.tab('lease'); await newer.type('lrLessor', 'From the newer window'); await newer.saved();
       await me.type('lrLessor', 'From the older window');
       ok('closing the older window right after typing asks first', await me.asksToClose(), me.asked);

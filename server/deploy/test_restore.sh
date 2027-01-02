@@ -105,7 +105,7 @@ $manage migrate -v0
 $manage create_admin admin >/dev/null
 sql() { as_postgres psql -XAtq -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
 newest() { find "$T/backups" -name 'office-*.dump' | sort | tail -n 1; }
-sql airoffice "INSERT INTO offices_office (name, active) VALUES ('Before', true)"
+sql airoffice "INSERT INTO offices_office (name, active, chat_on) VALUES ('Before', true, false)"
 sql airoffice "INSERT INTO django_session VALUES ('open', '', now() + interval '1 hour')"
 $manage backup "$T/backups"
 GOOD=$(newest)
@@ -197,7 +197,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [("offices", "$(basename "$last" .py)")]
-    operations = [migrations.RunSQL("INSERT INTO offices_office (name, active) VALUES ('Secret Name', NULL)")]
+    operations = [migrations.RunSQL("INSERT INTO offices_office (name, active, chat_on) VALUES ('Secret Name', NULL, false)")]
 END
 fails "migrate stops" "$GOOD" After
 expect "migrate stops: the kind of error is shown" "$(grep -c '^django.db.utils.IntegrityError$' "$T/out")" 1
