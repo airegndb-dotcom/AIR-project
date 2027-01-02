@@ -15,7 +15,7 @@
   #gtAsk{width:min(320px,75vw);line-height:1.45}#gtAsk p{margin:0 0 8px}
   #a11yBar #gtAsk button{color:var(--navy);border-color:var(--navy);margin-bottom:4px}#a11yBar #gtYes:hover{background:#eef3fa}#a11yBar #gtNo{background:var(--navy);color:#fff}
   body.mainOnly .wrap>header.top,body.mainOnly .wrap>nav.tabs{display:none}
-  @media print{#a11yBar,#gtWrap{display:none !important}}
+  @media print{#a11yBar,#gtWrap,.sr{display:none !important}}
   .law-box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px;background:#fbfcfe}
   .law-flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px}
   .law-step{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-size:12.5px;color:#555}
@@ -618,7 +618,10 @@
     nav:is(.tabs,.subtabs,.act-sub)::after{right:0;margin-left:-42px;background:linear-gradient(to right,transparent,var(--bg) 70%);}
     nav.moreLeft::before,nav.moreRight::after{opacity:1;}
   }
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;} th:has(>.sr){position:relative;}
   @media (max-width:640px){
+    /* With large letters there is little room, but two buttons still fit beside each other. */
+    .bigText :is(#svBar,.dc-actions,.dc-filters,.rollover-bar,#targetEditView>div)>:is(.btn-reset,.btn-remove){flex:1 1 calc(50% - 8px);min-width:0;padding:6px 4px !important;white-space:normal;}
     .wrap{padding:16px 12px 48px;}
     .card{padding:16px 14px;}
     /* A phone zooms the page in when a field has smaller letters than this. */
@@ -659,7 +662,7 @@
   <button type="button" id="trBtn" aria-expanded="false" aria-controls="gtWrap">Translate</button>
   <div id="gtWrap" hidden><div id="gtAsk" role="group" aria-labelledby="gtText"><p id="gtText"><b>Load Google Translate?</b> It is a program from Google. It will be able to read everything on this page, including names and saved records, until the page is closed or loaded again.</p><button type="button" id="gtNo">Cancel</button> <button type="button" id="gtYes">Load Google Translate</button></div><div id="google_translate_element"></div><div id="gtMsg" style="font-size:12px;color:#666"></div></div>
 </div>
-<div class="wrap" role="main">
+<div class="wrap">
 
   <header class="top">
     <div>
@@ -694,6 +697,7 @@
     <button class="tab-btn" data-tab="acts">Acts</button>
     <button class="tab-btn" data-tab="calc">Calculator</button>
   </nav>
+  <div role="main">
 
   <!-- ============ LEASE CALCULATION ============ -->
   <section class="tabpanel" id="lease">
@@ -824,7 +828,7 @@
       </div>
       <div class="tablewrap" style="margin-top:14px;">
         <table>
-          <thead><tr><th>Payment Type</th><th class="num">Amount</th><th aria-label="Remove"></th></tr></thead>
+          <thead><tr><th>Payment Type</th><th class="num">Amount</th><th><span class="sr">Remove</span></th></tr></thead>
           <tbody id="paymentsBody"></tbody>
           <tfoot>
             <tr class="total-row"><td colspan="2">Total (Lessee → Lessor, included in Grand Total)</td><td class="num" id="paymentsTotalOut">₹ 0</td></tr>
@@ -1706,6 +1710,7 @@
   </section>
 
   <footer class="foot">The results change at once when you change an input.</footer>
+  </div>
 </div>
 
 <script id="numberBox">
@@ -1776,7 +1781,7 @@
     else if(fok){c.style.borderColor='var(--green)';c.innerHTML='<b style="color:var(--green)">\u2713 Verified \u2014 stamp duty and registration fee are correct.</b><br>'+lines.join('<br>');go.hidden=true;}
     else{c.style.borderColor='var(--green)';c.innerHTML='<b style="color:var(--green)">\u2713 Correct \u2014 matches the Document Valuation.</b><br>'+lines.join('<br>')+'<br>Click <b>Proceed</b> for the next step.';go.hidden=false;}
   }
-  $('feGo').onclick=function(){fok=true;cross();var n=$('vuHead');if(n)n.scrollIntoView({behavior:'smooth',block:'start'});};
+  $('feGo').onclick=function(){fok=true;cross();var n=$('vuHead');if(n)n.scrollIntoView({behavior:window.__glide(),block:'start'});};
   ['feSp','feRp','feVal'].forEach(function(id){$(id).addEventListener('input',function(){manual[id==='feSp'?'sp':id==='feRp'?'rp':'val']=true;calc();});});
   ['feRel','feShare','feSn','feSd'].forEach(function(id){$(id).addEventListener(id==='feSn'||id==='feSd'?'input':'change',function(){sync();});});
   $('pvNature').addEventListener('change',function(){manual.val=manual.val;sync();});
@@ -1834,10 +1839,10 @@
     var hit=D.filter(function(p){var t=p.t.toLowerCase();return low.every(function(w){return t.indexOf(w)>=0;});});
     render(hit,terms);info.textContent=hit.length?hit.length+' page(s) contain: '+q:'Nothing found for \u201c'+q+'\u201d. Check the spelling, use fewer words or press Show all.';
   }
-  function go(el){if(!el)return;el.scrollIntoView({behavior:'smooth',block:'start'});el.style.outline='2px solid var(--navy)';setTimeout(function(){el.style.outline='';},1600);}
+  function go(el){if(!el)return;el.scrollIntoView({behavior:window.__glide(),block:'start'});el.style.outline='2px solid var(--navy)';setTimeout(function(){el.style.outline='';},1600);}
   $('actSearch').addEventListener('input',search);
   $('actAll').onclick=showAll;
-  $('actPg').addEventListener('keydown',function(e){if(e.key!=='Enter')return;var n=parseInt(this.value);showAll();setTimeout(function(){go($('actp'+n));if(!$('actp'+n))info.textContent='Page '+n+' not found. Enter a page from 1 to '+D.length+'.';},30);});
+  $('actPg').addEventListener('keydown',function(e){if(e.key!=='Enter')return;var n=/^\s*\d+\s*$/.test(this.value)?+this.value:this.value.trim();showAll();setTimeout(function(){go($('actp'+n));if(!$('actp'+n))info.textContent='Page '+n+' not found. Enter a page from 1 to '+D.length+'.';},30);});
   $('actSec').addEventListener('keydown',function(e){
     if(e.key!=='Enter')return;var v=this.value.trim().toUpperCase().replace(/^S(EC(TION)?)?\.?\s*/,'');
     var p=D.filter(function(x){return (x.s||'').toUpperCase()===v;})[0];
@@ -1974,6 +1979,8 @@
 <script>
   // ---- Tabs ----
   // Added to a question when the lists are shared on the office server
+  /* Nothing glides for a person who asked the device for less motion. */
+  window.__glide=function(){return matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth';};
   window.__forAll=function(what){return document.getElementById('srvData')?'\n\n'+what+' for your whole office.':'';};
   /* For cells that go to Excel. It takes one that starts with one of these signs for a formula, so ' is
      put before it. Plain numbers such as -5 or +91 stay as they are. */
@@ -3942,7 +3949,7 @@
       document.querySelectorAll('#dcEditor [data-f]').forEach(function(el){ el.value = r[el.dataset.f] || ''; });
     }
     function refresh(){ renderStats(); renderTable(); }
-    function openRow(i){ cur = i; renderEditor(); renderTable(); $d('dcEditor').scrollIntoView({behavior:'smooth',block:'nearest'}); }
+    function openRow(i){ cur = i; renderEditor(); renderTable(); $d('dcEditor').scrollIntoView({behavior:window.__glide(),block:'nearest'}); }
     $d('dcBody').addEventListener('click', function(e){ var tr = e.target.closest('tr.dc-row'); if (tr) openRow(+tr.dataset.i); });
     document.querySelectorAll('#dcEditor [data-f]').forEach(function(el){
       el.addEventListener('input', function(){
@@ -4382,7 +4389,7 @@
       $('seCsv').disabled=$('seAll').disabled=!list.length;
       document.getElementById('dcSavedBtn').textContent='Saved Entries'+(list.length?' ('+list.length+')':'');
       if(!list.length){$('seBody').innerHTML='<p class="dc-hint" style="margin:0">No saved entries yet. Open <b>New Entry</b>, paste the details and press <b>Save entry</b>.</p>';return;}
-      $('seBody').innerHTML='<div class="dc-tw"><table class="pv-t"><thead><tr><th style="width:auto">#</th><th style="width:auto">TP No.</th><th style="width:auto">Nature</th><th style="width:auto">Saved</th><th style="width:auto">Document No.</th><th style="width:auto">Patta No.</th><th style="width:auto">T.S.No.</th><th style="width:auto">Parties</th><th style="width:auto" aria-label="View or delete"></th></tr></thead><tbody>'+
+      $('seBody').innerHTML='<div class="dc-tw"><table class="pv-t"><thead><tr><th style="width:auto">#</th><th style="width:auto">TP No.</th><th style="width:auto">Nature</th><th style="width:auto">Saved</th><th style="width:auto">Document No.</th><th style="width:auto">Patta No.</th><th style="width:auto">T.S.No.</th><th style="width:auto">Parties</th><th style="width:auto"><span class="sr">View or delete</span></th></tr></thead><tbody>'+
         list.map(function(e,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(e.tp||'-')+'</td><td>'+esc(e.nature||'-')+'</td><td>'+esc(e.time)+'</td><td>'+esc(g(e.docs[0],1)||'-')+'</td><td>'+esc(g(e.patta[0],21)||'-')+'</td><td>'+esc(g(e.patta[0],2)||'-')+'</td><td>'+esc(e.parties.concat(e.partiesCl||[],e.partiesRp||[],e.partiesWt||[]).map(function(r){return g(r,1);}).join(', ')||'-')+'</td><td style="white-space:nowrap"><button type="button" class="btn-reset" data-v="'+i+'">View</button> <button type="button" class="btn-reset" data-d="'+i+'">Delete</button></td></tr>';}).join('')+'</tbody></table></div>';
     }
     var refused='';function no(t){refused=t;$('pvStatus').textContent=t;}
@@ -4752,7 +4759,7 @@
     }
     $('pvNature').addEventListener('input',toggle);$('pvNature').addEventListener('change',toggle);
     $('lnAmt').addEventListener('input',function(){ok=false;toggle();});
-    $('lnGo').onclick=function(){var a=dg($('lnAmt').value);if(!a)return;if(pasted&&a!==dg(pasted)){ok=false;toggle();return;}ok=true;toggle();var n=$('feCard');if(n)n.scrollIntoView({behavior:'smooth',block:'start'});};
+    $('lnGo').onclick=function(){var a=dg($('lnAmt').value);if(!a)return;if(pasted&&a!==dg(pasted)){ok=false;toggle();return;}ok=true;toggle();var n=$('feCard');if(n)n.scrollIntoView({behavior:window.__glide(),block:'start'});};
     window.__lnParse=function(text){
       var tk=text.split(/\r?\n|\t/).map(function(x){return x.replace(/^"+|"+$/g,'').trim();}).filter(function(x){return x!==''&&x!=='*'&&!/^loan details$/i.test(x);});
       var at=tk.findIndex(function(x){return /^Loan Amount as per/i.test(x);}),t=at<0?(tk.length===1?tk[0]:''):tk[at+1]||'',N=window.__num,amt=N.num(t)>=0?N.read(t):at>=0&&/\d/.test(t)?'?'+t:'';
@@ -5062,7 +5069,7 @@
       msg();
     }
     ['raOpt','raDate','raAsOn','raLife','raRegIn','raDocNo'].forEach(function(i){$(i).addEventListener('input',layout);$(i).addEventListener('change',layout);});
-    $('raNext').onclick=function(){if(window.__wtBlocked()){window.__warnAuth();return;}$('pvStage').value='wt';var t=$('neWit');t.scrollIntoView({behavior:'smooth',block:'start'});};
+    $('raNext').onclick=function(){if(window.__wtBlocked()){window.__warnAuth();return;}$('pvStage').value='wt';var t=$('neWit');t.scrollIntoView({behavior:window.__glide(),block:'start'});};
     window.__raGet=function(){return {opt:$('raOpt').value,regIn:$('raRegIn').value.trim(),docNo:$('raDocNo').value.trim(),date:$('raDate').value,asOn:$('raAsOn').value,life:$('raLife').value};};
     window.__raSet=function(a){a=a||{};$('raOpt').value=a.opt||'';$('raRegIn').value=a.regIn||'';$('raDocNo').value=a.docNo||'';$('raDate').value=a.date||'';$('raAsOn').value=a.asOn||today();$('raLife').value=a.life||'';layout();};
     function text(){var a=window.__raGet();if(!a.opt)return '';var d=days();
@@ -5162,7 +5169,7 @@
       var w=$('pvWarn');
       w.textContent='\u26a0 WARNING: Authority document is not filled. Fill the Authority document under Representative details (option, date; registered office & document no. if Registered; Life Certificate if more than 30 days) before pasting the witness details.';
       w.hidden=false;$('raCard').hidden=false;$('raCard').classList.add('ra-alert');
-      $('raCard').scrollIntoView({behavior:'smooth',block:'center'});
+      $('raCard').scrollIntoView({behavior:window.__glide(),block:'center'});
     };
     ['raOpt','raDate','raAsOn','raLife','raRegIn','raDocNo'].forEach(function(i){var e=$(i);e.addEventListener('input',function(){setTimeout(window.__raRefresh,0);});e.addEventListener('change',function(){setTimeout(window.__raRefresh,0);});});
     $('pvNoRep').onclick=function(){
@@ -5179,7 +5186,7 @@
 (function(){
   var w=document.querySelector('.wrap'),K='a11yZoom',z=1;
   try{z=parseFloat(localStorage.getItem(K))||1;}catch(e){}
-  function set(v){z=Math.max(.8,Math.min(1.6,Math.round(v*100)/100));w.style.zoom=z;try{localStorage.setItem(K,z);}catch(e){}}
+  function set(v){z=Math.max(.8,Math.min(1.6,Math.round(v*100)/100));w.style.zoom=z;w.classList.toggle('bigText',z>1.2);try{localStorage.setItem(K,z);}catch(e){}}
   set(z);
   document.getElementById('fsDec').onclick=function(){set(z-.1);};
   document.getElementById('fsInc').onclick=function(){set(z+.1);};
@@ -5870,6 +5877,13 @@
     var first=tr.cells[0],own=first.querySelector('input'),row=own?own.value:text(first),head=table.tHead&&table.tHead.rows[0]&&table.tHead.rows[0].cells[td.cellIndex];
     return [td===first?'':row,text(head)].filter(Boolean).join(', ');
   }
+  /* The heading above a table, or its first line when it has no headings. So two tables of a tab have two names. */
+  function tableName(x){
+    var table=x.querySelector('table');
+    if(table&&!table.tHead&&table.rows.length)return text(table.rows[0].cells[0]);
+    for(var e=x.previousElementSibling;e;e=e.previousElementSibling)if(/^H[234]$/.test(e.tagName))return text(e);
+    var card=x.closest('.card,.subtabpanel');return text(card&&card.querySelector('h2,h3'))||'list';
+  }
   function names(){
     document.querySelectorAll('.wrap input,.wrap select,.wrap textarea').forEach(function(el){
       var given=el.getAttribute('aria-label');
@@ -5884,7 +5898,7 @@
     });
     document.querySelectorAll('.tablewrap,.dc-tw,.gv-scroll,.flow-tree,#heirLawOut,#dcPattaPanel .card,#tkReport,#targetReportView,#septArchiveView').forEach(function(x){
       var wide=x.scrollWidth>x.clientWidth||(x.scrollHeight>x.clientHeight&&!x.closest('#dcPattaPanel'));
-      if(wide&&x.clientWidth){x.tabIndex=0;x.setAttribute('role','region');x.setAttribute('aria-label',x.className==='flow-tree'?'Flow chart':x.id==='heirLawOut'?'Shares of the heirs':'Table: '+(text(x.closest('.card,.subtabpanel')&&x.closest('.card,.subtabpanel').querySelector('h2,h3'))||'list'));}
+      if(wide&&x.clientWidth){x.tabIndex=0;x.setAttribute('role','region');x.setAttribute('aria-label',x.className==='flow-tree'?'Flow chart':x.id==='heirLawOut'?'Shares of the heirs':'Table: '+tableName(x));}
       else{x.removeAttribute('tabindex');x.removeAttribute('role');x.removeAttribute('aria-label');}
     });
   }

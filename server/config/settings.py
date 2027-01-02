@@ -90,12 +90,12 @@ AUTHENTICATION_BACKENDS = [
     "axes.backends.AxesStandaloneBackend",
     "django.contrib.auth.backends.ModelBackend",
 ]
-_V = "django.contrib.auth.password_validation."
+_V = "offices.passwords."  # the rules of Django, in simple words
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": _V + "UserAttributeSimilarityValidator"},
-    {"NAME": _V + "MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
-    {"NAME": _V + "CommonPasswordValidator"},
-    {"NAME": _V + "NumericPasswordValidator"},
+    {"NAME": _V + "NotLikeYourName"},
+    {"NAME": _V + "LongEnough", "OPTIONS": {"min_length": 10}},
+    {"NAME": _V + "NotCommon"},
+    {"NAME": _V + "NotOnlyNumbers"},
 ]
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"

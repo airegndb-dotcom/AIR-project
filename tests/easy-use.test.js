@@ -113,7 +113,7 @@ const TABS=['docCheck','buildInsp','lease','stampSlab','heir','target','guidelin
   ok('no message shows the words of the program',!said.some(x=>/is not a function|undefined|NaN/.test(x)),said);
   await tab(p,'buildInsp');await p.waitForTimeout(1300);const f=p.frames()[1];
   await f.fill('#f_date','2030-01-01');await wait(p);await next('building rates out of date',await f.textContent('#rateNote'),'Check the date. If it is right, ask your administrator, or whoever gave you this sheet, for the new rates');
-  ok('main part and headings of tables are named',await f.evaluate(()=>!!document.querySelector('[role=main]'))&&await p.evaluate(()=>document.querySelectorAll('[role=main]').length===1&&![...document.querySelectorAll('th')].some(e=>!e.textContent.trim()&&!e.getAttribute('aria-label')))&&await f.evaluate(()=>![...document.querySelectorAll('th')].some(e=>!e.textContent.trim()&&!e.getAttribute('aria-label'))));
+  ok('main part and headings of tables are named',await f.evaluate(()=>!!document.querySelector('[role=main]'))&&await p.evaluate(()=>document.querySelectorAll('[role=main]').length===1&&![...document.querySelectorAll('th')].some(e=>!e.textContent.trim()))&&await f.evaluate(()=>![...document.querySelectorAll('th')].some(e=>!e.textContent.trim())));
   await p.context().close();}
 
  // ---- the calculator, and less motion ----
@@ -127,6 +127,28 @@ const TABS=['docCheck','buildInsp','lease','stampSlab','heir','target','guidelin
   await tab(p,'stampSlab');ok('space above the note below the table',await p.evaluate(()=>[...document.querySelectorAll('#stampSlab .tablewrap + .note')].every(n=>n.getBoundingClientRect().top-n.previousElementSibling.getBoundingClientRect().bottom>=12)));
   await tab(p,'heir');ok('the Total rows have a line below',await p.evaluate(()=>['#heirFinalView','#heirLawOut'].every(s=>{const c=document.querySelector(s+' tfoot td');return c&&getComputedStyle(c).borderBottomStyle==='solid';})));
   await p.emulateMedia({reducedMotion:'reduce'});ok('no change of colour is slowed down with reduced motion',await p.evaluate(()=>getComputedStyle(document.querySelector('.tab-btn')).transitionProperty==='none'));
+  await p.context().close();}
+
+
+ // ---- the main part, hidden headings, two tables of one tab, gliding, and large letters on a phone ----
+ {let p=await open(1366);await tab(p,'buildInsp');await p.waitForTimeout(1300);const f=p.frames()[1];
+  const part=()=>{const m=document.querySelector('[role=main]');return [document.querySelectorAll('[role=main]').length,!!m.querySelector('header,nav.tabs:not([role])'),[...document.querySelectorAll('.tabpanel,.tabpane')].every(x=>m.contains(x))];};
+  for(const [name,at] of [['sheet',p],['inspection',f]]){const s=await at.evaluate(part);ok(`${name}: the main part starts below the header and holds every tab`,s.join()==='1,false,true',s);}
+  const hid=await p.evaluate(()=>{const h=document.querySelector('#paymentsBody').closest('table').tHead.querySelector('.sr');return [h.textContent,getComputedStyle(h).position,h.getBoundingClientRect().width];});ok('the heading above the Remove buttons is there for screen readers only',hid[0]==='Remove'&&hid[1]==='absolute'&&hid[2]<=1,hid);
+  await p.emulateMedia({media:'print'});ok('and not on paper',await p.evaluate(()=>getComputedStyle(document.querySelector('.sr')).display)==='none');await p.emulateMedia({media:'screen'});
+  await p.evaluate(()=>{const seen=[];Element.prototype.scrollIntoView=function(o){seen.push(o&&o.behavior);};window.seen=seen;});
+  for(const [motion,want] of [['no-preference','smooth'],['reduce','auto']]){await p.emulateMedia({reducedMotion:motion});await p.evaluate(()=>{seen.length=0;});
+   await tab(p,'docCheck');await p.click('[data-dcsub=dcWorkPanel]');await p.locator('.dc-open').first().click();
+   const s=await p.evaluate(()=>seen.filter(Boolean));ok(`motion ${motion}: the page goes there ${want}`,s.length>=1&&s.every(x=>x===want),s);}
+  ok('no place glides without asking',!/behavior:\s*['"]smooth/.test(require('fs').readFileSync(path.join(__dirname,'../src/sheet.html'),'utf8')+require('fs').readFileSync(path.join(__dirname,'../src/building-inspection.html'),'utf8')));
+  await p.context().close();
+
+  p=await open(360);await tab(p,'target');await p.waitForTimeout(400);
+  let names=await p.evaluate(()=>[...document.querySelectorAll('#targetDataPanel .tablewrap')].map(x=>x.getAttribute('aria-label')).filter(Boolean));
+  ok('the tables of the Target tab have different names',names.length>1&&new Set(names).size===names.length,names);
+  for(let i=0;i<6;i++)await p.click('#fsInc');
+  const pairs=async list=>p.evaluate(list=>{const r=list.map(s=>document.querySelector(s).getBoundingClientRect());return [Math.abs(r[0].top-r[1].top)<r[0].height/2&&r[1].left>=r[0].right&&r[1].right<=innerWidth,...r.map(x=>[x.left,x.right,x.top])];},list);
+  for(const [go,list] of [[async()=>{},['#svClear','#svDown']],[()=>p.click('[data-tab=docCheck]'),['#pvShow','#pvSave']],[()=>p.click('#dcTokenBtn'),['#tkAll','#tkCopy']],[()=>tab(p,'target'),['#generateTargetReportBtn','#viewSeptArchiveBtn']]]){await go();const s=await pairs(list);ok(`largest letters on a phone: ${list.join(' and ')} stand beside each other`,s[0]===true,s);}
   await p.context().close();}
 
  ok('no page errors',!p.errs.length,p.errs);

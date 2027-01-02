@@ -64,7 +64,8 @@ class PageMatchTests(SimpleTestCase):
         self.assertEqual(rates.COUNT, 45 * 3)
 
     def test_period_and_order_are_those_of_the_page(self):
-        self.assertIn(f"<b>{rates.period(inspection.BUILT_IN)}</b>Rate period", self.page)
+        period = rates.period(inspection.BUILT_IN).replace("-", ".")
+        self.assertIn(f"<b>{period}</b>Rate period", self.page)
         self.assertIn(f">{inspection.BUILT_IN.reference}</span>", self.page)
 
     def test_names_are_those_of_the_page(self):
@@ -260,7 +261,12 @@ class RateAdminTests(RateBase):
             published_by=user,
             published_at=draft.created_at,
         )
-        self.assertContains(self.publish(draft), "overlap the published rates")
+        page = self.publish(draft)
+        self.assertContains(page, "overlap the published rates")
+        self.assertContains(page, "Change the days, or withdraw those rates first.")
+        draft = RateSchedule(pk=0, start=date(2026, 1, 1), end=date(2026, 2, 1))
+        problem = rates.problem(draft)  # the built-in rates cannot be withdrawn
+        self.assertRegex(problem, r"16-08-2025 to 15-08-2026\. Change the days\.$")
         self.assertIsNone(draft.published_at)
         self.assertEqual(rates.published(), [inspection.BUILT_IN, other])
 
@@ -340,7 +346,7 @@ class RateAdminTests(RateBase):
         self.assertEqual({h.office for h in found}, set(Office.objects.all()))
         for h in found:
             self.assertIn("boss", h.who)
-            self.assertIn("16.08.2026 to 15.08.2027", h.detail)
+            self.assertIn("16-08-2026 to 15-08-2027", h.detail)
             self.assertIn("135 of 135", h.detail)
         self.assertEqual(s.published_by.username, "boss")
 
@@ -348,8 +354,8 @@ class RateAdminTests(RateBase):
         draft = self.draft()
         self.edit(draft, start="2026-09-01")
         page = self.client.get(reverse("rate_publish", args=[draft.pk]))
-        self.assertContains(page, "No rates cover 16.08.2026 to 31.08.2026")
-        self.assertNotContains(page, "01.09.2027")
+        self.assertContains(page, "No rates cover 16-08-2026 to 31-08-2026")
+        self.assertNotContains(page, "01-09-2027")
 
     def test_a_gap_before_the_next_rates_is_pointed_out(self):
         self.published(start="2027-08-16", end="2028-08-15")
@@ -357,7 +363,7 @@ class RateAdminTests(RateBase):
         self.edit(draft, start="2026-08-16", end="2027-07-31")
         page = self.client.get(reverse("rate_publish", args=[draft.pk]))
         self.assertContains(page, "No rates cover", count=1)
-        self.assertContains(page, "No rates cover 01.08.2027 to 15.08.2027")
+        self.assertContains(page, "No rates cover 01-08-2027 to 15-08-2027")
         self.edit(draft, start="2026-08-16", end="2027-08-15")
         page = self.client.get(reverse("rate_publish", args=[draft.pk]))
         self.assertNotContains(page, "No rates cover")
@@ -388,7 +394,7 @@ class RateAdminTests(RateBase):
                 page = self.client.get(url)
                 self.assertContains(page, "not one year", count=int(warned))
         self.assertContains(page, "731 days")
-        self.assertContains(page, "would end on 15.08.2027")
+        self.assertContains(page, "would end on 15-08-2027")
         self.assertEqual(rates.last_day(date(2028, 2, 29)), date(2029, 2, 28))
 
     def test_the_order_is_needed_before_publishing(self):
@@ -541,7 +547,7 @@ class RateAdminTests(RateBase):
         s = self.published()
         self.assertContains(self.client.get(self.url("detail", s)), "Withdraw…")
         page = self.client.get(self.url("withdraw", s))
-        self.assertContains(page, "use the rates for 16.08.2025 to 15.08.2026")
+        self.assertContains(page, "use the rates for 16-08-2025 to 15-08-2026")
         self.assertContains(page, "cannot be put back")
         answer = self.withdraw(s, reason="  ")
         self.assertContains(answer, "Give a reason", status_code=400)
@@ -567,7 +573,7 @@ class RateAdminTests(RateBase):
         self.assertEqual({h.office for h in found}, set(Office.objects.all()))
         for h in found:
             self.assertIn("boss", h.who)
-            self.assertIn("16.08.2026 to 15.08.2027", h.detail)
+            self.assertIn("16-08-2026 to 15-08-2027", h.detail)
             self.assertIn("Reason: Rate for class A mistyped", h.detail)
 
     def test_withdrawn_rates_never_change(self):
@@ -626,8 +632,10 @@ class RateAdminTests(RateBase):
 
         self.assertEqual(
             note(made),
-            "Made with withdrawn building rates (16.08.2026 to 15.08.2027). The figures "
-            "are different with the rates for its date now: value, total",
+            "Made with withdrawn building rates (16-08-2026 to 15-08-2027). The figures "
+            "are different with the rates for its date now: value, total. This is right "
+            "only if the old rates are meant. If not, open it, press “Use the rates for …” "
+            "and save it again.",
         )
         # Replaced by rates that are the same for this building.
         self.client.post(reverse("rate_new"), {"copy": s.pk})
@@ -671,7 +679,7 @@ class RateAdminTests(RateBase):
         self.sign_in("staff")
         page = self.client.get(reverse("records"))
         self.assertContains(page, "Figures checked", count=1)
-        self.assertContains(page, "Saved with the building rates for 16.08.2025", count=1)
+        self.assertContains(page, "Saved with the building rates for 16-08-2025", count=1)
         self.assertContains(page, "Figures differ from the rules: value, total", count=1)
         # The saved entry itself stays as it was.
         self.assertTrue(staff.office.sheetitem_set.filter(data=old).exists())

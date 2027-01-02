@@ -355,6 +355,58 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     ok('a viewer sends nothing', sent === 0, sent);
     ok('a viewer has no Clear and no Restore', !await viewer.frame.isVisible('#svClear') && !await viewer.frame.isVisible('#svUp') && await viewer.frame.isVisible('#svDown'));
 
+    { // Every button of every tab: nothing is stored, and nothing says that it was.
+      const entry = add => staff.frame.evaluate(add => { const all = (JSON.parse(localStorage.getItem('villivakkamSavedEntries')) || []).filter(e => e.tp !== 'TP/997/2026'); if (add) all.push({ tp: 'TP/997/2026', nature: 'Sale', patta: [], docs: [], parties: [] }); localStorage.setItem('villivakkamSavedEntries', JSON.stringify(all)); }, add);
+      await staff.sheet(); await entry(true); await staff.saved();
+      await viewer.sheet(); await viewer.tab('buildInsp'); const look = await inspect(viewer), frames = [viewer.frame, look], NO = 'Not saved. Your login can only view.';
+      for (const f of frames) await f.evaluate(() => { window.printed = 0; window.print = () => { window.printed++; }; });
+      const held = async () => JSON.stringify([await viewer.frame.evaluate(() => ['todayTokens', 'villivakkamSavedEntries'].map(k => (JSON.parse(localStorage.getItem(k)) || []).length).concat(document.querySelectorAll('.dc-open').length, document.querySelectorAll('#seBody [data-d]').length)), await look.evaluate(() => entries.length)]);
+      const before = await held(); viewer.asked = []; sent = 0;
+      const press = (f, selector) => f.evaluate(selector => { const e = [...document.querySelectorAll(selector)].find(e => e.checkVisibility()); if (!e) return false; e.click(); return true; }, selector);
+      const refused = async (name, f, selector) => { viewer.asked = []; const there = await press(f, selector); ok(`a viewer: ${name} answers that nothing is saved`, there && viewer.asked.join() === NO, [there, viewer.asked]); };
+      await viewer.tab('docCheck'); await viewer.frame.click('[data-dcsub="dcPattaPanel"]');
+      await viewer.type('pvTp', 'TP/999/2026'); await viewer.type('pvNature', 'Sale'); await refused('Save entry', viewer.frame, '#pvSave');
+      ok('and what was typed stays', await viewer.value('pvTp') === 'TP/999/2026');
+      await viewer.frame.click('#dcSavedBtn'); for (const [n, s] of [['Delete all', '#seAll'], ['Delete an entry', '#seBody [data-d]']]) await refused(n, viewer.frame, s);
+      await viewer.frame.click('[data-dcsub="dcWorkPanel"]'); await refused('+ Add document', viewer.frame, '#dcAdd');
+      ok('the Work List does not say that changes are saved', await viewer.frame.evaluate(() => { const t = document.querySelector('#dcWorkPanel .dc-hint').textContent; return /can only view/.test(t) && !/are saved/.test(t); }));
+      await press(viewer.frame, '.dc-open'); await refused('Delete of the Work List', viewer.frame, '#dcDel'); await refused('Insert refusal wording', viewer.frame, '#dcRefTxt');
+      ok('its boxes cannot be changed', await viewer.frame.evaluate(() => [...document.querySelectorAll('#dcEditor [data-f]')].every(e => e.readOnly || e.disabled)));
+      await viewer.frame.click('#dcTokenBtn'); await viewer.type('tkPaste', '1 TP/998/2026 Sale Deed Pending 01-Jan-2026'); await refused('Add to Today Token', viewer.frame, '#tkAdd');
+      await viewer.frame.evaluate(() => { const b = document.getElementById('tkAll'); if (/Show all/.test(b.textContent)) b.click(); });
+      for (const [n, s] of [['Edit a token', '[data-tkedit]'], ['Delete a token', '[data-tkdel]'], ['Clear all', '#tkClear']]) if (await viewer.frame.locator(s).count()) await refused(n, viewer.frame, s);
+      await viewer.tab('target'); await refused('closing the month', viewer.frame, '#startNewMonthBtn');
+      await viewer.frame.click('[data-subtab="targetDailyFeedPanel"]'); await refused('Push all totals', viewer.frame, '#pushToTargetBtn');
+      await viewer.tab('buildInsp'); await look.fill('#f_doc', '422/2026'); await look.fill('#items [data-f=area]', '500'); viewer.asked = []; await look.click('#saveBtn');
+      ok('a viewer: Save & Print prints and says that nothing is saved', await look.evaluate(() => window.printed) === 1 && await look.textContent('#saveMsg') === NO && !viewer.asked.length, [viewer.asked, await look.textContent('#saveMsg')]);
+      await look.click('.tab[data-tab="entries"]'); await refused('Delete an inspection', look, '#entries [data-del]');
+      // And now all of them, without choosing.
+      const said = new Set(), claims = /\bsaved\b(?! entr)|added|updated|this browser|deleted|closed|pushed/i;
+      let pressed = 0; viewer.asked = [];
+      for (const tab of ['docCheck', 'buildInsp', 'lease', 'stampSlab', 'heir', 'target', 'guideline', 'acts', 'calc']) {
+        await viewer.tab(tab);
+        for (const f of tab === 'buildInsp' ? [look] : [viewer.frame]) {
+          const parts = await f.evaluate(() => [...document.querySelectorAll('.tabpanel.active :is(.dc-sub-btn,.subtab-btn),.tab')].length) || 1;
+          for (let i = 0; i < parts; i++) {
+            const n = await f.evaluate(async i => {
+              const room = document.querySelector('.tabpanel.active') || document, part = [...document.querySelectorAll('.tabpanel.active :is(.dc-sub-btn,.subtab-btn),.tab')][i]; part?.click();
+              let n = 0;
+              for (const b of [...room.querySelectorAll('button')]) if (b.isConnected && b.checkVisibility() && !b.disabled && !b.matches('.dc-sub-btn,.subtab-btn,.tab,#pvPrint,#pvCopy,#tkCopy')) { b.click(); n++; await new Promise(r => setTimeout(r, 5)); part?.checkVisibility() && part.click(); }
+              return n;
+            }, i);
+            pressed += n;
+            for (const line of await f.evaluate(() => [...document.querySelectorAll('[role=status],[role=alert],.dc-hint,#pvStatus,#tkMsg')].filter(e => e.checkVisibility() && e.textContent.trim()).map(e => e.textContent.trim()))) if (claims.test(line)) said.add(line);
+          }
+        }
+      }
+      const honest = line => /^Not saved|^Nothing was saved|can only view|kept on the server for your office|^Paste the token list|^Fill TP No\.|^Type an amount|^View only/.test(line);
+      await viewer.page.waitForTimeout(900);
+      ok('a viewer: every button was pressed and nothing was sent or changed', pressed > 60 && sent === 0 && await held() === before, [pressed, sent, before, await held()]);
+      ok('and no text says that something is saved', [...said].every(honest), [...said].filter(line => !honest(line)));
+      ok('and each answer is the same', viewer.asked.every(x => x === NO || !claims.test(x)), viewer.asked.filter(x => x !== NO));
+      await entry(false); await staff.saved(); await viewer.sheet();
+    }
+
     const many = await viewer.frame.evaluate(() => {
       const entries = nature => JSON.stringify(Array.from({ length: 1500 }, (_, i) => ({ tp: 'TP/' + i, nature, patta: [], docs: [], parties: [] }))), from = performance.now();
       for (const nature of ['Sale', 'Gift']) localStorage.setItem('villivakkamSavedEntries', entries(nature));
@@ -836,7 +888,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await admin.page.waitForURL(/publish/); broken = await narrow(); ok('also on the page for checking', !broken.length, broken.slice(0, 12));
     ok('the confirmation counts the changes', /135 of 135 rates/.test(await admin.page.textContent('main')));
     await admin.page.check('[name=checked]'); await admin.page.click('button:text-is("Publish")');
-    ok('the rates are published', /16\.08\.2026 to 15\.08\.2027 are published/.test(await admin.page.textContent('main')), (await admin.page.textContent('main')).slice(0, 400));
+    ok('the rates are published', /16-08-2026 to 15-08-2027 are published/.test(await admin.page.textContent('main')), (await admin.page.textContent('main')).slice(0, 400));
     await staff.sheet(); await staff.tab('buildInsp'); used = await rate(staff, '2026-09-01');
     ok('the page uses them for a later date', used[0] === 2230 && used[1] === '16.08.2026 to 15.08.2027' && used[2], used);
     await saveOne('502'); const order = await staff.frame.evaluate(() => JSON.parse(localStorage.getItem('building-inspection-entries')).map(x => x.docFull).join()); await staff.sheet();
@@ -847,11 +899,11 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
     await officer.page.goto(site + '/records/?q=502');
     ok('the server agrees with figures at the new rates', /Figures checked/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
     await officer.page.goto(site + '/records/?q=501');
-    ok('an inspection saved before keeps its figures and is pointed out', /Saved with the building rates for 16\.08\.2025/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
+    ok('an inspection saved before keeps its figures and is pointed out', /Saved with the building rates for 16-08-2025/.test(await officer.page.textContent('table')), await officer.page.textContent('table'));
     await officer.page.goto(site + '/history/');
     ok('publishing is in the history', /Building rates published/.test(await officer.page.textContent('table')));
     // The published rates had a mistake.
-    await admin.page.goto(site + '/admin/rates/'); await admin.page.click('table a:has-text("16.08.2026")'); await admin.page.click('text="Withdraw…"');
+    await admin.page.goto(site + '/admin/rates/'); await admin.page.click('table a:has-text("16-08-2026")'); await admin.page.click('text="Withdraw…"');
     ok('withdrawing says what happens', /cannot be put back into use/.test(await admin.page.textContent('main')));
     await admin.page.fill('[name=reason]', 'Class A mistyped'); await admin.page.check('[name=checked]'); await admin.page.click('button:text-is("Withdraw rates")');
     ok('the rates are withdrawn and stay with the reason', /Withdrawn by Demo Administrator .*Class A mistyped/s.test(await admin.page.textContent('main')), (await admin.page.textContent('main')).slice(0, 500));

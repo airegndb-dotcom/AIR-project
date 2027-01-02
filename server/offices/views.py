@@ -1,4 +1,5 @@
 import json
+import re
 import secrets
 import uuid
 from copy import copy
@@ -161,6 +162,12 @@ def cases_for(user):
 def typed_text(sent, name):
     """What somebody typed in a search box or a reason, as the database can take it."""
     return sheetstore.storable(sent.get(name, "")).strip()
+
+
+MAX_REASON = 500
+REASON_TOO_LONG = (
+    f"Nothing was changed. The reason is longer than {MAX_REASON} characters. Shorten it."
+)
 
 
 def page(request, items, size=25):
@@ -514,7 +521,8 @@ def preview(request):
 
 
 @member
-def case_detail(request, pk):
+def case_detail(request, pk, refused=""):
+    """refused: a reason for reopening that was too long. It is shown again."""
     case = get_object_or_404(
         cases_for(request.user).select_related("created_by", "approved_by"), pk=pk
     )
@@ -531,7 +539,9 @@ def case_detail(request, pk):
             "to_know": to_know(case.inputs),
             "start": start,
             "end": end,
+            "refused": refused,
         },
+        status=400 if refused else 200,
     )
 
 
@@ -548,7 +558,10 @@ def case_status(request, pk):
         case.approved_by, case.approved_at = request.user, timezone.now()
         action, detail = "Approved", f"Payable {total(case)}"
     else:
-        detail = typed_text(request.POST, "reason")[:500]
+        detail = typed_text(request.POST, "reason")
+        if len(detail) > MAX_REASON:
+            messages.error(request, REASON_TOO_LONG)
+            return case_detail(request, pk, refused=detail)
         if not detail:
             messages.error(request, "Give a reason for reopening.")
             return redirect("case_detail", pk=pk)
@@ -752,7 +765,7 @@ def sheet_store(request):
 
 
 @member
-def records(request):
+def records(request, refused=None):
     """Everything the office has saved in the sheet, except the work list."""
     query = typed_text(request.GET, "q")
     kind = request.GET.get("kind", "")
@@ -791,8 +804,18 @@ def records(request):
             "kind": kind,
             "kinds": kinds.items(),
             "status": status,
+            "refused": refused,
         },
+        status=400 if refused else 200,
     )
+
+
+DIFFER = "Figures differ from the rules: {}. Open it, correct it and save it again."
+# An entry that is opened keeps its rates until the button for the other ones is pressed.
+OLD_RATES = (
+    "This is right only if the old rates are meant. If not, open it, press “Use the rates "
+    "for …” and save it again."
+)
 
 
 def figures_note(data, schedules, withdrawn=()):
@@ -804,37 +827,42 @@ def figures_note(data, schedules, withdrawn=()):
         if named:
             wrong_then = inspection.check(data, [named])["differs"]
             if wrong_then:
-                return "Figures differ from the rules: " + ", ".join(wrong_then)
+                return DIFFER.format(", ".join(wrong_then))
             now = "different with" if wrong else "the same with"
             changed = ": " + ", ".join(wrong) if wrong else ""
             return (
                 f"Made with withdrawn building rates ({rates.period(named)}). The "
-                f"figures are {now} the rates for its date now{changed}"
+                f"figures are {now} the rates for its date now{changed}. {OLD_RATES}"
             )
         if wrong:
             for other in schedules:
                 if not inspection.check(data, [other])["differs"]:
                     return (
                         f"Saved with the building rates for {rates.period(other)}, but "
-                        "other rates now cover its date: " + ", ".join(wrong)
+                        f"other rates now cover its date: {', '.join(wrong)}. "
+                        + OLD_RATES
                     )
     except ValueError:
         return "Figures could not be checked. Open the inspection and save it again."
-    return "Figures differ from the rules: " + ", ".join(wrong) if wrong else "ok"
+    return DIFFER.format(", ".join(wrong)) if wrong else "ok"
 
 
-def back_to_records(request):
-    """The Records page with the filter that was in use. Only known filters are kept."""
+def known_filter(request):
+    """The filter of the Records page that was in use, without anything unknown."""
     try:
         sent = QueryDict(request.POST.get("filter", "")[:1000])
     except (ValueError, TooManyFieldsSent):
         sent = QueryDict()
-    kept = {k: sent[k] for k in ("q", "kind", "status", "page") if sent.get(k)}
+    return {k: sent[k] for k in ("q", "kind", "status", "page") if sent.get(k)}
+
+
+def back_to_records(request):
+    """The Records page with the filter that was in use."""
+    kept = known_filter(request)
     return redirect(reverse("records") + ("?" + urlencode(kept) if kept else ""))
 
 
 NOT_FOLLOWED = "The figures do not follow the dates."
-CORRECT_DATES = " Open it, correct the dates and save it again."
 
 
 def unread_note(data):
@@ -873,11 +901,16 @@ def lease_note(data):
     fields = json.loads(data["text"])["d"].get("f")
     fields = fields if isinstance(fields, dict) else {}
     left = ", ".join(lease_examples(fields))
-    examples = f"Still example figures: {left}." if left else ""
-    dates = dates_note(fields)
-    if dates:
-        dates += CORRECT_DATES
-    return " ".join(note for note in (dates, examples) if note)
+    found, todo = [], []
+    if dates := dates_note(fields):
+        found.append(dates)
+        todo.append("correct the dates")
+    if left:
+        found.append(f"Still example figures: {left}.")
+        todo.append("enter the real figures")
+    if todo:
+        found.append(f"Open it, {', '.join(todo)} and save it again.")
+    return " ".join(found)
 
 
 def lease_examples(fields):
@@ -922,6 +955,18 @@ def dates_note(fields):
     return ""
 
 
+def one_date_style(chart):
+    """The sheet's Word report writes 31/01/2026 here. The pages write 31-01-2026."""
+
+    def dashes(text):
+        return re.sub(r"\b(\d\d)/(\d\d)/(\d{4,6})\b", r"\1-\2-\3", text)
+
+    if chart is None:
+        return None
+    points = [dashes(point) for point in chart["points"]]
+    return chart | {"died": dashes(chart["died"]), "points": points}
+
+
 @member
 @require_GET
 def record_heirs(request, pk):
@@ -935,7 +980,7 @@ def record_heirs(request, pk):
         chart = None if unread else heirs.work_out(item.data)
     except ValueError:
         chart = None
-    context = {"item": item, "chart": chart, "unread": unread}
+    context = {"item": item, "chart": one_date_style(chart), "unread": unread}
     return render(request, "record_heirs.html", context)
 
 
@@ -956,7 +1001,11 @@ def record_status(request, pk):
         item.approved_by, item.approved_at = request.user, timezone.now()
         action, detail = "Approved", name
     else:
-        reason = typed_text(request.POST, "reason")[:500]
+        reason = typed_text(request.POST, "reason")
+        if len(reason) > MAX_REASON:
+            messages.error(request, REASON_TOO_LONG)
+            request.GET = QueryDict(urlencode(known_filter(request)))
+            return records(request, refused={"pk": pk, "reason": reason})
         if not reason:
             messages.error(request, "Give a reason for reopening.")
             return back_to_records(request)
@@ -1048,7 +1097,7 @@ def admin_office_status(request, pk):
         end_sessions(office.user_set.all())
     word = "opened" if office.active else "closed"
     record(request.user, f"Office {word}", office=office)
-    messages.success(request, f"{office.name} is now {word}.")
+    messages.success(request, f"{office.name} is now {'open' if office.active else 'closed'}.")
     return redirect("admin_office", pk=pk)
 
 
@@ -1244,10 +1293,7 @@ def rate_detail(request, pk=None):
             )
             version = str(s.version)  # so the next save is a decision, not an accident
         elif clash:
-            form.add_error(
-                "start",
-                f"These days overlap the published rates for {rates.period(clash)}.",
-            )
+            form.add_error("start", rates.clash_words(clash))
         elif wrong:
             form.add_error(
                 None,

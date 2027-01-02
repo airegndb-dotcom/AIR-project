@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.middleware import LoginRequiredMiddleware
@@ -23,6 +24,7 @@ class PlainTextMiddleware:
         return self.get_response(request)
 
 
+SIGN_IN_AGAIN = "You were signed out. Sign in again."
 SIGNED_OUT = "You were signed out. Nothing was changed. Sign in again."
 
 
@@ -31,6 +33,11 @@ class SignInFirstMiddleware(LoginRequiredMiddleware):
 
     def handle_no_permission(self, request, view_func):
         if request.method in ("GET", "HEAD"):
+            # The browser still has the key of a session that was ended here. Why is not said,
+            # so this does not tell anybody whether a login exists.
+            had = settings.SESSION_COOKIE_NAME in request.COOKIES
+            if had and not request.session.session_key:
+                messages.info(request, SIGN_IN_AGAIN)
             return super().handle_no_permission(request, view_func)
         # The full sheet saves by itself, and says so on its own page.
         if "X-Sheet-User" not in request.headers:
@@ -60,6 +67,7 @@ class OfficeAccessMiddleware:
             return None
         if user.office and not user.office.active:
             logout(request)
+            messages.info(request, SIGN_IN_AGAIN)
             return redirect("login")
         name = request.resolver_match.url_name
         if user.must_change_password and name not in self.ALWAYS_ALLOWED:
