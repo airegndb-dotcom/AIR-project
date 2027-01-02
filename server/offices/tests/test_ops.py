@@ -48,8 +48,8 @@ def manage(*args):
 
 def databases():
     with connection.cursor() as cursor:
-        cursor.execute("SELECT datname FROM pg_database ORDER BY 1")
-        return [name for (name,) in cursor.fetchall()]
+        cursor.execute("SELECT datname FROM pg_database")
+        return {name for (name,) in cursor.fetchall()}
 
 
 @skipIf(POSTGRES and not shutil.which("pg_dump"), "needs the PostgreSQL programs")
@@ -78,14 +78,27 @@ class BackupTests(TransactionTestCase):
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
             self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
-        before = databases() if POSTGRES else None
-        said = manage("restore_check", str(file))
+        with self.no_copy_stays():
+            said = manage("restore_check", str(file))
         self.assertRegex(said, r"offices_historyentry +3\b")
         self.assertRegex(said, r"offices_user +1\b")
         self.assertIn("can be restored", said)
-        if POSTGRES:
-            self.assertEqual(databases(), before)
         self.assertEqual(HistoryEntry.objects.count(), 3)
+
+    @contextlib.contextmanager
+    def no_copy_stays(self):
+        """Looks only at the databases made here, because other programs make some too."""
+        names, real = [], restore_check.new_name
+
+        def new_name():
+            names.append(real())
+            return names[-1]
+
+        with mock.patch.object(restore_check, "new_name", new_name):
+            yield
+        if POSTGRES:
+            self.assertTrue(names)
+            self.assertFalse(databases().intersection(names))
 
     def test_nobody_is_signed_in_with_a_backup(self):
         key = "open-sign-in-of-somebody"
@@ -148,14 +161,14 @@ class BackupTests(TransactionTestCase):
 
     @skipUnless(POSTGRES, "PostgreSQL only")
     def test_a_failed_pg_restore_is_no_good_backup(self):
-        file, before = self.make(), databases()
+        file = self.make()
         with (
+            self.no_copy_stays(),
             self.pretend_failure(restore_check, "pg_restore"),
             self.assertRaisesMessage(CommandError, "pg_restore stopped") as caught,
         ):
             manage("restore_check", str(file))
         self.assertNotIn(SECRET, str(caught.exception))
-        self.assertEqual(databases(), before)
 
     def test_a_new_file_that_cannot_be_read_back_is_no_backup(self):
         whole = self.make().read_bytes()
@@ -204,17 +217,15 @@ class BackupTests(TransactionTestCase):
 
     def test_damaged_and_wrong_files_are_refused(self):
         good = self.make()
-        before = databases() if POSTGRES else None
         cut, end = self.folder / "cut", self.folder / "end"
         cut.write_bytes(good.read_bytes()[: good.stat().st_size // 2])
         end.write_bytes(good.read_bytes()[:-50])
         other = self.folder / "other"
         other.write_text("not a backup")
-        for file in (cut, end, other, self.folder / "missing"):
-            with self.subTest(file.name), self.assertRaises(CommandError):
-                manage("restore_check", str(file))
-        if POSTGRES:
-            self.assertEqual(databases(), before)
+        with self.no_copy_stays():
+            for file in (cut, end, other, self.folder / "missing"):
+                with self.subTest(file.name), self.assertRaises(CommandError):
+                    manage("restore_check", str(file))
 
     def test_backup_without_the_program_or_from_a_newer_version(self):
         file = self.make()
