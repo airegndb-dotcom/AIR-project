@@ -2,6 +2,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -591,6 +592,8 @@ class DeedTests(SimpleTestCase):
             "2400 sq.ft or 223 sq. mtrs.",
             "2400 sq.ft (1 ground)",
             "1 ground 600 sq.ft (3000 sq.ft)",
+            "2400 sq.ft or 2400 square feet",
+            "2400 sq.ft or 218 sq.m",
             "5½ cents (2396 sq.ft)",
             "2 acres 40 cents = 0.97.1 hectares",
             "0.36.5 hectares (acre 0.90)",
@@ -600,10 +603,143 @@ class DeedTests(SimpleTestCase):
         ]:
             with self.subTest(text=text):
                 self.assertEqual(self.look(f"Survey No. 45/2, {text}")[1], "")
-        for text in ["2400 sq.ft or 323 sq. mtrs.", "2 acres 40 cents = 0.79.1 hectares", "5 cents or 9 kuzhi"]:
+        for text in ["2400 sq.ft or 323 sq. mtrs.", "2 acres 40 cents = 0.79.1 hectares", "2400 sq.ft or 233 sq.m", "2400 sq.ft or 2380 sq.ft", "5 cents or 9 kuzhi"]:
             with self.subTest(text=text):
                 notes = self.look(f"Survey No. 45/2, {text}")[1]
-                self.assertIn("The extent is there in two units that may not agree", notes)
+                self.assertIn("The extent is there twice and the figures may not agree", notes)
+
+    def test_a_house_with_several_floors(self):
+        both = "More than one floor in this file, so check it: "
+        total = "More than one built-up area in this file, so check the total: "
+        for text, floor, built, notes in [
+            (
+                "built up area 950 sq.ft. in Ground Floor and 950 sq.ft. in First Floor",
+                "Ground Floor, First Floor", "950 sq.ft", [total + "950 sq.ft, 950 sq.ft.", both],
+            ),
+            (
+                "ground floor 600 sq.ft. and first floor 600 sq.ft.",
+                "ground floor, first floor", "600 sq.ft", [total + "600 sq.ft, 600 sq.ft.", both],
+            ),
+            (
+                "built up area 950 sq.ft. in Ground Floor and 800 sq.ft. in First Floor",
+                "Ground Floor, First Floor", "950 sq.ft", [total + "950 sq.ft, 800 sq.ft.", both],
+            ),
+            # The total that the deed names itself.
+            (
+                "ground floor 950 sq.ft., first floor 800 sq.ft., total 1750 sq.ft.",
+                "ground floor, first floor", "1750 sq.ft", [both],
+            ),
+            ("Ground + First Floor, built up area 1750 sq.ft", "Ground + First Floor", "1750 sq.ft", [both]),
+            ("a G+1 building, built up area 1750 sq.ft", "G+1", "1750 sq.ft", [both]),
+            ("stilt + 2 floors, built up area 1750 sq.ft", "stilt + 2 floors", "1750 sq.ft", [both]),
+            (
+                "தரைத்தளம் 600 சதுர அடி, முதல் தளம் 600 சதுர அடி",
+                "தரைத்தளம், முதல் தளம்", "600 சதுர அடி", [total + "600 சதுர அடி, 600 சதுர அடி.", both],
+            ),
+        ]:
+            with self.subTest(text=text):
+                fields, found = self.look(f"Survey No. 45/2, 5 cents, {text}")
+                self.assertEqual((fields["floor"], fields["built"], fields["extent"]), (floor, built, "5 cents"))
+                for note in notes:
+                    self.assertIn(note, found)
+                self.assertEqual("built-up area in this file" in found, total in "".join(notes))
+
+    def test_the_floor_of_a_flat_and_not_of_its_building(self):
+        for text in [
+            "Flat No. 5 in the second floor of a ground + 3 floors building",
+            "Flat No. 5 in the second floor of the building with stilt + 3 floors",
+            "Flat No. 5, second floor, with a car park in the stilt floor",
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(text)
+                self.assertEqual((fields["floor"], notes), ("Flat No. 5, second floor", ""))
+        self.assertEqual(self.look("தரைத்தள கட்டிடம் 600 சதுர அடி")[0]["floor"], "தரைத்தளம்")
+        self.assertEqual(self.look("shop in the lower ground floor")[0]["floor"], "lower ground floor")
+
+    def test_the_whole_name_of_a_village(self):
+        for name in ["Thaiyur 'A'", "Thaiyur ‘A’", 'Thaiyur "A"', "Thaiyur “A”", "Thaiyur-A", "Thaiyur A", "Keezh-Mathur"]:
+            with self.subTest(name=name):
+                fields, notes = find_details(f"SCHEDULE\n{name} Village, Survey No. 45/2, 5 cents\n")
+                self.assertEqual((fields["village"], notes), (name, []))
+        for name in ["தையூர் 'அ'", "மேல் மாத்தூர்"]:
+            fields, notes = find_details(f"SCHEDULE\n{name} கிராமம், சர்வே எண் 45/2, 5 சென்ட்\n")
+            self.assertEqual((fields["village"], notes), (name, []))
+        fields, _ = find_details("SCHEDULE\nMallur Revenue Village, Survey No. 45/2\n")
+        self.assertEqual(fields["village"], "Mallur")
+
+    def test_more_wording_for_deeds_streets_and_town_surveys(self):
+        for text in [
+            "2007-ம் ஆண்டு 1290-ம் எண்ணாக பதிவு",
+            "1290/2007 எண்ணாக பதிவு",
+            "1290/2007 எண் கிரைய ஆவணப்படி",
+            "Document No. 1290 for the year 2007",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(find_details(text)[0]["pr"], "1290/2007")
+        for label in ["டி.எஸ்.எண்", "T.S.எண்", "நகரளவை எண்", "Town S.No."]:
+            with self.subTest(label=label):
+                fields, notes = self.look(f"{label} 45/2, 5 cents")
+                self.assertEqual((fields["ts"], fields.get("sno"), notes), ("45/2", None, ""))
+        for text, street in [
+            ("2வது குறுக்குத் தெரு", "2வது குறுக்குத் தெரு"),
+            ("2-வது தெரு", "2-வது தெரு"),
+            ("மேட்டுத் தெருவில்", "மேட்டுத் தெரு"),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(self.look(f"{text}, 5 cents")[0]["street"], street)
+        self.assertEqual(self.look("காந்தி நகரில், 5 cents")[0]["street2"], "காந்தி நகர்")
+
+    def test_what_was_not_read_is_named(self):
+        """Every field: its own word stands in the text beside something else than the value."""
+        left = "was left empty, but this file has"
+        for text, notes in [
+            ("land in A Village", [f"The village {left} “A Village”"]),
+            ("land in Oy Village", [f"The village {left} “Oy Village”"]),
+            ("mallur village, 5 cents", [f"The village {left} “mallur village”"]),
+            ("village of Mallur", [f"The village {left} “village of Mallur”"]),
+            ("land at Mallur. The said village", [f"The village {left} “land at Mallur. The said village”"]),
+            ("Mallur Gramam", [f"The village {left} “Mallur Gramam”"]),
+            ("Pudur alias Mallur Village", ["Check the village: “Pudur alias Mallur Village”"]),
+            ("இராஜ மங்கலம் கிராமம்", ["Check the village: “இராஜ மங்கலம் கிராமம்”"]),
+            ("Foo Village, 2nd Cross, 5 cents", [f"The street {left} “2nd Cross”"]),
+            ("Foo Village, Kamaraj Veethi", [f"The street {left} “Kamaraj Veethi”"]),
+            ("Foo Village, 3rd Main, 2nd Cross Street", ["Check the street: “3rd Main”"]),
+            ("Foo Village, அண்ணா காலனி", [f"The area name {left} “அண்ணா காலனி”"]),
+            ("Foo Village, TS 45/2", [f"The T.S. No. {left} “TS 45/2”"]),
+            ("Foo Village, survey number being 45/2", [f"The Survey No. {left} “survey number being 45/2”"]),
+            ("Foo Village, a two storeyed house", [f"The floor {left} “two storeyed”"]),
+            ("Foo Village, Flat No. 12 on III floor", ["Check the floor: “No. 12 on III floor”"]),
+            ("Foo Village, Flat B-304, third floor", ["Check the flat: “Flat B-304”"]),
+            ("Foo Village, 1800 sq.ft, two floors of 820 sq.ft each", ["built-up area was left", "The floor was left"]),
+            ("Foo Village, built up area 850 sq.ft excluding balcony", ["beside the built-up area"]),
+            ("Foo Village\nHad by Doc. No. 1290/07", [f"The earlier document {left} “Doc. No. 1290/07”"]),
+            ("Foo Village\nRegistered in Book 1 as No. 1290 of 2007", ["earlier document was left"]),
+            ("Foo Village\n1290-ம் எண், 2007-ம் ஆண்டு கிரயப் பத்திரம்", ["earlier document was left"]),
+            ("Foo Village\nDoc No. 1290/2007 and settlement deed 55/2010", ["Check the earlier document: “55/2010”"]),
+        ]:
+            with self.subTest(text=text):
+                found = " ".join(find_details(f"SCHEDULE\n{text}\n")[1])
+                for note in notes:
+                    self.assertIn(note, found)
+        _, notes = find_details("DEED OF FAMILY ARRANGEMENT No. 5\nmade at Foo")
+        self.assertIn("The nature of the document was left empty", " ".join(notes))
+        fields, notes = find_details("SALE DEED\nThis lease deed is made on 1-1-2026")
+        self.assertEqual(fields["nature"], "Sale")
+        self.assertIn("Check the nature of the document: “this lease deed", " ".join(notes).replace("This", "this"))
+
+    def test_right_values_mostly_have_no_note(self):
+        """All fields together. A note on everything would mean nothing."""
+        titles = {"nature": "nature of", "pr": "earlier document", "village": "village", "street": " street"}
+        titles |= {"street2": "area name", "ts": "T.S. No.", "built": "built-up", "floor": "floor"}
+        right = noted = 0
+        for text, answer in DEEDS.values():
+            fields, notes = find_details(text)
+            for name in judge(fields, answer)["right"]:
+                if name in titles and fields.get(name):
+                    right += 1
+                    noted += any(titles[name] in re.sub("“.*?”", "", n) for n in notes)
+        self.assertGreater(right, 140)
+        self.assertLessEqual(noted, right / 10)
 
     def test_more_ways_to_name_a_share(self):
         for text in [
@@ -1073,6 +1209,8 @@ SLOW = [
     *["Survey No. 1 the ", "A a ", "the A ", "Survey No. 1 sub division ", "1/2 / ", "power "],
     *["1 cent the ", "share a ", "Power Doc No 1/2010 ", "the ", "அ மற்றும் "],
     *["S.No 1, ", "S.No 1 and ", "1 sq.ft or ", "1 acre = "],
+    *["A b Village ", "a village ", "G + 1 ", "first ", "first floor and ", "floor ", "Flat 1 ", "deed 1/2010 "],
+    *["தரை தளம் ", "2010 ஆம் ஆண்டு ", "மெல் ", "A-", "A alias "],
 ]
 STARTS = ["S.No.", "Registered No", "சர்வே எண்", "சொத்து விவரம்\n", "கட்ட"]
 SLOW_AFTER = [" ", "\n", "1,"]

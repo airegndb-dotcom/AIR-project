@@ -59,6 +59,16 @@ from .patterns import (
     UNIT,
     WELL,
 )
+from .unread import (
+    LEVEL,
+    bare,
+    floors,
+    other_deed,
+    other_flat,
+    other_floor,
+    other_name,
+    unread_number,
+)
 
 
 def _shorter(gap):
@@ -151,6 +161,31 @@ def _tamil_nature(folded):
     return ""
 
 
+def _unread_nature(text):
+    """The first short line, or the first words, that name a deed of any kind."""
+    for line in text[:3000].split("\n"):
+        if _is_heading(line.partition(":")[0]):
+            return ""
+        title = len(line) < 60 and re.match(r"\s*[A-Z]", line) and not re.search(r"[\d:,]", line)
+        if title and re.search(r"(?i)\b(?:sale|gift|settlement|release|partition|exchange|lease|mortgage|power|declaration|affidavit)\b", line):
+            return _clean(line)
+        if re.search(r"(?i)\b(?:deed|agreement|attorney|receipt|will|bond|memorandum)\b|பத்திர|ஆவணம்|ஒப்பந்த|ரசீது|உயில்|உடன்படிக்கை", line):
+            return _clean(line)[:60]
+    return ""
+
+
+def _second_nature(text, nature):
+    """What "this deed of … made" says, when that is another kind than the title."""
+    known = "|".join(p for p, _ in ABOUT_A_DEED + NATURES)
+    made = re.search(
+        rf"\bthis\s+((?:\w+\s+(?:of\s+)?)?(?:{known}))\s+(?:is\s+|was\s+)?(?:made|executed|entered|witness)",
+        text[:3000],
+        re.I,
+    )
+    other = _known_nature(made[1], re.search) if made else ""
+    return made[0] if other and nature and bare(other) not in bare(nature) else ""
+
+
 # ---- The property, without the people and the neighbours ----
 
 
@@ -228,13 +263,16 @@ def _only_this_property(text):
 def _names(kind, text, *others):
     """Names such as "Lakshmi Nagar". Others: kinds of name that can stand before it."""
     found = []
-    word = r"(?:[A-Z](?:[\w']|\.(?=\w)){0,40}\.?|\d{1,3}(?:st|nd|rd|th|ST|ND|RD|TH))"
-    for match in re.finditer(rf"\b(?:{word}[ ]){{1,4}}{kind}\b", text):
+    # "Keezh-Mathur", and "Thaiyur 'A'", where the letter tells two villages apart.
+    word = r"(?:[A-Z](?:[\w']|[.-](?=\w)){0,40}\.?|[\"'‘’“”][A-Z][\"'‘’“”]|\d{1,3}(?:st|nd|rd|th|ST|ND|RD|TH))"
+    for match in re.finditer(rf"(?<!\w)(?:{word}[ ]){{1,4}}{kind}\b", text):
         before = text[max(0, match.start() - 20) : match.start()]
         if re.search(r"(?i)\b(?:abutting|adjoining|facing|near|off|to|from)\s+(?:the\s+)?$", before):
             continue  # a road or a village beside it
         words = match[0].split(" ")
         for n in range(len(words) - 2, -1, -1):
+            if n == len(words) - 2 and n and re.fullmatch(r"[A-Z]", words[n]) and len(words[n - 1]) > 2:
+                continue
             other = n < len(words) - 2 and any(re.fullmatch(o, words[n]) for o in others)
             if (
                 other
@@ -250,19 +288,34 @@ def _names(kind, text, *others):
 
 def _villages(text):
     found = _names(r"(?:V[il1]{3}age|VILLAGE)", text, ROAD, AREA_NAME)
-    names = [name.rpartition(" ")[0] for name in found]
-    return [n for n in names if n.split()[0].lower() not in NOT_A_VILLAGE]
+    names = [re.sub(r"(?i)\s+(?:revenue|registration|hamlet)$", "", n.rpartition(" ")[0]) for n in found]
+    return [n for n in names if n.split()[0].lower() not in NOT_A_VILLAGE and len(bare(n)) > 2]
+
+
+def _tamil_villages(folded, text):
+    """The word before "கிராமம்", with the words before it that belong to a name."""
+    found = []
+    first = r"(?:(?:மெல்?|கீழ்?|வட|தென்|புது|பழைய|பெரிய?|சின்ன|சிறு|நடு)\s+)?"
+    letter = r"(?:\s*[-–]?\s*[\"'‘’“”(]?[A-Zஅ-ஔ](?![\u0b80-\u0bff])[\"'‘’“”)]?)?"
+    for m in re.finditer(rf"(?<![^\s,])({first}[^\s,.:;\d]{{3,30}}{letter})\s+கிராம(?:ம்|த்தி(?:ல்|ன்))", folded):
+        name = text[m.start(1) : m.end(1)]
+        if m[1] not in NOT_A_VILLAGE and len(re.findall(r"[^\W\d_]", m[1])) > 2:
+            found.append(name)
+    return found
 
 
 def _tamil_places(folded, text, kind):
     places = []
+    number = r"(?:\d{1,3}\s?-?\s?(?:ஆவது|வது|ஆம்|ம்)\s+)?"  # "2-வது தெரு"
+    inside = r"(?:வில்|வின்|யில்|யின்|ில்)?"  # "தெருவில்"
     for match in re.finditer(
-        rf"(?m)(?:^|,)[ \t]*({TA_NAME}\s(?:{kind}))(?=[\s,.]|$)", folded
+        rf"(?m)(?:^|,)[ \t]*({number}{TA_NAME}\s(?:{kind})|{number.rstrip('?')}(?:{kind})){inside}(?=[\s,.]|$)", folded
     ):
         # A name without a comma before it follows the village or the taluk.
         before = re.match(r".*(?:கிராமம்|வட்டம்|மாவட்டம்)\s", match[1])
         start = match.start(1) + (before.end() if before else 0)
-        places.append(_clean(text[start : match.end(1)]))
+        name = _clean(text[start : match.end(1)])
+        places.append(name + "்" if name.endswith("நகர") else name)
     return places
 
 
@@ -328,7 +381,10 @@ _SQUARE_METRES = [  # of one of each unit
 
 
 def _square_metres(area):
-    """The size of an extent, or None when it is written in a way that is not known here."""
+    """The size of an extent, or None when it is written in a way that is not known here.
+
+    And its units, because the same unit twice has to give the same figure.
+    """
     area = area.strip(" .")
     first = re.fullmatch(  # "Acre 1.26 cents", "Acre 1 and 26 cents", "Acre 1 cents 26"
         rf"{ACRE}\s*[.:\-]?\s*(\d+)(?:[.\-](\d+)(?:\s*{CENT})?|\s*(?:and|&|,)?\s*(\d+)\s*{CENT}"
@@ -338,26 +394,27 @@ def _square_metres(area):
     )
     if first:
         cents = first[3] or first[4]
-        return (float(f"{first[1]}.{first[2] or 0}") + int(cents or 0) / 100) * 4046.86
+        return (float(f"{first[1]}.{first[2] or 0}") + int(cents or 0) / 100) * 4046.86, {CENT, ACRE}
     parts = r"(\d+)[-.:](\d+)[-.:](\d+)"  # hectares, ares and a part of them
     three = re.fullmatch(rf"(?:{HECTARE}\s*[.:\-]?\s*)?{parts}\s*(?:{HECTARE}|{ARE})?", area, re.I)
     if three:
-        return int(three[1]) * 10000 + float(f"{three[2]}.{three[3]}") * 100
+        return int(three[1]) * 10000 + float(f"{three[2]}.{three[3]}") * 100, {HECTARE, ARE}
     one = re.fullmatch(rf"{HECTARE}\s*[.:\-]?\s*(\d+(?:\.\d+)?)", area, re.I)
     if one:
-        return float(one[1]) * 10000
-    size, at = 0, 0
+        return float(one[1]) * 10000, {HECTARE, ARE}
+    size, at, units = 0, 0, set()
     while at < len(area):
         figure = re.compile(r"\s*(?:,|&|and|மற்றும்)?\s*(\d[\d,]*(?:\.\d+)?)\s?([½¼¾]?)\s*", re.I).match(area, at)
         unit = figure and next(
-            (m.end(), factor) for name, factor in [*_SQUARE_METRES, ("", 0)] if (m := re.compile(name, re.I).match(area, figure.end()))
+            (m.end(), factor, name) for name, factor in [*_SQUARE_METRES, ("", 0)] if (m := re.compile(name, re.I).match(area, figure.end()))
         )
         if not unit or not unit[1]:
-            return None
+            return None, set()
         more = {"½": 0.5, "¼": 0.25, "¾": 0.75}.get(figure[2], 0)
         size += (float(figure[1].replace(",", "")) + more) * unit[1]
         at = unit[0]
-    return size
+        units.add(unit[2])
+    return size, units
 
 
 def _areas(text):
@@ -369,7 +426,8 @@ def _areas(text):
     """
     folded = text.translate(SHORT)
     rest, share, whole, land, other, total, gone = [], [], [], [], [], [], []
-    built, unclear, shared, places, whole_share = [], {}, False, {}, []
+    built, unclear, shared, places, whole_share, total_built = [], {}, False, {}, [], ""
+    group = None
     # The last number of a list, as in "45/2 and 46, 600 sq.ft", is no part of the extent.
     numbers = rf"(?:\b{NO}|{TA_NO})\s*[:\-]?\s*{SURVEYS}"
     plain = re.sub(numbers, lambda m: re.sub(r"\d", "x", m[0]), folded, flags=re.I)
@@ -384,7 +442,7 @@ def _areas(text):
         end = match.end()
         words = re.findall(
             r"((?:built|plinth|carpet|construct|கட்ட)\S*(?:\s*up)?(?:\s+(?:area|extent"
-            r"|பரப்பு|விஸ்\S*))?|(?:floor|flat|shop|house|building|தளம்)\b(?=[^,;\n]*$))"
+            r"|பரப்பு|விஸ்\S*))?|(?:floor|flat|shop|house|building)\b(?=[^,;\n]*$)|(?:தள|மாடி)[\u0b80-\u0bff]*(?=[^,;\n]*$))"
             r"|(undivided|\buds\b)|(extent|\bland\b|\bsite\b|\bplot\b|vacant|மனை|நில|விஸ்தீ)",
             before,
             re.I,
@@ -411,6 +469,14 @@ def _areas(text):
             group = share
         elif match[0].endswith("ில்") or re.search(r"\bout\s+of\s*(?:(?:the|a|an|total|extent|of)\s+){0,5}$", before, re.I):
             group = total
+        elif (
+            group is built
+            and not re.search(r"(?i)\b(?:land|site|plot|extent)\b|மனை|நில|விஸ்தீ", between[-80:])
+            and re.search(r"(?i)(?:\btotal(?:ly|ling)?(?:\s+(?:built\S*(?:\s+up)?|plinth)?\s*area)?|\bin\s+all|மொத்த\S*|ஆக)[\s:,=]*(?:of\s+)?$", between)
+        ):
+            total_built = _clean(text[match.start() : end])
+        elif re.match(rf"(?i)[\s.(]{{0,3}}(?:(?:in|on|at|for)\s+)?(?:the\s+)?(?:{LEVEL}\b[^,;.\n]{{0,15}}\bfloor|தரை|முதல்\s*தள|மாடி)", after):
+            group = built
         elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:super\s*)?(?:built|plinth|carpet|கட்ட)", after):
             group = built
         elif re.match(r"(?i)[\s.(]{0,3}(?:of\s+)?(?:undivided|uds)\b", after):
@@ -432,6 +498,8 @@ def _areas(text):
         broken = re.match(r"\d{3}(?!\d)", match[0]) and BROKEN_NUMBER.search(before)
         if broken or MORE_BEFORE.search(before) or MORE_AFTER.match(after):
             unclear[value] = _clean(text[max(0, match.start() - 25) : end + 15])
+    # A total that the deed names itself is the one that counts.
+    built = [total_built] if total_built else built
     extents = [*rest, *share, *whole, *land, *other, *total, *gone]
     return extents, built, unclear, len(whole) == 1, whole_share, places
 
@@ -449,21 +517,12 @@ def _floor(text):
     flat = rf"\bflat{NO}\s*[:\-]?\s*([\w/-]{{1,8}})"
     flats = re.findall(flat, text, re.I)
     goes_on = re.search(rf"{flat}(?:{GOES_ON}|\s*(?:,|&|\band\b)\s*[A-Z]-?\d)", text, re.I)
-    level = (
-        r"(?:ground|stilt|basement|first|second|third|fourth|fifth|sixth|seventh|eighth"
-        r"|ninth|tenth|\d{1,2}(?:st|nd|rd|th))(?:\s+floors?)?"
-    )
-    floor = re.search(
-        rf"\b{level}(?:\s*(?:,|&|\band\b)\s*{level}){{0,5}}(?<=floor|loors)", text, re.I
-    )
+    own, building = floors(text, flats)
+    # A flat is on one floor, and a house can have several.
     parts = [f"Flat No. {flats[0]}"] if flats else []
-    if floor:
-        parts.append(_clean(floor[0]))
-    if not parts:
-        order = r"(?:தரை|முதல்|இரண்டாம்|மூன்றாம்|நான்காம்|ஐந்தாம்)"
-        floor = re.search(rf"{order}\s*தளம்", text)
-        parts = [_clean(floor[0])] if floor else []
-    return ", ".join(parts), _unique(flats)[1:], bool(goes_on)
+    levels = _unique(own)
+    parts += levels[:1] if flats else levels
+    return ", ".join(parts), _unique(flats)[1:], bool(goes_on), levels, building
 
 
 def _earlier(text):
@@ -483,7 +542,7 @@ def _earlier(text):
         return bool(re.match(rf"(?i)[^.;\n\d]{{0,30}}{POWER}", text[end : end + 60]))
 
     year = r"((?:19|20)\d\d)\b"
-    number = r"(\d{1,6}(?:\s*(?:,|&|\band\b)\s*\d{1,6}){0,9})\s*(?:/|of)\s*(?:the\s+year\s+)?"
+    number = r"(\d{1,6}(?:\s*(?:,|&|\band\b)\s*\d{1,6}){0,9})\s*(?:/|of|for)\s*(?:the\s+year\s+)?"
     start = rf"(?:\bdoc(?:ument)?s?\.?{NO}?|\b(?:deed|registered\s+as){NO}|(?:ஆவண|பத்திர)(?:ம்)?{TA_NO})"
     found = []
     for match in re.finditer(rf"{start}\s*[:\-]?\s*{number}{year}", text, re.I):
@@ -502,9 +561,10 @@ def _earlier(text):
     ):
         found.append(f"{match[1]}/{match[2]}")
     for pattern in (  # "2004 ஆம் ஆண்டு 345 ஆம் எண்" and "345/2004 ஆவண எண்"
-        r"(?P<y>(?:19|20)\d\d)\s*(?:ஆம்|ம்)?\s*(?:ஆண்டு|ஆண்டின்|வருடம்|வருட)\s*"
-        r"(?P<n>\d{1,6})\s*(?:ஆம்|ம்)?\s*(?:எண்|நம்பர்)",
-        r"(?<![\d/])(?P<n>\d{1,6})\s*/\s*(?P<y>(?:19|20)\d\d)\s*(?:ஆம்\s*)?(?:ஆவண|பத்திர)",
+        r"(?P<y>(?:19|20)\d\d)\s*-?\s*(?:ஆம்|ம்)?\s*(?:ஆண்டு|ஆண்டின்|வருடம்|வருட)\s*"
+        r"(?P<n>\d{1,6})\s*-?\s*(?:ஆம்|ம்)?\s*(?:எண்|நம்பர்)",
+        r"(?<![\d/])(?P<n>\d{1,6})\s*/\s*(?P<y>(?:19|20)\d\d)\s*-?\s*(?:ஆம்\s*|ம்\s*)?"
+        r"(?:ஆவண|பத்திர|எண்ணாக|எண்\s+(?:[\u0b80-\u0bff]+\s+)?(?:ஆவண|பத்திர))",
     ):
         for m in re.finditer(pattern, text):
             group = powers if of_a_power(m.start(), m.end()) else found
@@ -545,6 +605,17 @@ def find_details(text):
     out["pr"] = ", ".join(n for n in earlier if n != out["regno"])
     if goes_on:
         notes.append("The list of the earlier documents may go on, so check it.")
+    told = [*earlier, *powers, out["regno"], *tps]
+    if not goes_on and (words := other_deed(folded, told)):
+        notes.append(
+            f"Check the earlier document: “{words}” is in this file too."
+            if out["pr"]
+            else f"The earlier document was left empty, but this file has “{words}”. Check it."
+        )
+    if not out["nature"] and (title := _unread_nature(text)):
+        notes.append(f"The nature of the document was left empty, but this file has “{title}”. Check it.")
+    elif other := _second_nature(text, out["nature"]):
+        notes.append(f"Check the nature of the document: “{other}” is in this file too.")
     refusal = re.search(r"\bRFL\s*/\s*([A-Za-z ]+?)\s*/\s*(\d+)\s*/\s*(20\d\d)\b", text)
     out["refusal"] = f"RFL/{refusal[1]}/{refusal[2]}/{refusal[3]}" if refusal else ""
 
@@ -596,10 +667,12 @@ def find_details(text):
                 between = SAME.match(folded, end)
                 second = between and re.compile(AREA, re.I).match(folded, between.end())
                 if second:
-                    sizes = [_square_metres(folded[start:end]), _square_metres(second[0])]
-                    if not all(sizes) or abs(sizes[0] - sizes[1]) > 0.03 * max(sizes):
+                    (size, units), (size2, units2) = _square_metres(folded[start:end]), _square_metres(second[0])
+                    # Another unit is rounded, the same one is not.
+                    apart = 0.0001 if units & units2 else 0.03
+                    if not size or not size2 or abs(size - size2) > apart * max(size, size2):
                         both = _clean(prose[start : second.end()])
-                        notes.append(f"The extent is there in two units that may not agree, so check it: “{both}”.")
+                        notes.append(f"The extent is there twice and the figures may not agree, so check it: “{both}”.")
                         return
         for value, spots in places.items():
             if out[name] and value in out[name]:
@@ -609,6 +682,18 @@ def find_details(text):
             words = re.sub(r"\s+", " ", words)[:30].strip()
             notes.append(f"The words beside the {title} were not understood, so check it: “{words}”.")
 
+    def unread(name, title, words):
+        """A note when the text has something for this field that is not in its value."""
+        # Without what the other notes only quote from the file.
+        if not words or any(title in re.sub("“.*?”", "", note) for note in notes):
+            return
+        words = re.sub(r"\s+", " ", words).strip()[:60]
+        notes.append(
+            f"Check the {title}: “{words}” is in this file too."
+            if out[name]
+            else f"The {title} was left empty, but this file has “{words}”. Check it."
+        )
+
     office = r"(?:registration|revenue|guideline)\s+village(?:\s+name)?"
     choose(
         "village",
@@ -616,18 +701,12 @@ def find_details(text):
         _labels(labelled, rf"{office}|village(?:\s+name)?")
         or _labels(labelled, r"கிராமம்(?:\s*பெயர்)?")
         or _villages(prose)
-        + [
-            prose[m.start(1) : m.end(1)]
-            for m in re.finditer(
-                r"(?<![^\s,])([^\s,.:;\d]{3,30})\s+கிராம(?:ம்|த்தில்)", folded
-            )
-            if m[1] not in NOT_A_VILLAGE
-        ]
+        + _tamil_villages(folded, prose)
         or _labels("\n".join(others), office),
     )
     side = r"(?:\s(?i:east|west|north|south|extension))?"
     nagars = _names(rf"{AREA_NAME}{side}(?!\s+(?i:village|taluk|district))", prose, ROAD)
-    nagars += _tamil_places(folded, prose, "நகர்")
+    nagars += _tamil_places(folded, prose, "நகர்|நகர(?=ில்)")
     streets = (
         _labels(labelled, r"street(?:\s+name)?|தெரு(?:வின்)?(?:\s*பெயர்)?")
         or _names(ROAD, prose) + _tamil_places(folded, prose, "தெரு|சாலை|வீதி")
@@ -636,11 +715,23 @@ def find_details(text):
     choose("street", "street", streets)
     choose("street2", "area name", nagars)
 
-    town = rf"(?:\bT\.?\s*S\.?|\btown\s+survey){NO}|(?:நகர|டவுன்)\s*(?:சர்வெ|(?:நில\s*)?அளவை){TA_NO}"
+    body = r"" if not out["village"] else "|panchayat"  # "Mallur Village Panchayat" has the name too
+    villages = rf"\b(?i:villages?|gramam|hamlet)\b(?!\s+(?i:road|street|office|admin|account{body}))|கிராம(?=ம்|த்த)[\u0b80-\u0bff]*"
+    words = other_name(prose, villages, out["village"], after=True)
+    if not words and not out["village"] and (found := re.search(villages, prose)):
+        words = re.split(r"[\n,;]", prose[max(0, found.start() - 30) : found.start()])[-1] + found[0]
+    unread("village", "village", words)
+    unread("street", "street", other_name(prose, rf"\b(?i:{ROAD}|veethi|theru|bazaar|sandhu|marg|highway|cross\s+road)\b|(?:தெரு|சாலை|வீதி|சந்து)(?:வில்|யில்|வின்)?(?![\u0b80-\u0bff])|(?<=[a-z] )(?i:cross|main)\b(?! (?i:{ROAD}))", out["street"]))
+    unread("street2", "area name", other_name(prose, rf"\b(?i:{AREA_NAME}|gardens?|estate|township|extension)\b|நகர(?:்|ில்)(?![\u0b80-\u0bff])|காலனி(?:யில்)?(?![\u0b80-\u0bff])", out["street2"] + out["village"]))
+
+    town = (
+        rf"(?:\bT\.?\s*S\.?|\btown\s+(?:survey|s\.)|டி\.?\s?எஸ்\.?)(?:{NO}|\s*{TA_NO})"
+        rf"|(?:(?:நகர|டவுன்)\s*(?:சர்வெ|(?:நில\s*)?அளவை)|நகரளவை){TA_NO}"
+    )
     # "S.No. 5" is often just a serial number, so that short form needs a "/".
     survey = (
-        rf"(?:\bR\.?\s*S\.?|\bS\.?\s*F\.?|(?<!town )\b(?:re-?\s?)?survey){NO}"
-        rf"|(?<!T\.)(?<!T\. )(?<!T)\bS\.?{NO}(?=\s*[:\-]?\s*\d+\s?/)"
+        rf"(?:\bR\.?\s*S\.?|\bS\.?\s*F\.?|(?<!town )\b(?:re-?\s?)?survey)(?:{NO}|{TA_NO})"
+        rf"|(?<!T\.)(?<!T\. )(?<!T)(?<!town )\bS\.?{NO}(?=\s*[:\-]?\s*\d+\s?/)"
         rf"|(?:(?<=old )|(?<=new ))s\.\s?{NO}"
         rf"|(?<!நகர )(?<!டவுன் )(?:சர்வெ|நில\s*அளவை|புல|(?<!ந\.)ச\.){TA_NO}|க\.\s?ச\."
     )
@@ -668,7 +759,7 @@ def find_details(text):
         elif name == "sno" and not best and not out.get("ts") and re.search(SUB_DIVISION, folded, re.I):
             notes.append(f"This file names a sub-division, but no {title} was found.")
         if not out[name] and not any(title in n for n in notes):
-            bare = "" if name == "ts" else rf"|(?<!T\.)(?<!T\. )(?<!T)\bS\.?{NO}"
+            bare = "" if name == "ts" else rf"|(?<!T\.)(?<!T\. )(?<!T)(?<!town )\bS\.?{NO}"
             left = re.search(
                 rf"(?:{label}{bare})[ ]*[:\-]?[ ]*\d[\w/-]*"
                 rf"(?:\([^()\n]{{0,30}}\))?(?:[ ]*(?:,|&|\band\b|மற்றும்)[ ]*\d[\w/-]*(?![\w/.½¼¾-]|\s*{UNIT})){{0,9}}",
@@ -680,6 +771,10 @@ def find_details(text):
                 why = "it may be a serial number" if serial else f"the {title} is not clear"
                 found = prose[left.start() : left.end()]
                 notes.append(f"“{found}” was left out, because {why}. Check it.")
+    if not out["ts"]:
+        unread("ts", "T.S. No.", unread_number(folded, r"\bT\.?\s*S\b\.?|\btown\s+survey|டி\.?\s?எஸ்|(?:நகர|டவுன்)\s*(?:நில\s*)?(?:அளவை|சர்வெ)"))
+    if not out["sno"] and not out["ts"]:
+        unread("sno", "Survey No.", unread_number(folded, r"\bsurvey\b|சர்வெ|புல\s*எண்|அளவை"))
     choose("extent", "extent", extents, unclear)
     if (
         out["extent"]
@@ -689,11 +784,32 @@ def find_details(text):
         notes.append("Only a share of this land is dealt with, so check the extent.")
     check("extent", "extent", places)
     choose("built", "built-up area", built, unclear)
-    out["floor"], flats, goes_on = _floor(prose)
+    if len(built) > 1:  # also "950 sq.ft in Ground Floor and 950 sq.ft in First Floor"
+        notes[:] = [n for n in notes if not n.startswith("More than one built-up area")]
+        listed = ", ".join(built[:8]) + (" …" if len(built) > 8 else "")
+        notes.append(f"More than one built-up area in this file, so check the total: {listed}.")
+    elif out["built"] and not any("built-up area" in n for n in notes):
+        for start, end in places.get(out["built"], [])[:5]:
+            if words := unknown_beside(folded, prose, start, end, building=True):
+                words = re.sub(r"\s+", " ", words)[:30].strip()
+                notes.append(f"The words beside the built-up area were not understood, so check it: “{words}”.")
+                break
+    if not out["built"]:
+        area = re.search(
+            rf"(?i)(?:\bbuil(?:t|ding)\b|\bplinth|\bcarpet|\bhouse\b(?! site)|\bshop\b|\bfloors?\b|வீடு|வீட்|கட்டி?ட)[^\n;.]{{0,60}}?{AREA}", folded
+        )
+        if area and _clean(area[0]).find(out["extent"] or "?") < 0:
+            unread("built", "built-up area", prose[area.start() : area.end()][-60:])
+    out["floor"], flats, goes_on, levels, building = _floor(prose)
     if goes_on:
         notes.append("The list of the flats may go on, so check it.")
     if flats:
         notes.append("There are more flats in this file: " + ", ".join(flats[:8]) + ".")
+    if len(levels) > 1 or any("+" in level for level in levels):
+        notes.append("More than one floor in this file, so check it: " + ", ".join(levels[:8]) + ".")
+    known = re.findall(r"(?<=Flat No\. )[^,]+", out["floor"]) + flats
+    unread("floor", "floor", other_floor(prose, out["floor"], building))
+    unread("floor", "flat", other_flat(prose, known))
     name = _label(labelled, r"(?:apartment|building|project)(?:\s+name)?")
     out["ref"] = "" if re.search(AREA, name, re.I) else name
     if not in_schedule and any(out[n] for n in ("village", "street", "ts", "sno", "extent")):

@@ -728,7 +728,7 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       ok('after signing in again it is saved, and the own lost save is no clash', /Saved on the server/.test(await me.state()), await me.state());
 
       // Two windows of one person. The older one is closed right after typing.
-      const newer = await login('staff'); await newer.page.close(); newer.page = await me.context.newPage();
+      const newer = await login('staff'); await newer.page.waitForURL(/sheet/); await newer.page.close(); newer.page = await me.context.newPage();
       await newer.sheet(); await newer.tab('lease'); await newer.type('lrLessor', 'From the newer window'); await newer.saved();
       await me.type('lrLessor', 'From the older window');
       ok('closing the older window right after typing asks first', await me.asksToClose(), me.asked);
@@ -736,21 +736,21 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       await me.frame.click('#srvState button:has-text("Keep mine")'); await me.saved();
 
       // The text size and the backup date are the same person's business in both windows: no question.
-      const second = { ...me, page: await me.context.newPage() };
-      await second.page.goto(site + '/sheet/'); second.frame = await (await second.page.waitForSelector('iframe.sheet')).contentFrame(); await second.frame.waitForFunction(() => /Saved on/.test(document.getElementById('srvState')?.textContent));
-      for (const f of [me.frame, second.frame]) await f.evaluate(() => { const k = 'a11yZoom', n = window.name ||= String(Math.random()); localStorage.setItem(k, n); localStorage.setItem('sheetSave.lastBackup', n); });
-      await me.saved(); await second.frame.waitForFunction(() => /Saved on|also changed/.test(document.getElementById('srvState').textContent));
-      ok('two windows with another text size and backup date ask nothing', /Saved on/.test(await me.state()) && /Saved on/.test(await second.frame.textContent('#srvState')), [await me.state(), await second.frame.textContent('#srvState')]);
+      const window2 = { ...me, page: await me.context.newPage() };
+      await window2.page.goto(site + '/sheet/'); window2.frame = await (await window2.page.waitForSelector('iframe.sheet')).contentFrame(); await window2.frame.waitForFunction(() => /Saved on/.test(document.getElementById('srvState')?.textContent));
+      for (const f of [me.frame, window2.frame]) await f.evaluate(() => { const k = 'a11yZoom', n = window.name ||= String(Math.random()); localStorage.setItem(k, n); localStorage.setItem('sheetSave.lastBackup', n); });
+      await me.saved(); await window2.frame.waitForFunction(() => /Saved on|also changed/.test(document.getElementById('srvState').textContent));
+      ok('two windows with another text size and backup date ask nothing', /Saved on/.test(await me.state()) && /Saved on/.test(await window2.frame.textContent('#srvState')), [await me.state(), await window2.frame.textContent('#srvState')]);
       await me.reopens(() => me.frame.click('#svClear'));
       const undoOf = (f, value) => f.evaluate(value => { if (value) localStorage.setItem('sheetSave.undo', value); return localStorage.getItem('sheetSave.undo'); }, value);
-      await second.frame.evaluate(() => new Promise(r => setTimeout(r, 300))); await undoOf(second.frame, JSON.stringify({ at: Date.now(), label: 'Undo clear', data: { 'sheetSave.calc': { v: 1, d: {} } } }));
-      await second.frame.evaluate(() => new Promise(r => setTimeout(r, 1200))); await me.reopens(() => me.frame.click('#svUndo')); await me.sheet();
+      await window2.frame.evaluate(() => new Promise(r => setTimeout(r, 300))); await undoOf(window2.frame, JSON.stringify({ at: Date.now(), label: 'Undo clear', data: { 'sheetSave.calc': { v: 1, d: {} } } }));
+      await window2.frame.evaluate(() => new Promise(r => setTimeout(r, 1200))); await me.reopens(() => me.frame.click('#svUndo')); await me.sheet();
       ok('Undo in one window leaves the newer undo copy of the other', /sheetSave.calc/.test(await undoOf(me.frame)), await undoOf(me.frame));
       await me.tab('lease'); await me.type('lrLessor', 'For the last Undo'); await me.saved(); await me.reopens(() => me.frame.click('#svClear'));
-      await second.frame.evaluate(() => { localStorage.removeItem('sheetSave.undo'); return new Promise(r => setTimeout(r, 1500)); }); await me.sheet();
+      await window2.frame.evaluate(() => { localStorage.removeItem('sheetSave.undo'); return new Promise(r => setTimeout(r, 1500)); }); await me.sheet();
       ok('and an old window does not remove it', /For the last Undo/.test(await undoOf(me.frame)), await undoOf(me.frame));
       await me.frame.evaluate(() => localStorage.removeItem('sheetSave.undo')); await me.saved();
-      await second.page.close(); await me.frame.evaluate(() => localStorage.setItem('a11yZoom', '1')); await me.saved();
+      await window2.page.close(); await me.frame.evaluate(() => localStorage.setItem('a11yZoom', '1')); await me.saved();
 
       // A tab whose saved text the sheet cannot read is not saved by the sheet.
       await me.frame.evaluate(() => localStorage.setItem('sheetSave.calc', '{"v":1,"d":{"tape":null}}')); await me.saved(); await me.sheet();
@@ -797,7 +797,40 @@ const ok = (name, good, seen) => { if (!good) bad++; console.log((good ? 'PASS '
       ok('opening it again asks, because the Work List has unsaved text', me.asked.includes('beforeunload'), me.asked);
       me.frame = await (await me.page.waitForSelector('iframe.sheet')).contentFrame(); await me.says('srvState', 'also changed');
       ok('the server then asks which text to keep', await me.value('lrLessor') === 'Typed after the backup', await me.value('lrLessor'));
-      await me.frame.click('#srvState button:has-text("Keep mine")'); await me.saved(); await me.context.close();
+      await me.frame.click('#srvState button:has-text("Keep mine")'); await me.saved();
+
+      // The sheet opens again while nobody is signed in. Its frame cannot show the sign-in page, so the whole window does.
+      const comesBack = async (name, act, kept = true) => {
+        await act(); await me.page.waitForURL(url => /\/login\/$/.test(url.pathname)); await me.page.waitForSelector('main [name=password]');
+        const note = await me.page.textContent('main');
+        ok(`${name} while signed out shows the sign-in page`, me.page.frames().length === 1 && /What staff typed last/.test(note) === kept, note);
+        await me.page.fill('[name=username]', 'staff'); await me.page.fill('[name=password]', 'demo-staff'); await me.page.click('main button'); await me.page.waitForURL(url => /\/sheet\/$/.test(url.pathname));
+        me.frame = await (await me.page.waitForSelector('iframe.sheet')).contentFrame(); await me.frame.waitForSelector('#srvState'); await me.frame.waitForFunction(() => document.readyState === 'complete');
+      };
+      await me.sheet(); await me.tab('lease'); await me.saved(); manage('mark_restored'); await me.says('srvState', 'The data was restored from a backup'); await me.type('lrLessor', 'Typed after the restore');
+      await comesBack('opening the sheet again', () => me.frame.click('#srvState button:has-text("Open the sheet again")')); await me.says('srvState', 'also changed');
+      ok('and after signing in the text is back', await me.value('lrLessor') === 'Typed after the restore', await me.value('lrLessor'));
+      await me.frame.click('#srvState button:has-text("Keep mine")'); await me.saved();
+      // The last text is typed right before the button is pressed, so it was never sent.
+      const typeAnd = (id, text, button) => me.frame.evaluate(([id, text, button]) => { const e = document.getElementById(id); e.value = text; e.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('button')].find(x => x.matches(button) || x.textContent === button).click(); }, [id, text, button]);
+      const second = { ...me, page: await me.context.newPage() }; await second.page.goto(site + '/sheet/'); second.frame = await (await second.page.waitForSelector('iframe.sheet')).contentFrame(); await second.frame.waitForSelector('#srvState');
+      await second.frame.evaluate(() => { const e = document.getElementById('lrLessor'); e.value = 'From the second window'; e.dispatchEvent(new Event('input', { bubbles: true })); }); await second.frame.evaluate(() => new Promise(r => setTimeout(r, 1500))); await second.page.close();
+      await me.type('lrLessor', 'From the first window'); await me.says('srvState', 'also changed'); await me.context.clearCookies();
+      await comesBack('"Use theirs"', () => typeAnd('hrRef', 'Never sent', 'Use theirs')); await me.saved();
+      ok('and keeps the other text, and what was typed elsewhere', await me.value('lrLessor') === 'From the second window' && await me.value('hrRef') === 'Never sent', [await me.value('lrLessor'), await me.value('hrRef')]);
+      const said = () => me.frame.textContent('#svDone');
+      await me.tab('lease'); await me.context.clearCookies(); await comesBack('Clear', () => typeAnd('hrRef', 'Before Clear', '#svClear')); await me.saved();
+      ok('and clears after signing in', await me.value('lrLessor') === '' && await me.value('hrRef') === 'Before Clear' && /^Cleared/.test(await said()), [await me.value('lrLessor'), await me.value('hrRef'), await said()]);
+      await me.context.clearCookies(); await comesBack('Undo', () => typeAnd('hrRef', 'Before Undo', '#svUndo')); await me.saved();
+      ok('and undoes after signing in', await me.value('lrLessor') === 'From the second window' && await me.value('hrRef') === 'Before Undo' && /^Back again/.test(await said()), [await me.value('lrLessor'), await said()]);
+      const [copy] = await Promise.all([me.page.waitForEvent('download'), me.frame.click('#svDown')]), saved = path.join(folder, 'signed-out.json'); await copy.saveAs(saved);
+      await me.type('lrLessor', 'After the copy'); await me.saved(); await me.context.clearCookies(); await comesBack('Restore', () => me.frame.setInputFiles('#svFile', saved)); await me.saved();
+      ok('and restores after signing in', await me.value('lrLessor') === 'From the second window' && /^The backup was restored/.test(await said()), [await me.value('lrLessor'), await said()]);
+      // Another login, whose administrator has no sheet, was used in another tab meanwhile.
+      await signIn('admin'); await me.frame.evaluate(() => location.reload()); await me.page.waitForFunction(() => !document.querySelector('iframe'));
+      ok('and for a login without a sheet the window says so', /cannot|not allowed|permission/i.test(await me.page.textContent('body')), await me.page.textContent('body'));
+      for (const [name, who] of Object.entries({ staff, officer, viewer, admin })) await signIn(name, who);
+      await me.context.close();
     }
 
     // ---- Other pages ----

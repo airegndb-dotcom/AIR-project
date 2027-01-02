@@ -2,7 +2,11 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.middleware import LoginRequiredMiddleware
+from django.http import HttpResponse
 from django.shortcuts import redirect
+from django.templatetags.static import static
+from django.urls import reverse
+from django.utils.html import format_html
 
 # Everything comes from this server: no outside scripts, styles or images.
 CSP = (
@@ -45,6 +49,28 @@ class SignInFirstMiddleware(LoginRequiredMiddleware):
         return redirect("login")
 
 
+def leave_frame(answer):
+    """The sheet is in a frame, where no other page may be shown: it would stay empty.
+
+    So the whole window opens the sheet again, and there the person can sign in, choose a
+    new password or read why not. What the sheet has set aside stays in the browser.
+    """
+    if answer.status_code in (302, 403, 404):  # any other could go on for ever
+        answer = HttpResponse(
+            format_html(
+                '<!doctype html><title>Full sheet</title><a href="{}" target="_top">'
+                'Open the sheet again</a><script src="{}"></script>',
+                reverse("sheet"),
+                static("leave-frame.js"),
+            ),
+            status=404 if answer.status_code == 404 else 403,
+        )
+    answer["Cache-Control"] = "no-store"
+    answer["X-Frame-Options"] = "SAMEORIGIN"
+    answer["Content-Security-Policy"] = CSP.replace("ancestors 'none'", "ancestors 'self'")
+    return answer
+
+
 class OfficeAccessMiddleware:
     """Blocks closed offices and makes people replace a temporary password."""
 
@@ -55,6 +81,10 @@ class OfficeAccessMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
+        page = request.resolver_match
+        if page and page.url_name == "sheet_file" and request.method == "GET":
+            if response.status_code != 200:
+                response = leave_frame(response)
         # Only the full sheet sets its own, looser policy.
         response.headers.setdefault("Content-Security-Policy", CSP)
         if "no-store" in response.get("Cache-Control", ""):

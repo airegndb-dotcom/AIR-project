@@ -22,7 +22,7 @@ _WORD = (
     r"|measures?|measured|containing|consisting|extents?|area|total|lands?|sites?|vacant|houses?"
     r"|buildings?|property|properties|dry|wet|ayan|tiled|terraced|thatched|punjai?|nanjai?|(?:grama\s*)?natham|manavari|agricultural"
     r"|residential|bounded|boundaries|approved|formed|covered|under|schedule|thereon|therein"
-    r"|item|built(?:[-\s]*up)?|new|old|our|my|his|her|their|its|existing|belonging|only|patta|flat|plots?|door"
+    r"|item|built(?:[-\s]*up)?|plinth|carpet|new|old|our|my|his|her|their|its|existing|belonging|only|patta|flat|plots?|door"
     rf"|registration|sub-?registr\w+|{PLACE})\b"
 )
 _TA_WORD = (
@@ -32,8 +32,8 @@ _TA_WORD = (
     r"|(?:-\s?)?(?:இல்|ல்|ன்|இன்)(?![\u0b80-\u0bff]))[\u0b80-\u0bff]*"
 )
 _NAME = r"(?-i:\d{1,3}(?:st|nd|rd|th|ST|ND|RD|TH)|[A-Z](?:[\w'-]+\.?|\.(?=\s?[A-Z])))"
-_SURVEY = rf"(?:(?:new|old|re-?)\s*)?(?:[rt]\.?\s*s\.?|s\.?\s*f\.?|s\.?|survey|town\s+survey){NO}\s*[:\-]?\s*{SURVEYS}"
-_TA_SURVEY = rf"(?:சர்வெ|நில\s*அளவை|நகர\s*அளவை|புல|ச\.){TA_NO}\s*[:\-]?\s*{SURVEYS}"
+_SURVEY = rf"(?:(?:new|old|re-?)\s*)?(?:[rt]\.?\s*s\.?|s\.?\s*f\.?|s\.?|survey|town\s+survey)(?:{NO}|{TA_NO})\s*[:\-]?\s*{SURVEYS}"
+_TA_SURVEY = rf"(?:சர்வெ|நில\s*அளவை|நகர\s*அளவை|நகரளவை|டி\.\s?எஸ்\.?|புல|ச\.){TA_NO}\s*[:\-]?\s*{SURVEYS}"
 # These begin something else. After a comma, the rest is then no longer about the value.
 _OTHER = "|".join(
     [
@@ -49,7 +49,7 @@ _PLAIN = "|".join(
     [
         rf"(?:or|i\.?\s?e\.?|equal\s+to|equivalent\s+to|அதாவது)\s+(?={AREA})|\bout\s+of\b",
         rf"(?:in|of)\s+this\b|for\s+which\b|(?:on|in)\s+the\s+{SIDE}\s+side\b|இதில்(?:\s+\S{{2,12}}புறம்)?",
-        r"(?:one|two|an?)?\s*(?:covered\s+|open\s+)?car\s+park(?:ing)?\b(?:\s+space)?",
+        r"(?:one|two|an?)?\s*(?:covered\s+|open\s+)?car\s+park(?:ing)?\b(?:\s+space)?(?:\s+No\.?\s*\d+)?",
         r"to\s+(?:an|the)\s+extent\s+of\b|standing\s+(?:thereon|on\s+it)\b|assessed\s+(?:to|at)\b[^,;\n]{0,15}",
         r"more\s+or\s+less\b|or\s+thereabouts?\b|(?:ground|first|second|third)\s+floor\b",
         r"(?:the\s+)?schedule\s+\W?[A-Z]\b\W?|\W?[A-Z]\W?\s+schedule\b",
@@ -106,11 +106,20 @@ def _before(text):
     return ""
 
 
-def unknown_beside(text, shown, start, end, number=False):
+_FLOOR = re.compile(  # around the area of a building these change nothing
+    r"(?i)(?:rcc|r\.c\.c\.?|terraced?|residential|commercial|constructed|construction|building|ground|first|second|third"
+    r"|fourth|fifth|\d{1,2}(?:st|nd|rd|th)|floors?|plinth|carpet|super|up|used|for|from|to|shop|office|room|hall|sheet"
+    r"|roof|roofed|\d\s?bhk|balcony|common|including|inclusive|stilt|g\s*\+\s*\d|தரை[\u0b80-\u0bff]*|முதல்|இரண்டாம்|தள[\u0b80-\u0bff]*|மாடி[\u0b80-\u0bff]*)(?![\w\u0b80-\u0bff])"
+)
+
+
+def unknown_beside(text, shown, start, end, number=False, building=False):
     """The words beside text[start:end] that are not known to be harmless, or nothing.
 
     Text has only the short Tamil signs, and shown is the same text as it was written.
     """
+    if building:
+        text = _FLOOR.sub(lambda m: ("in" if len(m[0]) < 3 else "the").ljust(len(m[0])), text[: end + REACH])
     if words := _before(text[max(0, start - REACH) : start]):
         return shown[start - len(words) : start].strip()
     words = _after(text[end : end + REACH], number)

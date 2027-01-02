@@ -223,7 +223,7 @@ when all is saved. A red bar with **NOT SAVED** says what is wrong and what to d
 - The record is approved and locked: save your version under another number or name, or press
   **Discard my change**.
 - The data was restored from a backup: copy what you typed and press
-  **Open the sheet again**.
+  **Open the sheet again**. Sign in if you are asked to: what you typed is then back.
 
 Viewers see **View only**. Nothing they type is saved.
 
