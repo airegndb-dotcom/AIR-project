@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views
+from .chat import views as chat
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -23,6 +24,15 @@ urlpatterns = [
     path("records/<int:pk>/heirs/", views.record_heirs, name="record_heirs"),
     path("records/<int:pk>/status/", views.record_status, name="record_status"),
     path("sheet/work-list/", views.work_list_save, name="work_list_save"),
+    path("guide/", chat.guide, name="guide"),
+    path("guide/rates/", chat.guide_rates, name="guide_rates"),
+    path("guide/rates/<int:pk>/", chat.guide_rates, name="guide_rates_of"),
+    path("chat/", chat.talks, name="chat"),
+    path("chat/ask/", chat.ask, name="chat_ask"),
+    path("chat/stop/", chat.stop, name="chat_stop"),
+    path("chat/language/", chat.language, name="chat_language"),
+    path("chat/<uuid:pk>/", chat.talk, name="chat_talk"),
+    path("chat/<uuid:pk>/delete/", chat.delete, name="chat_delete"),
     path("history/", views.history, name="history"),
     path("admin/", views.admin_home, name="admin_home"),
     path("admin/office/<int:pk>/", views.admin_office, name="admin_office"),
@@ -30,6 +40,11 @@ urlpatterns = [
         "admin/office/<int:pk>/status/",
         views.admin_office_status,
         name="admin_office_status",
+    ),
+    path(
+        "admin/office/<int:pk>/assistant/",
+        views.admin_office_assistant,
+        name="admin_office_assistant",
     ),
     path("admin/rates/", views.rate_list, name="rate_list"),
     path("admin/rates/new/", views.rate_new, name="rate_new"),

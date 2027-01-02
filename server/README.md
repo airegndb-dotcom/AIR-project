@@ -173,6 +173,23 @@ sheet again. Numbers in place of text are fine.
 The list always comes from the server. The sheet's own **Restore backup**, **Undo** and
 **Clear this tab** buttons therefore do not change the work list here.
 
+### The assistant
+
+**Ask** opens a panel that answers questions about the application, in English and Tamil. The
+requirements are in [docs/CHATBOT.md](../docs/CHATBOT.md), and each file of `offices/chat/` is
+named in its `__init__.py`. An administrator switches it on for each office.
+
+It answers from `docs/USER_GUIDE.md`, from two chapters of this file that are of use to
+an office, from the constants of the calculations, and from the published rates. All of that is also on the page
+`/guide/`, which the sources under an answer open. A heading that is renamed must be renamed
+in `offices/chat/guides.py` too; a test says so.
+
+Only `provider.py` knows the AI service. `tools.py` has what the assistant can do; today that is
+one search. The tests use a stand-in for the service (`offices/tests/ai_service.py`). To try the
+panel without a key, start it in `server/` with
+`python -m offices.tests.ai_service 8300`, and the application with `APP_CHAT_KEY=x
+APP_CHAT_MODEL=x APP_CHAT_PRICE_IN=1 APP_CHAT_PRICE_OUT=1 APP_CHAT_URL=http://127.0.0.1:8300`.
+
 ## How the pages are built
 
 There is no build step. `static/app.css` is the whole look, `static/app.js` the small
@@ -214,6 +231,10 @@ A new icon is added to `vendor/tabler-icons/icons.svg` as a `<symbol>`.
 | `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD`, `APP_DB_HOST`, `APP_DB_PORT` | PostgreSQL database |
 | `APP_SHEETS` | Folder of the sheets, if it is not `server/private/`. The browser journey uses it |
 | `APP_NO_TRANSLATE=1` | Takes Google Translate out of the full sheet, see below |
+| `APP_CHAT_KEY` (or `APP_CHAT_KEY_FILE`), `APP_CHAT_MODEL`, `APP_CHAT_PRICE_IN`, `APP_CHAT_PRICE_OUT` | The assistant: key, model name and prices for a million tokens, from the provider's list. Without all of them there is none, and `manage.py check` says why |
+| `APP_CHAT_PRICE_CACHED`, `APP_CHAT_PRICE_KEPT` | Prices of input from the cache, and kept in it. Without them: the full price, and a quarter more |
+| `APP_CHAT_DAY`, `APP_CHAT_MONTH` | Questions for each person each day (40), and money for each office each month (5) |
+| `APP_CHAT_EFFORT`, `APP_CHAT_URL` | How much the model thinks (`low` to `max`), if it can be set. Another address of the service: `https://`, or on this computer |
 | `APP_BEHIND_PROXY=1` | Only without Waitress `--trusted-proxy`, when a web server in front handles HTTPS and always sets `X-Forwarded-Proto` itself. Not needed with [HOSTING.md](../docs/HOSTING.md) |
 
 Leave `APP_DEV` unset. [docs/HOSTING.md](../docs/HOSTING.md) has every step for a real
@@ -224,6 +245,8 @@ It also explains the Waitress command, which needs every one of its options.
 |---|---|
 | `manage.py backup FOLDER --keep 30` | Saves the whole database as one dated file and removes the oldest ones |
 | `manage.py restore_check FILE` | Restores a backup into a new temporary database, checks it and removes it |
+| `manage.py chat_cleanup` | Deletes chats with the assistant 30 days after they were started. The cleanup timer runs it |
+| `manage.py chat_questions` | Asks the real AI service the questions in `offices/tests/chat_questions.json`. Says what it costs, and asks first |
 | `manage.py mark_restored` | After a backup was put in place by hand: pages that were open before cannot save. `restore.sh` does it itself |
 | `deploy/restore.sh FILE` | Puts a backup in place of the live database, or changes nothing. `deploy/test_restore.sh` tests it |
 | `/health/` | Says `ok`, or `fails` when the database does not answer |
@@ -283,7 +306,9 @@ three files.
   the browser. Lease pages and heir charts calculate here, and the Records page works out
   each inspection again and warns when the figures differ
 - A screen for changing the lease rates (they are in `offices/lease.py`)
-- Tamil screens
+- Tamil screens. Only the assistant has them
+- The assistant: a usage page, looking up records, calculations and filling in forms
+  ([docs/CHATBOT.md](../docs/CHATBOT.md), phases 2 to 5)
 - An independent security test, which is needed before real data is used
 - Payments and subscriptions
 

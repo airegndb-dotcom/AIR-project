@@ -1,0 +1,43 @@
+/* The assistant's panel. It takes its own room, so that it never lies on a button of the page:
+   beside the page, below it on a smaller window, and on a phone in place of it. */
+.ask{display:flex;align-items:center;gap:8px;margin:0 0 0 auto;padding:0 14px;border:0;background:none;color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.ask:hover{background:#ffffff14}.ask[aria-expanded=true]{background:#ffffff1f;box-shadow:inset 0 -3px #e9bf6c}.ask+.me{margin-left:0}
+
+#chat{position:fixed;z-index:15;display:flex;flex-direction:column;background:var(--paper);color:var(--text);overflow:hidden}
+#chat header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line)}
+#chat h2{flex:1;margin:0;font-size:16px;min-width:0}#chat h3{margin:0 0 4px;font-size:13px;color:var(--soft)}
+#chat header button,#chat .row button{min-height:32px;padding:3px 10px;font-size:13px}
+#chat .close{width:36px;height:36px;padding:0}
+#chat .languages{display:flex;border:1px solid var(--edge);border-radius:6px;overflow:hidden}
+#chat .languages button{border:0;background:none;color:var(--text);font:inherit;font-size:13px;cursor:pointer}#chat .languages button[aria-pressed=true]{background:var(--navy);color:#fff;font-weight:600}#chat .languages :focus-visible{outline-offset:-3px}
+#chat .tools{display:flex;flex-wrap:wrap;gap:4px 18px;padding:6px 16px;border-bottom:1px solid var(--line);font-size:13px}#chat .tools>*{min-height:28px;display:inline-flex;align-items:center}
+#chat .unsaved{margin:0;padding:8px 16px;background:var(--bad-bg);color:var(--bad);font-weight:600}
+#chat .body{flex:1;min-height:0;overflow-y:auto;padding:16px}#chat .body:focus-visible{outline-offset:-3px}
+#chat .turn{margin:0 0 22px}#chat .question{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:var(--tint);white-space:pre-wrap;overflow-wrap:anywhere}
+#chat .text{overflow-wrap:anywhere}#chat .text :is(ul,ol){margin:0 0 12px;padding-left:24px}#chat .text li{margin:0 0 4px}
+#chat .sources{margin:0 0 10px;font-size:13px}#chat .sources ul{margin:0;padding:0;list-style:none}#chat .sources a{display:inline-block;padding:3px 0}
+#chat .note{color:var(--soft);font-size:13px;margin:0 0 10px}#chat .fail{margin:0 0 10px;padding:10px 12px;border-radius:6px;background:var(--wait-bg);color:var(--wait)}
+#chat .row{display:flex;flex-wrap:wrap;gap:8px}
+#chat .examples{display:grid;gap:8px;justify-items:start;margin:0 0 16px}#chat .examples button{text-align:left;justify-content:flex-start;font-weight:400}
+#chat .talks{margin:0;padding:0;list-style:none}#chat .talks li{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+#chat .talks .open{flex:1;min-width:0;min-height:36px;text-align:left;overflow-wrap:anywhere}#chat .talks small{display:block}
+#chat form{padding:10px 16px 12px;border-top:1px solid var(--line)}#chat form label{display:block;margin:0 0 4px;font-size:13px;font-weight:600}
+#chat textarea{display:block;height:64px;min-height:44px;max-height:30vh;resize:none}#chat form .row{align-items:center;margin-top:8px}#chat form .note{flex:1;margin:0;min-width:120px}
+
+@media(min-width:1200px){
+  #chat{top:var(--head);right:0;bottom:0;width:380px;border-left:1px solid var(--edge)}
+  .chatting{padding-right:380px}.chatting .top{margin-right:-380px}
+}
+@media(max-width:1199px){
+  #chat{left:0;right:0;bottom:0;height:46vh;border-top:2px solid var(--navy)}
+  .chatting{padding-bottom:46vh}.chatting .stickybar{bottom:46vh}
+  #chat form{display:flex;align-items:end;gap:12px}#chat form>div:first-child{flex:1}#chat textarea{height:44px}#chat form .row{flex:none;margin:0}#chat form .note{display:none}
+}
+/* A phone, or a window that is enlarged to that size. chat.js knows the same sizes. */
+@media(max-width:640px),(max-width:1199px) and (max-height:560px){
+  #chat{top:0;height:auto;z-index:40;border:0}.chatting{padding-bottom:0;overflow:hidden}.chatting .stickybar{bottom:0}
+  #chat header button,#chat .row button,#chat .talks .open{min-height:44px}#chat .close{width:44px;height:44px}#chat .tools>*{min-height:40px}
+  #chat form{display:block}#chat form .row{margin-top:8px}#chat form .send,#chat form .stop{flex:1}
+}
+@media(max-width:400px){.ask{padding:0 8px;gap:6px}.top:has(.ask) .menu-button,.top:has(.ask) .me summary{padding:0 8px}.top:has(.ask) .brand .icon{display:none}#chat header,#chat .tools,#chat form{padding-left:12px}#chat .tools,#chat form{padding-right:12px}#chat .body{padding:12px}}
+@media print{#chat,.ask{display:none!important}.chatting{padding:0!important}}

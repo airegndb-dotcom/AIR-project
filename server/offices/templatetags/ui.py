@@ -3,6 +3,7 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.html import format_html
 
+from ..chat import on_for, words
 from ..models import DataMark
 
 register = template.Library()
@@ -46,3 +47,24 @@ def data_mark(context):
 def problem(field, error):
     """An error with the name of its field, unless it says already what to enter."""
     return error if error.startswith("Enter the ") else f"{field.label}: {error}"
+
+
+@register.simple_tag(takes_context=True)
+def assistant(context):
+    """What chat.js needs, or None for people who have no assistant."""
+    user = context.get("user")
+    if user is None or not on_for(user):
+        return None
+    return {
+        "user": user.pk,
+        "mark": DataMark.current(),
+        "language": user.chat_language,
+        "words": words.for_page(),
+        "urls": {
+            "talks": reverse("chat"),
+            "ask": reverse("chat_ask"),
+            "stop": reverse("chat_stop"),
+            "language": reverse("chat_language"),
+            "guide": reverse("guide"),
+        },
+    }

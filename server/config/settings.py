@@ -6,6 +6,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from . import assistant
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -142,6 +144,9 @@ if not DEBUG:
             "django.request": {"level": "ERROR"},
             # Requests with a wrong host name, mostly from scanners.
             "django.security.DisallowedHost": {"level": "CRITICAL"},
+            # Its own notes can quote what was asked. offices/chat/provider.py says what failed.
+            "anthropic": {"level": "CRITICAL"},
+            "httpx2": {"level": "CRITICAL"},
         },
     }
 
@@ -156,3 +161,6 @@ SHEET_TRANSLATE = not flag("APP_NO_TRANSLATE")
 
 # The office's own sheet, shown unchanged to signed-in office staff. Never commit it.
 SHEET_FILE = Path(os.environ.get("APP_SHEETS") or BASE_DIR / "private") / "sheet.html"
+
+# The office assistant. Without a key and a model name there is none. See server/README.md.
+ASSISTANT = assistant.read(os.environ)

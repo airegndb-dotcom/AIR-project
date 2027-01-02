@@ -139,9 +139,10 @@ curl https://lease.example.in/health/    # ok
 `systemctl list-timers 'airoffice*'` must show the backup and the cleanup.
 
 The service can write nothing except temporary files, and can only reach programs on this
-computer, so it cannot connect to other computers directly. Only you download something,
-with `pip` and `get_reader`, and that is not limited. The service itself never tries to. If
-PostgreSQL is on another computer, add its address to `IPAddressAllow=` in every `.service` file.
+computer, so it cannot connect to other computers directly (step 11 opens one way out). Only you
+download something, with `pip` and `get_reader`, and that is not limited. The service itself
+never tries to. If PostgreSQL is on another computer, add its address to `IPAddressAllow=` in
+every `.service` file.
 
 Then, from another computer, type a wrong password five times for a login that does not
 exist. The fifth try must say it is locked. From a different internet connection the same
@@ -390,6 +391,94 @@ Let `unattended-upgrades` install the security updates of Ubuntu, PostgreSQL and
 | Errors | `journalctl -u airoffice --since yesterday` | Any line with `ERROR` |
 | Sign-ins | The same log, lines with `Locking out`. **Administrators** in the admin portal shows locked administrators; an office's own history shows its locked logins | Many in a short time |
 
+## 11. The assistant (only if the owner wants it)
+
+The assistant answers questions about the application ([CHATBOT.md](CHATBOT.md)). It needs an
+AI service of another company: the owner has chosen Claude, of Anthropic. Until all three of these are done, nothing is sent and nothing
+of it is shown: the settings, the way out, and the switch of the office.
+
+**What leaves the server:** the question as it was typed, the earlier questions and answers of
+the same chat, the role of the person (officer, staff or viewer), the date, and the parts of
+the guide and of the building rates that were read for the answer. Not the name of the person
+or office, and nothing from records or leases: the assistant cannot read those. But people can
+type personal data into a question. The panel asks them not to, and cannot prevent it. Each
+request also carries the key, and the versions of the library, of Python and of the operating
+system, which the library adds to its headers. None of them names your office, but the provider
+sees the internet address of this server.
+
+**Who gets it:** the company whose key is used. How long it keeps this, where, and whether it
+may use it for training stands in your contract with it. Read that first: the office has to
+agree in writing, and the application asks the administrator to confirm it.
+
+1. **Settings.** Get a key from the provider, for this server only, and set a monthly limit
+   there as well. Then add the `APP_CHAT_` lines of `deploy/env.example` to the settings file:
+
+   ```bash
+   sudo nano /etc/airoffice/env
+   ```
+
+2. **The way out.** `airoffice.service` can reach nothing outside this computer, and this stays
+   so. Caddy passes on the questions, and only them: one kind of request to one address of the
+   provider. Remove the `#` before the lines of the last block, also in
+   `/etc/caddy/Caddyfile`:
+
+   ```bash
+   sudo nano /etc/caddy/Caddyfile
+   sudo caddy validate --config /etc/caddy/Caddyfile
+   sudo systemctl reload caddy
+   sudo systemctl restart airoffice
+   ```
+
+3. **Check.** The first command names a mistake in the settings, or says that there is none.
+   The second must say `403`: other addresses are closed.
+
+   ```bash
+   sudo /opt/airoffice/app/server/deploy/manage.sh check
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8100/
+   ```
+
+4. **Switch.** In the admin portal, open the office and use **Assistant**. It is off for every
+   office until then. Ask a question as staff of that office.
+
+**To switch it off at once:** for one office, **Switch off** on the same page; a question that
+is asked after that is refused. For all, put the `#` back in `/etc/caddy/Caddyfile` and reload
+Caddy, or remove the key at the provider. The rest of the application works as before.
+
+What this protects, and what not: if somebody takes over the application, they still cannot
+send data to a computer of their own. They could send it to this one provider. Every program
+on this server can use the way out, but needs a key for it.
+
+Each person has 40 questions a day and each office an amount of 5 a month, in the money of the
+prices. `APP_CHAT_DAY` and `APP_CHAT_MONTH` change this. The application counts with the prices
+that you enter, so change them when the provider does. Some providers charge more for a very
+long request; the application never sends one longer than 80,000 letters.
+
+At most four answers are written at the same time, each in one of the 16 threads. A fifth
+person is asked to wait a minute.
+
+### First day with a key
+
+The systemd rules and the real service could not be tried where this was written. Go through
+this list once, with invented questions, before the office uses the assistant:
+
+1. **The settings and the way out.** Step 3 above: no mistake is named, and `403` comes back.
+2. **One question in English and one in Tamil**, as staff: "How do I approve a lease?" and
+   "30 வருட குத்தகைக்கு முத்திரைத்தீர்வை எவ்வளவு?" Each answer must appear bit by bit, in the
+   language of the question, and name a source. Open the source and compare.
+3. **The test questions**, on a computer with a copy of the application and not on this server:
+   `manage.py chat_questions --first 4`, then without `--first`. It says the highest cost and
+   asks first. Read every answer: the command can only look for words.
+4. **The cost.** Compare the cost that the command says with the usage page of the provider. If
+   they differ by more than a few percent, correct the `APP_CHAT_PRICE_` lines.
+5. **Stop, and a second question.** Press **Stop** in the middle of an answer, then ask again in
+   the same chat. The second answer must come.
+6. **Switching off.** While a panel is open, press **Switch off** for the office and ask once
+   more: it must be refused. Then look at `sudo journalctl -u airoffice --since today`: no
+   question and no key may stand there.
+
+If an answer says that the assistant is not set up correctly, the same log has the reason. If it
+says that the limit at the AI service is used up, raise the limit at the provider.
+
 ## What the logs hold
 
 The application log shows the page, the place in the code and the type of an error. The
@@ -405,6 +494,8 @@ request.
 | Unfinished forms | Database | Until they are changed. After clearing, the last content stays, hidden | Only that person |
 | History: who did what, and when | Database | No limit. The application never removes or changes an entry | The office's officers. For administrators' own sign-ins, password changes and locks: administrators |
 | Logins: name, username, role, last sign-in, password as a hash | Database | No limit. A login can be disabled, not deleted | Administrators |
+| Chats with the assistant | Database, and the AI service (step 11) | 30 days after the chat was started, or until the person deletes it. The AI service: see your contract | Only that person |
+| What each question cost, by whom and when, without its words | Database | No limit | Only somebody with access to the server |
 | Each sign-in: username, address, browser, time (`axes_accesslog`) | Database | 90 days, by the cleanup timer | Only somebody with access to the server |
 | Wrong sign-ins: the same, with the username that was typed (`axes_accessattempt`) | Database | Until the first sign-in or wrong try after 15 minutes | Only somebody with access to the server |
 | Sessions: who is signed in now | Database, but not in the backups | One hour without use. The cleanup timer removes the rest | Nobody |
@@ -424,6 +515,8 @@ request.
   The server cannot remove them.
 - Search words are in the address of the page, so the browser of that computer keeps them.
   Neither Caddy nor the application writes them to a log.
+- An unfinished question to the assistant stays in that tab of the browser until the person
+  signs out with the button or closes the tab. The next login does not see it.
 - With **Translate**, Google gets the text of the page. See step 3.
 
 **The owner must decide**, before real data is used: how long records and history are kept,

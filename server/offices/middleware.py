@@ -57,7 +57,9 @@ class OfficeAccessMiddleware:
         response = self.get_response(request)
         # Only the full sheet sets its own, looser policy.
         response.headers.setdefault("Content-Security-Policy", CSP)
-        if request.user.is_authenticated:
+        if "no-store" in response.get("Cache-Control", ""):
+            pass  # the assistant's answer, which also must not be packed on the way
+        elif request.user.is_authenticated:
             response["Cache-Control"] = "no-store"
         return response
 
