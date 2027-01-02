@@ -173,8 +173,8 @@ The list always comes from the server. The sheet's own **Restore backup**, **Und
 requirements are in [docs/CHATBOT.md](../docs/CHATBOT.md), and each file of `offices/chat/` is
 named in its `__init__.py`. An administrator switches it on for each office.
 
-It answers from `docs/USER_GUIDE.md`, from parts of this file and `docs/WORKFLOW.md`, from the
-constants of the calculations, and from the published rates. All of that is also on the page
+It answers from `docs/USER_GUIDE.md`, from two chapters of this file that are of use to
+an office, from the constants of the calculations, and from the published rates. All of that is also on the page
 `/guide/`, which the sources under an answer open. A heading that is renamed must be renamed
 in `offices/chat/guides.py` too; a test says so.
 

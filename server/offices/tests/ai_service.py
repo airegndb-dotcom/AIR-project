@@ -1,9 +1,13 @@
 """Stands in for the AI service: a small server that speaks its streaming format.
 
+It refuses what the real service is documented to refuse, so that a wrong request fails here and
+not on the first day with a key: see wrong(). `refused` has the reasons.
+
 The tests give it the replies that come next. Started by hand it answers by itself, for the
 journey in the browser: python -m offices.tests.ai_service 8300
 """
 
+import itertools
 import json
 import sys
 import threading
@@ -14,14 +18,129 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 THINKING = {"type": "thinking", "thinking": "", "signature": "signed-by-the-stand-in"}
 USAGE = {"input_tokens": 1000, "output_tokens": 100}
+numbers = itertools.count(1)
 
 
 def text(words):
     return {"type": "text", "text": words}
 
 
-def call(given, name="search_guides", number="toolu_1"):
+def call(given, name="search_guides", number=None):
+    number = number or f"toolu_{next(numbers)}"
     return {"type": "tool_use", "id": number, "name": name, "input": given}
+
+
+# ---- What is refused ----
+
+FIELDS = {"model", "max_tokens", "messages", "system", "tools", "tool_choice", "stream"}
+FIELDS |= {"cache_control", "output_config", "metadata", "stop_sequences", "thinking"}
+BLOCKS = {  # the fields of each kind, and which of them it must have
+    "text": ({"text"}, {"cache_control"}),
+    "thinking": ({"thinking", "signature"}, set()),
+    "redacted_thinking": ({"data"}, set()),
+    "tool_use": ({"id", "name", "input"}, {"cache_control"}),
+    "tool_result": ({"tool_use_id"}, {"content", "is_error", "cache_control"}),
+}
+THOUGHT = ("thinking", "redacted_thinking")
+MARKS = 4  # places that can be kept in the cache
+
+
+def _marks(value):
+    if isinstance(value, dict):
+        return ("cache_control" in value) + sum(map(_marks, value.values()))
+    return sum(map(_marks, value)) if isinstance(value, list) else 0
+
+
+def _blocks(message):
+    content = message["content"]
+    return [text(content)] if isinstance(content, str) else content
+
+
+def _wrong_block(block, role):
+    kind = block.get("type")
+    if kind not in BLOCKS:
+        return f"unknown block {kind}"
+    needed, more = BLOCKS[kind]
+    given = set(block) - {"type"}
+    if needed - given or given - needed - more:
+        return f"fields of {kind}: {sorted(given)}"
+    if kind == "text" and not block["text"].strip():
+        return "empty text"
+    if kind == "tool_result" and role != "user":
+        return "tool_result of the assistant"
+    if kind in ("tool_use", *THOUGHT) and role != "assistant":
+        return f"{kind} of the user"
+    if kind == "tool_use" and not isinstance(block["input"], dict):
+        return "input of a tool is not an object"
+    return ""
+
+
+def wrong(body, sent=()):
+    """Why the service would refuse a request, or "". `sent`: the contents it has written.
+
+    Two questions in a row are refused here too. The service would join them without a word.
+    """
+    if set(body) - FIELDS:
+        return f"unknown: {sorted(set(body) - FIELDS)}"
+    if not body.get("model") or not body.get("messages"):
+        return "model or messages missing"
+    if not isinstance(body.get("max_tokens"), int) or body["max_tokens"] < 1:
+        return "max_tokens"
+    if _marks(body) > MARKS:
+        return "too many cache marks"
+    if set(body.get("output_config", {})) - {"effort", "format"}:
+        return "output_config"
+    tools = body.get("tools")
+    if "tool_choice" in body and not tools:
+        return "tool_choice without tools"
+    messages = body["messages"]
+    roles = [m.get("role") for m in messages]
+    if set(roles) - {"user", "assistant"} or roles[0] != "user":
+        return "order of roles"
+    if ("user", "user") in zip(roles, roles[1:]):
+        return "order of roles"
+    seen, open_calls = set(), []
+    for message in messages:
+        if set(message) != {"role", "content"} or not message["content"]:
+            return "fields of a message"
+        blocks = _blocks(message)
+        for block in blocks:
+            why = _wrong_block(block, message["role"])
+            if why:
+                return why
+        results = [b["tool_use_id"] for b in blocks if b["type"] == "tool_result"]
+        if results != [b.get("tool_use_id") for b in blocks[: len(results)]]:
+            return "tool results must come first"
+        if sorted(results) != sorted(open_calls):
+            return "a call without its result, or a result without its call"
+        open_calls = [b["id"] for b in blocks if b["type"] == "tool_use"]
+        if seen & set(open_calls) or len(set(open_calls)) < len(open_calls):
+            return "the same number for two calls"
+        seen |= set(open_calls)
+    if open_calls:
+        return "a call without its result, or a result without its call"
+    return _wrong_thoughts(messages, sent)
+
+
+def _wrong_thoughts(messages, sent):
+    """Thinking is signed. It may be left out of old answers, but not of the open one."""
+
+    def thoughts(content):
+        return [b for b in content if b["type"] in THOUGHT]
+
+    known = [b for content in sent for b in thoughts(content)]
+    answers = [_blocks(m) for m in messages if m["role"] == "assistant"]
+    if any(b not in known for content in answers for b in thoughts(content)):
+        return "thinking blocks cannot be modified"
+    last = messages[-1]
+    if last["role"] == "assistant":
+        return "" if last["content"] in sent else "the last message is of the assistant"
+    numbers_ = {b["tool_use_id"] for b in _blocks(last) if b["type"] == "tool_result"}
+    for content in sent:
+        if numbers_ & {b.get("id") for b in content}:
+            if thoughts(answers[-1]) != thoughts(content):
+                return "thinking blocks cannot be modified"
+    return ""
 
 
 @dataclass
@@ -30,6 +149,7 @@ class Reply:
     stop: str | None = "end_turn"
     status: int = 200
     error: str = ""  # with a status, or in the middle of a reply that has 200
+    code: str = ""  # more about the error, in its details
     usage: dict = field(default_factory=lambda: dict(USAGE))
     wait: float = 0  # before the first word
     pause: float = 0  # between the pieces
@@ -50,6 +170,7 @@ def say(words, **more):
 class Service:
     def __init__(self, port=0, choose=None):
         self.requests, self.headers, self.replies = [], [], []
+        self.refused, self.written = [], []  # why, and the contents of its own replies
         self.left = threading.Event()  # somebody closed the connection during a reply
         self.sent = 0  # pieces
         self.choose = choose or (lambda body: self.replies.pop(0))
@@ -65,8 +186,15 @@ class Service:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 service.requests.append(body)
                 service.headers.append(dict(self.headers))
+                why = wrong(body, service.written)
                 try:
-                    service.answer(self, service.choose(body))
+                    if why:
+                        service.refused.append(why)
+                        reply = Reply(status=400, error="invalid_request_error")
+                    else:
+                        reply = service.choose(body)
+                        service.written.append(reply.content)
+                    service.answer(self, reply)
                 except (BrokenPipeError, ConnectionResetError):
                     service.left.set()
                     self.close_connection = True
@@ -89,7 +217,7 @@ class Service:
         time.sleep(reply.wait)
         http.close_connection = True
         if reply.status != 200:
-            data = json.dumps(self._error(reply.error)).encode()
+            data = json.dumps(self._error(reply)).encode()
             http.send_response(reply.status)
             http.send_header("Content-Type", "application/json")
             http.send_header("request-id", "req_standin")
@@ -114,12 +242,12 @@ class Service:
                 time.sleep(reply.hang)
             time.sleep(reply.pause)
 
-    def _error(self, kind):
+    def _error(self, reply):
         # A real one can quote what was sent. Ours must never pass that on.
-        return {
-            "type": "error",
-            "error": {"type": kind, "message": "SECRET-FROM-SERVICE"},
-        }
+        error = {"type": reply.error, "message": "SECRET-FROM-SERVICE"}
+        if reply.code:
+            error["details"] = {"error_code": reply.code}
+        return {"type": "error", "error": error}
 
     def _events(self, reply):
         start = {**reply.usage, "output_tokens": 1}
@@ -145,7 +273,7 @@ class Service:
                 break
             yield {"type": "content_block_stop", "index": index}
         if reply.error:
-            yield self._error(reply.error)
+            yield self._error(reply)
         if reply.cut or reply.error:
             return
         delta = {"stop_reason": reply.stop, "stop_sequence": None}
@@ -200,6 +328,9 @@ def by_itself(body):
         return say(TAMIL if tamil else ENGLISH, pause=0.03, size=8)
     for word, reply in {
         "BUSY": Reply(status=529, error="overloaded_error"),
+        "SPENT": Reply(
+            status=429, error="rate_limit_error", code="enforced_spend_limit_reached"
+        ),
         "REFUSE": say("Part of it", stop="refusal"),
         "SLOW": say("One word after the other. " * 40, pause=0.2, size=6),
         "CUT": say("This answer is long", stop="max_tokens"),

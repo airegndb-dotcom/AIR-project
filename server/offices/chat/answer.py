@@ -34,7 +34,8 @@ QUESTION = 2000  # letters
 STEPS, CALLS = 4, 6  # requests that may search, and searches, for one question
 MAX_IN = 80_000  # letters of one request
 SECONDS = 120  # for the whole answer
-STEP_LETTERS = guides.LETTERS + 1500  # by which each request is longer than the last
+# Tokens by which each request is longer than the last: what was found, and the reply.
+STEP = guides.LETTERS // 2 + 500 + provider.MAX_TOKENS
 
 RULES = """\
 You are the assistant inside an application for sub-registrar offices in Tamil Nadu. \
@@ -240,6 +241,8 @@ class Answer:
                 ended = error.limit
             except provider.Failed as error:
                 ended = error.kind
+                if ended == provider.UNFIT and not self.before:
+                    ended = provider.SETUP  # nothing earlier can be the reason
             except Exception as error:  # noqa: BLE001, the page gets words in every case
                 # Its text could quote the question, so only the kind is noted.
                 logger.error("The assistant failed: %s", type(error).__name__)
@@ -286,8 +289,8 @@ class Answer:
             self.new = [asked(self.user, self.question)]
             self.found = {k: v for turn in turns for k, v in turn.found.items()}
             self.sources = Sources(self.found)
-            first = provider.letters(self._request(True))
-            most = limits.worst(self.setup, first, STEP_LETTERS, STEPS + 1)
+            first = provider.tokens(self._request(True))
+            most = limits.worst(self.setup, first, STEP, STEPS + 1)
             self.use = limits.start(self.user, most)
         self.until = time.monotonic() + SECONDS
 

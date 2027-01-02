@@ -103,6 +103,16 @@ FAILED = {
         "The assistant is not set up correctly. Tell your administrator.",
         "உதவியாளர் சரியாக அமைக்கப்படவில்லை. நிர்வாகியிடம் தெரிவிக்கவும்.",
     ),
+    "spent": (
+        "The assistant's limit at the AI service is used up. Tell your administrator.",
+        "AI சேவையில் உதவியாளருக்கான வரம்பு முடிந்துவிட்டது. நிர்வாகியிடம் தெரிவிக்கவும்.",
+    ),
+    "unfit": (
+        "The AI service did not accept this chat. Start a new chat and ask again. If this "
+        "comes again, tell your administrator.",
+        "இந்த உரையாடலை AI சேவை ஏற்கவில்லை. புதிய உரையாடலைத் தொடங்கிக் கேளுங்கள். மீண்டும் "
+        "இப்படி வந்தால், நிர்வாகியிடம் தெரிவிக்கவும்.",
+    ),
     "too_long": (
         "This chat has become too long. Start a new chat and ask again.",
         "இந்த உரையாடல் மிக நீளமாகிவிட்டது. புதிய உரையாடலைத் தொடங்கிக் கேளுங்கள்.",

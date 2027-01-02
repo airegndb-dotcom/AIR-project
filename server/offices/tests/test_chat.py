@@ -39,7 +39,7 @@ from offices.models import (
     User,
 )
 
-from .ai_service import THINKING, Reply, Service, call, say, search, text
+from .ai_service import THINKING, Reply, Service, call, say, search, text, wrong
 from .page_client import PageClient
 
 KEY = "sk-never-shown-anywhere-1234"
@@ -65,6 +65,8 @@ class Asking:
     def setUp(self):
         self.service = Service().__enter__()
         self.addCleanup(self.service.__exit__)
+        # Every test fails when a request is not as the service wants it.
+        self.addCleanup(lambda: self.assertEqual(self.service.refused, []))
         self.use(APP_CHAT_URL=self.service.url)
         beat = mock.patch.object(provider, "BEAT", 0.05)
         beat.start()
@@ -294,6 +296,27 @@ class AnswerTests(Asking, TestCase):
                 self.assertIn(str(status), log.output[0])
                 for private in ("SECRET-FROM", KEY, "QUESTION-1"):
                     self.assertNotIn(private, "".join(log.output))
+
+    def test_the_spending_limit_at_the_service(self):
+        """It comes as 429, like "busy", but waiting does not help and somebody must act."""
+        spent = Reply(
+            status=429, error="rate_limit_error", code="enforced_spend_limit_reached"
+        )
+        with self.assertLogs("offices.chat", "WARNING") as log:
+            self.fails("spent", spent, say("Never"))
+        self.assertEqual(len(self.service.requests), 1)
+        self.assertEqual(log.records[0].levelname, "ERROR")
+        self.assertIn("enforced_spend_limit_reached", log.output[0])
+        self.assertEqual(ChatUse.objects.get().cost, 0)
+
+    def test_a_request_that_is_not_accepted(self):
+        """With earlier turns in it, a new chat can help. In a first question it cannot."""
+        no = Reply(status=400, error="invalid_request_error")
+        self.service.replies = [say("One.")]
+        talk = self.last()["talk"]
+        with self.assertLogs("offices.chat", "ERROR"):
+            self.fails("unfit", no, talk=talk)
+            self.fails("setup", no)
 
     def test_a_busy_service_is_asked_once_more(self):
         for status, error in (
@@ -554,6 +577,18 @@ class LimitTests(Asking, TransactionTestCase):
             self.last()
         self.assertLess(ChatUse.objects.get().cost, most[0])
 
+    def test_a_tamil_letter_counts_as_a_whole_token(self):
+        self.assertEqual(provider.tokens("a" * 98), 50)  # and its two marks
+        self.assertEqual(provider.tokens("க" * 98), 99)
+        most = []
+        with mock.patch.object(limits, "start", side_effect=ValueError) as spy:
+            for question in ("a" * 2000, "க" * 2000):
+                with self.assertLogs("offices.chat", "ERROR"):
+                    self.last(question)
+                most.append(spy.call_args[0][1])
+        more = 1000 * (answer.STEPS + 1) * settings.ASSISTANT.price_kept / 1_000_000
+        self.assertAlmostEqual(most[1] - most[0], more, places=5)
+
     def test_switched_off_between_the_page_and_the_question(self):
         person = User.objects.select_related("office").get(pk=self.staff.pk)
         Office.objects.filter(pk=self.office.pk).update(chat_on=False)
@@ -801,6 +836,7 @@ class SafetyTests(Asking, TestCase):
         ):
             self.assertNotIn(way, code)
         self.assertNotIn("localStorage", code)
+        self.assertLessEqual(max(map(len, code.splitlines())), 120)  # a diff can be read
 
     def test_the_library_writes_no_questions_to_the_log(self):
         self.service.replies = [say("Yes.")]
@@ -815,6 +851,53 @@ class SafetyTests(Asking, TestCase):
         end = self.last("What\0 is this?")
         self.assertEqual(ChatTurn.objects.get().question, "What is this?")
         self.assertNotIn("\0", end["text"])
+
+
+class StandInTests(SimpleTestCase):
+    """The stand-in refuses what the documented service refuses."""
+
+    def body(self, messages, **more):
+        return {"model": "m", "max_tokens": 9, "messages": messages} | more
+
+    def test_what_it_refuses(self):
+        ask = {"role": "user", "content": [text("?")]}
+        calls = [THINKING, call({"words": "x"}, number="t1")]
+        does = {"role": "assistant", "content": calls}
+        result = {"type": "tool_result", "tool_use_id": "t1", "content": "x"}
+        gives = {"role": "user", "content": [result]}
+        says = {"role": "assistant", "content": [text("Yes.")]}
+        kept = {"type": "ephemeral"}
+        good = self.body([ask, does, gives], stream=True, cache_control=kept)
+        self.assertEqual(wrong(good, [calls]), "")
+        self.assertEqual(wrong(self.body([ask, does, gives, says, ask]), [calls]), "")
+
+        changed = {"role": "assistant", "content": [{**THINKING, "thinking": "x"}]}
+        changed["content"].append(calls[1])
+        without = {"role": "assistant", "content": calls[1:]}
+        marks = [{**text("?"), "cache_control": kept} for _ in range(5)]
+        for why, body in (
+            ("unknown", self.body([ask], temperatur=1)),
+            ("max_tokens", self.body([ask], max_tokens=0)),
+            ("order", self.body([says, ask])),
+            ("order", self.body([ask, ask])),
+            ("order", self.body([{**ask, "role": "system"}])),
+            ("last message", self.body([ask, says])),
+            ("without its result", self.body([ask, does, ask])),
+            ("without its result", self.body([ask, says, gives])),
+            ("without its result", self.body([ask, does])),
+            (
+                "first",
+                self.body([ask, does, {**gives, "content": [text("x"), result]}]),
+            ),
+            ("same number", self.body([ask, does, gives, does, gives])),
+            ("modified", self.body([ask, changed, gives])),
+            ("modified", self.body([ask, without, gives])),
+            ("cache marks", self.body([{**ask, "content": marks}])),
+            ("empty", self.body([{**ask, "content": [text(" ")]}])),
+            ("fields of text", self.body([{**ask, "content": [{**text("x"), "y": 1}]}])),
+        ):
+            with self.subTest(why):
+                self.assertIn(why, wrong(body, [calls]))
 
 
 class QuestionTests(Asking, TestCase):
@@ -868,8 +951,12 @@ class ServerFileTests(SimpleTestCase):
         env = (self.DEPLOY / "env.example").read_text()
         self.assertIn(f"# APP_CHAT_URL={address}", env)
         self.assertNotRegex(env, "(?m)^APP_CHAT")
-        for name in re.findall("APP_CHAT_[A-Z_]+", env):
-            self.assertIn(name, open(config.__file__).read())
+        named, known = (
+            set(re.findall("APP_CHAT_[A-Z_]+", x))
+            for x in (env, open(config.__file__).read())
+        )
+        self.assertEqual(known - named, {"APP_CHAT_KEY_FILE"})
+        self.assertEqual(named - known, set())
 
 
 class SettingTests(SimpleTestCase):
@@ -884,6 +971,7 @@ class SettingTests(SimpleTestCase):
         self.assertTrue(good.ready)
         self.assertEqual((good.key, good.day, good.effort), (KEY, 7, ""))
         self.assertNotIn(KEY, repr(good))
+        self.assertEqual(setup(APP_CHAT_EFFORT="low").effort, "low")
         plain = config.read(
             {k: v for k, v in ENV.items() if "CACHED" not in k and "KEPT" not in k}
         )
@@ -950,6 +1038,8 @@ class WordTests(SimpleTestCase):
             provider.CUT_OFF,
             provider.TOO_LONG,
             provider.BROKEN,
+            provider.SPENT,
+            provider.UNFIT,
         }
         kinds |= {"many", "already", "day", "month", "off", "lost", "stopped", "wrong"}
         kinds |= {"no_connection", "signed_out", "other_person", "restored"}
@@ -999,8 +1089,10 @@ class GuideTests(TestCase):
             root / "server/offices/chat/words.py",
         ]
         seen = " ".join(html.unescape(f.read_text("utf-8")) for f in files)
+        # Names in the menu, and a button that the script of the sheet writes.
+        menu = re.findall(r'navlink "\w+" "[\w-]+" "([^"]+)"', seen)
         seen = re.sub(r"\s+", " ", re.sub(r"<[^>]*>|\{%[^%]*%\}", " ", seen))
-        seen += " Draft Approved "
+        seen += " Draft Approved " + " ".join(menu)
         for name in re.findall(
             r"\*\*(.+?)\*\*", guides.USER_GUIDE.read_text("utf-8"), re.S
         ):
@@ -1008,10 +1100,38 @@ class GuideTests(TestCase):
             if name != "bold":
                 self.assertIn(name, seen)
 
+    def test_the_guide_has_every_tab_of_the_sheet(self):
+        """Also the smaller tabs inside them, and those of the inspection page."""
+        sheet = (guides.ROOT / "src/sheet.html").read_text("utf-8")
+        inner = (guides.ROOT / "src/building-inspection.html").read_text("utf-8")
+        kinds = {
+            r'<button class="tab-btn[^>]*>([^<]+)<': 9,
+            r'class="(?:subtab|dc-sub)-btn[^>]*>([^<]+)<': 6,
+            r"data-act=[^>]*>([^<]+)<": 1,
+        }
+        names = []
+        for pattern, number in kinds.items():
+            found = re.findall(pattern, sheet)
+            self.assertEqual(len(found), number, found)
+            names += found
+        found = re.findall(r'<button class="tab[ "][^>]*>([^<]+)<', inner)
+        self.assertEqual(len(found), 3, found)
+        guide = " ".join(guides.USER_GUIDE.read_text("utf-8").split())
+        for name in names + found:
+            with self.subTest(name):
+                self.assertIn(f"**{html.unescape(name).strip()}**", guide)
+
     def test_rules_come_from_the_calculation(self):
         with mock.patch.object(lease, "BANK_GUARANTEE_RATE", Decimal("0.09")):
             self.assertIn("9%", guides._lease_rules())
         self.assertIn("₹ 40,000", self.text("Lease rules"))
+        # Each slab as the calculation has it, just below and above its ends.
+        lines = [x for x in self.text("Lease rules").splitlines() if "slab" in x or "- " in x]
+        for line, years in zip(lines, ((1, 29.99), (30, 99), (99.01, 100))):
+            for y in years:
+                name, rate = lease.slab(y)
+                self.assertIn(f"{lease.percent(rate)}%", line)
+                self.assertIn(name, line)
         sale = inspection.NATURES["sale"]
         self.assertIn(
             f"Sale deed: stamp duty {sale[0]}%", self.text("nature of document")
@@ -1021,9 +1141,41 @@ class GuideTests(TestCase):
         for name in guides.NATURES.values():
             self.assertIn(name, page)
 
-    def test_nothing_for_developers(self):
+    def test_nothing_for_developers_or_administrators(self):
         for section in guides.fixed():
             self.assertNotRegex(section.text, r"manage\.py|\.py\b|APP_|/etc/|```")
+            self.assertNotRegex(section.text, r"Building rates → New|modelscope|GB of mem")
+
+    def test_a_date_before_the_first_rates(self):
+        """The page uses the first rates then. The assistant must say that they are not its own."""
+        first = inspection.BUILT_IN
+        for days, said in ((-1, True), (0, False)):
+            text_ = guides.rate_sections(first.start + timedelta(days=days))[0].text
+            self.assertEqual("before the first published rates" in text_, said)
+            self.assertNotIn("No rates are published", text_)
+        late = guides.rate_sections(first.end + timedelta(days=1))[0].text
+        self.assertIn("No rates are published for", late)
+        self.assertNotIn("No rates", guides.rate_sections(first.end)[0].text)
+        self.assertIn("before the first", self.text("Building value rules"))
+
+    def test_other_words_for_the_same_thing(self):
+        for asked, title in (
+            ("approval of a lease", "Approving, locking and reopening"),
+            ("permission role", "Who may do what"),
+            ("user roles and rights", "Who may do what"),
+            ("unlock approved lease", "Approving, locking and reopening"),
+            ("charge for registration of a sale deed", "Stamp duty and registration fee"),
+            ("குத்தகை முத்திரைத்தீர்வை", "Lease rules"),
+            ("கடவுச்சொல் மறந்துவிட்டது", "Signing in"),
+            ("ஒப்புதல் அளிப்பது யார்", "Approving, locking and reopening"),
+            ("வாரிசுகளின் பங்கு", "Legal heirs and their shares"),
+            ("கட்டிடத்தின் தேய்மானம்", "Building value rules"),
+            ("யாருக்கு அனுமதி", "Who may do what"),
+            ("தரவு சேமிக்கப்படவில்லை", "Saving, and the message NOT SAVED"),
+        ):
+            with self.subTest(asked):
+                found = [s.title for s in guides.search(asked)[:2]]
+                self.assertTrue(any(t.startswith(title) for t in found), found)
 
     def test_published_rates_only(self):
         office = Office.objects.create(name="One")

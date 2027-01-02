@@ -19,12 +19,10 @@ BEAT = 0.5  # seconds after which the caller gets a turn, although no text has c
 # The service sends a sign of life at least every 30 seconds.
 CONNECT, READ, SEND = 5, 45, 15
 MAX_TOKENS = 4000  # of one request, and thinking counts too
-LETTERS_PER_TOKEN = (
-    2  # for a request whose count never came: rather too much than too little
-)
 
 # What went wrong. words.py has the words for each.
 BUSY, OFFLINE, SLOW, SETUP = "busy", "offline", "slow", "setup"
+SPENT, UNFIT = "spent", "unfit"
 REFUSED, CUT_OFF, TOO_LONG, BROKEN = "refused", "cut_off", "too_long", "broken"
 
 
@@ -103,6 +101,13 @@ def request(setup, system, tools, messages, use_tools=True):
 
 def letters(sent):
     return len(json.dumps(sent, ensure_ascii=False))
+
+
+def tokens(sent):
+    """How many a text or request can be at most: a Tamil letter can be one, two others are."""
+    text = json.dumps(sent, ensure_ascii=False)
+    plain = sum(x.isascii() for x in text)
+    return len(text) - plain + plain // 2
 
 
 class _Job:
@@ -230,10 +235,16 @@ def _kind(error, job):
             kind = BUSY if status in (408, 409, 429) or status >= 500 else SETUP
         if status == 413:
             kind = TOO_LONG
+        elif status == 400 and kind is SETUP:
+            kind = UNFIT  # the request: answer.py knows whether an earlier chat is in it
+        # The monthly limit that was set there. It looks like "busy", but waiting is no help.
+        if error.error_code == "enforced_spend_limit_reached":
+            kind = SPENT
+            name += " " + error.error_code
     else:
         kind = BROKEN
     logger.log(
-        logging.ERROR if kind == SETUP else logging.WARNING,
+        logging.ERROR if kind in (SETUP, SPENT, UNFIT) else logging.WARNING,
         "The assistant got no answer: %s (%s)",
         kind,
         name,
@@ -291,7 +302,7 @@ def _count(job, sent, used):
         return
     usage, out = job.usage, 0
     if usage is None:
-        used.fresh += letters(sent) // LETTERS_PER_TOKEN
+        used.fresh += tokens(sent)
     else:
         used.fresh += _number(usage, "input_tokens")
         used.cached += _number(usage, "cache_read_input_tokens")

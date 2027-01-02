@@ -208,7 +208,7 @@
     if (turn.near?.month) node.append(make('p', { className: 'note', textContent: word('near_month') }));
     const row = make('div', { className: 'row' });
     if (turn.state) row.append(button('copy', 'plain', e => copy(turn, e.currentTarget)));
-    if (['day', 'month', 'off'].includes(turn.fail))
+    if (['day', 'month', 'off', 'spent'].includes(turn.fail))
       row.append(
         make('a', {
           className: 'btn plain',
@@ -218,7 +218,7 @@
           textContent: 'Guide',
         }),
       );
-    else if (last && !busy && !['lost', 'too_long'].includes(turn.fail))
+    else if (last && !busy && !['lost', 'too_long', 'unfit'].includes(turn.fail))
       row.append(button('again', 'plain', () => ask_(turn.question, turn.turn || turn.instead, turn)));
     if (row.children.length) node.append(row);
     return node;

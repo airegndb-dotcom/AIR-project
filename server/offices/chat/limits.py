@@ -41,10 +41,9 @@ def _this_month(office_id):
 
 
 def worst(setup, first, step, requests):
-    """The most a question can cost: every request, each longer by one step."""
-    letters = sum(first + i * step for i in range(requests))
+    """The most a question can cost: every request, each longer by one step, in tokens."""
+    tokens_in = sum(first + i * step for i in range(requests))
     price_in = max(setup.price_in, setup.price_kept, setup.price_cached)
-    tokens_in = letters // provider.LETTERS_PER_TOKEN
     out = requests * provider.MAX_TOKENS
     return _money((tokens_in * price_in + out * setup.price_out) / 1_000_000)
 

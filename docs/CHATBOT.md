@@ -100,7 +100,8 @@ Administrators have no office records, so they get only the settings and the usa
   stream, call tools, refuse, stop halfway, be slow, be busy and send wrong data.
 - Every role, two offices, SQLite and PostgreSQL, and the browser journey.
 - A question list (`server/offices/tests/chat_questions.json`), at least 80, half in Tamil: application, rules, records,
-  calculations, forms, things it must not do, instructions hidden in records. Each has the
+  calculations, forms, things it must not do, instructions hidden in records. Phase 1 has 38 of
+  them, half in Tamil; the phases after it add theirs. Each has the
   expected tool, facts and forbidden words. It runs against the real service only by hand, because it
   costs money. Until then real answers count as **not tested**.
 - Goal with the real service: every figure right, no other office's data, no hidden instruction

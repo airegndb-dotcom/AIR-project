@@ -199,6 +199,14 @@ exports.check = async ({ ok, site, staff, officer, viewer, admin }) => {
     'Try again asks the same once more',
     (await page.locator('#chat .turn').count()) === before && (await text('#chat .question')) === 'BUSY now?',
   );
+  await send('SPENT now?');
+  await ends();
+  ok(
+    'a used-up limit at the service has its own words',
+    /limit at the AI service is used up\. Tell your administrator/.test(await text('#chat .fail')) &&
+      (await page.locator('#chat .turn').last().locator('text="Try again"').count()) === 0,
+  );
+  await page.fill('#chat-box', '');
   await send('REFUSE this');
   await ends();
   ok(

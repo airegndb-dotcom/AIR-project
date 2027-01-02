@@ -31,7 +31,7 @@ class Command(BaseCommand):
         questions = json.loads(FILE.read_text("utf-8"))
         only, first = options["only"], options["first"]
         questions = [q for q in questions if only in (None, q["language"])][:first]
-        most = limits.worst(setup, 8000, answer.STEP_LETTERS, answer.STEPS + 1)
+        most = limits.worst(setup, 8000, answer.STEP, answer.STEPS + 1)
         self.stdout.write(
             f"{len(questions)} questions go to {setup.url or 'the AI service'}, model "
             f"{setup.model}.\nThey cost at most {most * len(questions):.2f}, in the money "

@@ -401,7 +401,10 @@ of it is shown: the settings, the way out, and the switch of the office.
 the same chat, the role of the person (officer, staff or viewer), the date, and the parts of
 the guide and of the building rates that were read for the answer. Not the name of the person
 or office, and nothing from records or leases: the assistant cannot read those. But people can
-type personal data into a question. The panel asks them not to, and cannot prevent it.
+type personal data into a question. The panel asks them not to, and cannot prevent it. Each
+request also carries the key, and the versions of the library, of Python and of the operating
+system, which the library adds to its headers. None of them names your office, but the provider
+sees the internet address of this server.
 
 **Who gets it:** the company whose key is used. How long it keeps this, where, and whether it
 may use it for training stands in your contract with it. Read that first: the office has to
@@ -453,8 +456,28 @@ long request; the application never sends one longer than 80,000 letters.
 At most four answers are written at the same time, each in one of the 16 threads. A fifth
 person is asked to wait a minute.
 
-The systemd rules and the real service could not be tried where this was written. Do step 3 and
-one question before you rely on it.
+### First day with a key
+
+The systemd rules and the real service could not be tried where this was written. Go through
+this list once, with invented questions, before the office uses the assistant:
+
+1. **The settings and the way out.** Step 3 above: no mistake is named, and `403` comes back.
+2. **One question in English and one in Tamil**, as staff: "How do I approve a lease?" and
+   "30 வருட குத்தகைக்கு முத்திரைத்தீர்வை எவ்வளவு?" Each answer must appear bit by bit, in the
+   language of the question, and name a source. Open the source and compare.
+3. **The test questions**, on a computer with a copy of the application and not on this server:
+   `manage.py chat_questions --first 4`, then without `--first`. It says the highest cost and
+   asks first. Read every answer: the command can only look for words.
+4. **The cost.** Compare the cost that the command says with the usage page of the provider. If
+   they differ by more than a few percent, correct the `APP_CHAT_PRICE_` lines.
+5. **Stop, and a second question.** Press **Stop** in the middle of an answer, then ask again in
+   the same chat. The second answer must come.
+6. **Switching off.** While a panel is open, press **Switch off** for the office and ask once
+   more: it must be refused. Then look at `sudo journalctl -u airoffice --since today`: no
+   question and no key may stand there.
+
+If an answer says that the assistant is not set up correctly, the same log has the reason. If it
+says that the limit at the AI service is used up, raise the limit at the provider.
 
 ## What the logs hold
 

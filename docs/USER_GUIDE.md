@@ -23,6 +23,15 @@ looks for each of them in the application.
 - **Records**: what the office has saved in the full sheet, except the Work List.
 - **History**: who did what, and when. Only officers see it.
 
+## How work goes through the office
+
+1. Staff collect the document in the full sheet: Work List, New Entry, inspection or heirs.
+2. Staff work out a lease in **Lease register**, and press **Save calculation**.
+3. An officer checks the lease there, and everything from the full sheet in **Records**.
+4. The officer presses **Approve and lock**. The Word report of a lease then has no DRAFT note.
+5. A mistake found later: the officer reopens it with a reason, staff correct it, and the
+   officer approves it again.
+
 ## Making a lease calculation
 
 1. Open **Lease register** and press **New calculation**.
@@ -70,9 +79,19 @@ the Lease register. The Word report there needs **Generate Word report (.docx)**
 
 The tab starts with example figures. Records names those that were left in a saved lease.
 
+## Stamp Duty & Registration Fee tab
+
+The tab **Stamp Duty & Registration Fee** shows the result of the **Lease Calculation** tab:
+the stamp duty, the registration fee, the **Total Payable (Stamp + Reg.)** and the
+**Applicable Slab** for the term of the lease. There is nothing to type here. To change a
+figure, change it in the Lease Calculation tab.
+
+This tab is for leases only. For a sale, settlement, release or partition deed, use
+**New Entry** or **Building Inspection**.
+
 ## Work List
 
-The Work List is in the tab **Present less Document**. The whole office shares it.
+Open the tab **Present less Document** and press **Work List**. The whole office shares it.
 
 - **+ Add document** adds a row. Click a row to view it and change it below the table.
 - The status is worked out from the fields. You can also choose it: Pending, Registered,
@@ -80,6 +99,17 @@ The Work List is in the tab **Present less Document**. The whole office shares i
 - Search and the lists above the table find rows by nature and status.
 - **Download CSV** gives a copy for a spreadsheet. **Print work list (A4)** prints it.
 - **Delete** removes a row for the whole office.
+
+## Uploading a document to the Work List
+
+In the Work List, **Upload file** reads a PDF, photo, scan, Word or text file and fills in the
+empty fields of that row. **Upload to new row** makes a new row from the file. Officers and
+staff have these buttons, viewers do not.
+
+- A field that already has another value is never changed without a question.
+- Files are read one at a time. The page says when yours is waiting, and **Cancel** stops it.
+- The file is read on the office's own server and is not kept.
+- Reading a scan can go wrong. Check every value.
 
 ## Today Token
 
@@ -95,18 +125,43 @@ representatives, witnesses and the property one after another into the box. Each
 its place by itself. Press **Save entry** when everything is in. **Saved Entries** lists them for
 the office.
 
+New Entry holds one document at a time. If you bring in another TP number while it still holds
+one, it asks first: the details would then stand under the new number. Press Cancel, save or
+clear the entry, and then start the next one.
+
+## Stamp duty, registration fee and share in New Entry
+
+The box **Stamp Duty & Registration Fee — by Nature of document** is near the end of New Entry.
+
+1. Choose the nature of the document at the top, and the **Relationship** in the box: family
+   member or non family member. The two percentages then fill in by themselves. If there is no
+   standard rate for this nature, type them yourself.
+2. Check the value. It comes from the property details, and you can change it.
+3. If the document is for a part of the property only, tick
+   **Share (document is for a share)** and enter it, for example 2 / 6. The stamp duty and the
+   fee are then worked out on that share of the value. A share above 1, such as 6 / 2, is not
+   used, and a note says so.
+4. Paste the **Document Valuation** details. The box compares its figures with the stamp duty
+   and registration fee payable there. Green means that they agree, and **Proceed** opens the
+   next step. Red names what does not match: check the nature, value, share and percentages.
+
 ## Building inspection
 
-1. Open the tab **Building Inspection**.
+1. Open the tab **Building Inspection**. It opens with its own tab **Inspection**.
 2. Choose the location of the property. Enter the document number and the date of inspection.
    The date decides which building rates are used.
 3. Enter the guideline value and the extent of the land.
 4. For each part of the building choose the building type and the class, and enter the area and
    the age. **Add component** adds another part.
 5. If the document is only for a share, tick the share and enter it, for example 2 / 6.
-6. Press **Save & Print**. The inspection is then in **Records** too.
+6. Press **Save & Print**. The inspection is then under **Entries** on this page, and in
+   **Records**.
 
-The tab **Check** inside this page is a separate worksheet for a quick value. It is not saved.
+A date that no published rates cover gets a warning, and the page says which rates it uses.
+
+The tab **Check** inside this page is a separate worksheet for a quick value. It does not
+change the inspection. What you type there is kept for you and is there again the next time,
+until you press **Clear**. Nobody else sees it, and it is not in Records.
 
 ## Legal heirs and their shares
 
@@ -124,16 +179,27 @@ documents.
 ## Target figures and Daily Feed
 
 The tab **Target (SRO Name)** holds the monthly figures of the office. Everybody in the office
-sees and changes the same figures. In **Daily Feed** enter the figures of each day.
-**Push all totals to Target tab** puts the monthly totals into the target figures.
-**Close This Month & Start Next Month →** adds this month to the earlier months and starts the
-next one. To keep a month, press **Save to office** before that.
+sees and changes the same figures. It has two parts:
+
+- **Daily Feed**: enter the figures of each day here.
+  **Push all totals to Target tab** puts the monthly totals into the target figures.
+- **Data & Report**: the monthly figures themselves. They are locked, so that they come from
+  the Daily Feed. To type in them directly, press
+  **Data & Report Locked (Daily Feed only) — click to unlock**. Press the same button again to
+  lock them.
+
+**Generate Target Report (A4)** in Data & Report shows the report for printing.
+**Generate Word report (.docx)** makes it as a Word file.
+
+**Close This Month & Start Next Month →** adds this month to the earlier months, sets every
+day of the Daily Feed back to 0 and starts the next month. It asks first, because this cannot
+be undone. To keep a month, press **Save to office** before that.
 
 ## Guideline Value, Acts and Calculator
 
 - **Guideline Value** lists streets with their guideline value. Search for the street, or choose
   the area. **Download Excel (.xlsx)** saves the rows that are shown.
-- **Acts** has a place for the text of the Registration Act.
+- **Acts** has a place for the text of the **Registration Act**.
 - **Calculator** adds amounts. 30L means 30 lakh, 2Cr means 2 crore, 5K means 5 thousand.
 
 ## Checking Records
@@ -174,16 +240,21 @@ The backup of the whole server is the administrator's work.
 
 ## Larger letters and Tamil
 
-In the full sheet, **A+** and **A-** change the size of the letters. **Translate** loads Google
-Translate after a question. Google can then read everything on that page, so do not use it for
-private details without permission. The button is missing when the administrator has switched it
-off.
+In the full sheet, **A+** and **A-** change the size of the letters.
+
+**Translate** asks first, and only **Load Google Translate** starts it. From then on Google can
+read everything on that page, including names and saved records, until the page is closed or
+loaded again. So do not use it with private details without permission. **Cancel** loads
+nothing. The button is missing when the administrator has switched it off.
 
 ## Who can help
 
 - Password, new login, or a closed office: your administrator.
 - Approving, reopening, or who changed something: an officer of your office.
 - New building rates: your administrator enters them.
+- Administrators make logins and enter building rates. They cannot open the records of an
+  office. Their page **Administrators** has only their own sign-ins and password changes, and
+  nobody in an office sees that page.
 - A question of law, or a figure that looks wrong: your officer. The application does not
   give legal advice.
 

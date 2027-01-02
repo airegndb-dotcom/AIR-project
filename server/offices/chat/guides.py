@@ -22,25 +22,18 @@ from .. import heirs, inspection, lease, rates
 ROOT = settings.BASE_DIR.parent
 USER_GUIDE = ROOT / "docs/USER_GUIDE.md"
 README = settings.BASE_DIR / "README.md"
-WORKFLOW = ROOT / "docs/WORKFLOW.md"
 # Headings of the README that are of use to the office, and their titles here.
+# The other chapters are for administrators and developers.
 FROM_README = {
     "What it does": "Who may do what",
     "What is saved, and who sees it": "What is saved, and who sees it",
-    "Reading documents": "Upload file: reading a document into the Work List",
-    "The saved work list": "How the Work List is saved",
-    "Building rates": "Building rates: periods, publishing and withdrawing",
 }
-FROM_WORKFLOW = {"What happens in the office": "How work goes through the office"}
 # A paragraph that names a file or a command of the program is for developers.
 FOR_DEVELOPERS = re.compile(r"`[^`]*(?:[/_]|\.\w+)[^`]*`|\]\([^)]*\)")
 
 ABOUT_ITSELF = "how-the-office-assistant"  # not shown where there is none
-FOUND, LETTERS, LONGEST = (
-    4,
-    6000,
-    3500,
-)  # sections of one search, their letters, and of one
+# Sections of one search, their letters, and those of one section
+FOUND, LETTERS, LONGEST = 4, 6000, 3500
 
 
 class Section(NamedTuple):
@@ -68,22 +61,6 @@ def _for_users(text):
     return "\n\n".join(p for p in parts if not FOR_DEVELOPERS.search(p))
 
 
-def _steps(text):
-    """The arrows of a drawn chart, as a list."""
-    names, lines = {}, []
-    node = r"(\w+)(?:[\[({]+([^\])}]+)[\])}]+)?"
-    for line in text.splitlines():
-        found = re.match(rf"\s*{node}\s*-->(?:\|([^|]+)\|)?\s*{node}", line)
-        if not found:
-            continue
-        start, start_name, when, end, end_name = found.groups()
-        for key, name in ((start, start_name), (end, end_name)):
-            if name:
-                names[key] = name
-        lines.append((start, f" ({when})" if when else "", end))
-    return "\n".join(f"- {names[a]}{when} → {names[b]}" for a, when, b in lines)
-
-
 # Names as on the inspection page. A test compares them with it.
 NATURES = {
     "sale": "Sale deed",
@@ -97,11 +74,15 @@ NATURES = {
 }
 
 
+SLAB_YEARS = (29, 30, 100)  # one of each slab
+
+
 def _lease_rules():
     percent = lease.percent
+    names = ("Less than 30 years", "30 years to 99 years, both included", "More than 99 years")
     slabs = "\n".join(
-        f"- Term of {years} years: stamp duty {percent(lease.slab(years)[1])}%"
-        for years in (1, 29, 30, 99, 100)
+        f"- {name}: stamp duty {percent(rate)}%. The application calls this “{called}”."
+        for name, (called, rate) in zip(names, map(lease.slab, SLAB_YEARS))
     )
     paid = ", ".join(
         kind for kind, _ in lease.PAYMENT_TYPES if kind != lease.REVERSE_GUARANTEE
@@ -109,8 +90,6 @@ def _lease_rules():
     guarantee = percent(lease.BANK_GUARANTEE_RATE)
     return (
         f"Stamp duty is a part of the grand total, by the term of the lease:\n\n{slabs}\n\n"
-        f"The slabs are: {', '.join(lease.slab(y)[0].lower() for y in (1, 30, 100))}. A term "
-        "of exactly 30 or exactly 99 years counts as shown in the list.\n\n"
         "The registration fee is 1% of the grand total, and at most "
         f"{lease.inr(lease.REGISTRATION_FEE_CAP)}. Stamp duty has no upper limit.\n\n"
         "The grand total is the rent for the whole term, parking, maintenance, service tax, "
@@ -158,7 +137,8 @@ def _building_rules():
         f"it is raised:\n\n{carpet}\n\n"
         "Land value = extent × guideline value. For a share, both values are multiplied by "
         "the share.\n\nThe date of inspection decides which building rates are used. A date "
-        "that no published rates cover uses the rates before it, with a warning."
+        "that no published rates cover uses the rates before it. A date before the first "
+        "published rates uses the first ones. The page shows a warning in both cases."
     )
 
 
@@ -194,9 +174,8 @@ def written():
 
     page = reverse("guide")
     guide = list(_headings(USER_GUIDE).items())[1:]  # the first one is the title
-    readme, workflow = _headings(README), _headings(WORKFLOW)
-    more = [(new, _steps(workflow[old])) for old, new in FROM_WORKFLOW.items()]
-    more += [(new, _for_users(readme[old])) for old, new in FROM_README.items()]
+    readme = _headings(README)
+    more = [(new, _for_users(readme[old])) for old, new in FROM_README.items()]
     return {
         "How to": group("how", guide),
         "Rules": group("rule", ((title, make()) for title, make in RULES.items())),
@@ -213,26 +192,32 @@ def contents():
     return "\n".join(f"- {s.title}" for s in fixed())
 
 
-def _in_time(schedule, schedules):
-    later = [s.start for s in schedules if s.start > schedule.end]
+def _in_time(schedule, schedules, day):
     text = f"For inspections from {rates.period(schedule)}."
-    if timezone.localdate() > schedule.end and not later:
+    if day < schedule.start:
         text += (
-            " This period is over and no later rates are published. The application uses "
-            "these rates for later dates and shows a warning."
+            f" {day:%d.%m.%Y} is before the first published rates. The application uses these "
+            "first rates for it and shows a warning. It does not know the rates of that time."
+        )
+    elif day > schedule.end:
+        later = any(s.start > schedule.end for s in schedules)
+        text += (
+            f" No rates are published for {day:%d.%m.%Y}. "
+            + ("" if later else "This period is over and no later rates are published. ")
+            + "The application uses these rates, the last ones before it, and shows a warning."
         )
     return text
 
 
 def rate_sections(day=None):
     """The published building rates for a day, one section for each kind of building."""
-    schedules = rates.published()
-    s = inspection.choose(schedules, day or timezone.localdate())
+    schedules, day = rates.published(), day or timezone.localdate()
+    s = inspection.choose(schedules, day)
     number = getattr(s, "pk", 0)
     page = (
         reverse("guide_rates_of", args=[number]) if number else reverse("guide_rates")
     )
-    when, found = _in_time(s, schedules), []
+    when, found = _in_time(s, schedules, day), []
     order = f" Order: {s.reference}." if s.reference else ""
     for place, kind in enumerate(rates.table(s.rates), 1):
         rows = "\n".join(
@@ -267,9 +252,75 @@ _COMMON = set(
 )
 
 
+# The same thing in other words, each with the words that the guide uses for it.
+_SAME = {
+    "approval authorise authorize sanction confirm": "approve",
+    "permission role right allow access": "may officer staff viewer",
+    "unlock unapprove": "reopen",
+    "remove erase": "delete",
+    "modify amend update": "change edit",
+    "signin login logon": "signing password",
+    "logout signout": "sign",
+    "legatee heirship succession": "heir",
+    "charge": "fee",
+    "tax": "duty",
+    "scan pdf photo": "upload",
+    "audit log": "history",
+}
+# Tamil words by their beginning, because the endings change. The guide is in English.
+_TAMIL = {
+    "குத்தகை": "lease",
+    "முத்திரை": "stamp duty",
+    "தீர்வை": "duty",
+    "பதிவுக்": "registration fee",
+    "பதிவு": "registration",
+    "கட்டணம்": "fee",
+    "வாரிசு": "heir",
+    "பங்கு": "share",
+    "கட்டிட": "building",
+    "கட்டட": "building",
+    "மதிப்பு": "value",
+    "வழிகாட்டி": "guideline",
+    "தேய்மான": "depreciation",
+    "விகித": "rate",
+    "ஆய்வு": "inspection",
+    "கடவுச்சொல்": "password",
+    "உள்நுழை": "signing password",
+    "சேமி": "save",
+    "ஒப்புதல்": "approve",
+    "அங்கீகாரம்": "approve",
+    "அங்கீகரி": "approve",
+    "பூட்ட": "lock approve",
+    "அனுமதி": "may officer staff viewer",
+    "அலுவலர்": "officer",
+    "நீக்க": "delete",
+    "மாற்ற": "change",
+    "வரலாறு": "history",
+    "அறிக்கை": "report",
+    "டோக்கன்": "token",
+    "இலக்கு": "target",
+    "மொழிபெயர்": "translate",
+    "அச்சு": "print",
+    "ஆவண": "document",
+    "வாடகை": "rent",
+}
+
+
+def _stems(text):
+    """What is looked for: {word: the words that count as it}."""
+    same = {_words(w)[0]: _words(new) for old, new in _SAME.items() for w in old.split()}
+    wanted = {w: {w, *same.get(w, ())} for w in _words(text)}
+    for word in re.findall(r"[\u0b80-\u0bff]+", text):
+        for start, english in _TAMIL.items():
+            if word.startswith(start):
+                wanted[word] = set(_words(english))
+                break
+    return wanted
+
+
 def _words(text):
     found = []
-    for word in re.findall(r"[^\W_]+", text.lower()):
+    for word in re.findall(r"[a-z0-9]+", text.lower()):
         if word in _COMMON:
             continue
         for end in ("ing", "ed", "es", "s"):
@@ -282,18 +333,25 @@ def _words(text):
 
 def search(words, day=None):
     """The sections that fit best, the best first."""
-    wanted = set(_words(words))
+    wanted = _stems(words)
     sections = fixed() + rate_sections(day)
     texts = [(set(_words(s.title)), _words(s.text)) for s in sections]
-    spread = {w: sum(w in title or w in body for title, body in texts) for w in wanted}
+    spread = {
+        w: sum(w in title or w in body for title, body in texts)
+        for same in wanted.values()
+        for w in same
+    }
+
+    def points(word, title, body):
+        if not spread[word]:
+            return 0
+        rare = math.log(1 + len(sections) / spread[word])
+        return rare * (3 * (word in title) + math.log(1 + body.count(word)))
+
     scored = []
     for section, (title, body) in zip(sections, texts):
-        score = sum(
-            math.log(1 + len(sections) / spread[w])
-            * (3 * (w in title) + math.log(1 + body.count(w)))
-            for w in wanted
-            if spread[w]
-        )
+        # Of words that mean the same, the one that fits best counts.
+        score = sum(max(points(w, title, body) for w in same) for same in wanted.values())
         if score:
             scored.append((score, section))
     scored.sort(key=lambda x: -x[0])
