@@ -114,9 +114,11 @@ class AccessTests(Base):
                 continue
             with self.subTest(page=page.name):
                 url = address(page, case.pk)
-                self.assertRedirects(
-                    self.client.get(url), f"{reverse('login')}?next={url}"
-                )
+                answer = self.client.get(url)
+                if page.name == "sheet_file":  # see leave_frame
+                    self.assertContains(answer, "leave-frame.js", status_code=403)
+                else:
+                    self.assertRedirects(answer, f"{reverse('login')}?next={url}")
                 self.assertRedirects(self.client.post(url), reverse("login"))
 
     def test_a_button_pressed_after_the_time_is_up(self):

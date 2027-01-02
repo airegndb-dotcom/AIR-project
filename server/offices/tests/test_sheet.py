@@ -3,10 +3,13 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings as conf
 from django.test import override_settings
 from django.urls import reverse
+
+from offices.models import Office, User
 
 from .test_access import Base
 
@@ -40,11 +43,75 @@ class SheetTests(Base):
         self.assertEqual(self.path.read_bytes(), SHEET)
 
     def test_others_are_refused(self):
-        for url in [reverse("sheet"), reverse("sheet_file")]:
+        for url, status in [(reverse("sheet"), 302), (reverse("sheet_file"), 403)]:
             self.client.logout()
-            self.assertEqual(self.client.get(url).status_code, 302)
+            self.assertEqual(self.client.get(url).status_code, status)
             self.sign_in("boss")
             self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_the_frame_never_shows_another_page(self):
+        """It would stay empty, so the whole window opens the sheet again and says why."""
+        staff = User.objects.get(username="staff")
+        login, page = reverse("login"), reverse("sheet")
+
+        def boss():
+            self.sign_in("boss")
+
+        def temporary():
+            User.objects.filter(pk=staff.pk).update(must_change_password=True)
+
+        def disabled():
+            User.objects.filter(pk=staff.pk).update(is_active=False)
+
+        def closed():
+            Office.objects.filter(pk=staff.office_id).update(active=False)
+
+        for end, says in [
+            (self.client.logout, f"{login}?next={page}"),
+            (boss, None),
+            (temporary, reverse("password_change")),
+            (disabled, f"{login}?next={page}"),
+            (closed, f"{login}?next={page}"),
+            (self.path.unlink, None),
+        ]:
+            with self.subTest(end=end.__name__):
+                User.objects.filter(pk=staff.pk).update(
+                    is_active=True, must_change_password=False
+                )
+                self.sign_in("staff")
+                self.assertEqual(
+                    self.client.get(reverse("sheet_file")).status_code, 200
+                )
+                end()
+                answer = self.client.get(reverse("sheet_file"))
+                self.assertIn(answer.status_code, (403, 404))
+                self.assertContains(
+                    answer, "leave-frame.js", status_code=answer.status_code
+                )
+                self.assertContains(
+                    answer, f'href="{page}"', status_code=answer.status_code
+                )
+                self.assertEqual(answer["X-Frame-Options"], "SAMEORIGIN")
+                rules = answer["Content-Security-Policy"]
+                self.assertIn("frame-ancestors 'self'", rules)
+                self.assertNotIn("unsafe", rules)
+                top = self.client.get(page)
+                if says:
+                    self.assertRedirects(top, says, fetch_redirect_response=False)
+                else:
+                    self.assertNotContains(top, "<iframe", status_code=top.status_code)
+                if end == closed:
+                    Office.objects.filter(pk=staff.office_id).update(active=True)
+
+    def test_an_error_in_the_frame_can_be_read(self):
+        """It does not open the window again: that could go on for ever."""
+        self.sign_in("staff")
+        self.client.raise_request_exception = False
+        with mock.patch("offices.views.worklist.fill", side_effect=RuntimeError):
+            answer = self.client.get(reverse("sheet_file"))
+        self.assertEqual(answer.status_code, 500)
+        self.assertEqual(answer["X-Frame-Options"], "SAMEORIGIN")
+        self.assertNotIn(b"leave-frame.js", answer.content)
 
     def test_only_the_sheet_has_the_looser_policy(self):
         self.sign_in("staff")

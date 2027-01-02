@@ -405,7 +405,7 @@
     const x = shown = every().find(x => x.stuck), no = every().find(isRefused), list = window.__workListState;
     if (window.__sheetIncomplete) say(window.__sheetIncomplete, true, button('Open the sheet again', () => location.reload()));
     else if (!start.edit) say('View only. Nothing you type here is saved.');
-    else if (replaced) say('NOT SAVED. The data was restored from a backup. Copy what you typed since then, and open the sheet again.', true, button('Open the sheet again', () => location.reload()));
+    else if (replaced) say('NOT SAVED. The data was restored from a backup. Copy what you typed since then. Then open the sheet again, and sign in if you are asked to.', true, button('Open the sheet again', () => location.reload()));
     else if (failed) say('NOT SAVED. ' + failed, true, button('Try again', flush));
     else if (x?.stuck.locked) say(x.stuck.locked + ' Your change was not saved. To keep it, save it under another number or name first.', true, button('Discard my change', () => reload(() => { x.local = x.text; })));
     else if (x) say(`${x.stuck.who} also changed ${title(x)}. Your version is not saved.`, true, button('Keep mine', () => keepMine(x)), button('Use theirs', () => reload(() => useTheirs(x))));
