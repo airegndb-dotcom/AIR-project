@@ -680,6 +680,7 @@ class RateAdminTests(RateBase):
         page = self.client.get(reverse("records"))
         self.assertContains(page, "Figures checked", count=1)
         self.assertContains(page, "Saved with the building rates for 16-08-2025", count=1)
+        self.assertContains(page, "right only if the old rates are meant", count=1)
         self.assertContains(page, "Figures differ from the rules: value, total", count=1)
         # The saved entry itself stays as it was.
         self.assertTrue(staff.office.sheetitem_set.filter(data=old).exists())

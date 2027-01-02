@@ -1213,7 +1213,7 @@ class GuideTests(TestCase):
             ),
             ("depreciation building age", "Building value rules"),
             ("undo clear tab", "Clear, undo and backup"),
-            ("godown building rate", "Building rates 16.08.2025"),
+            ("godown building rate", "Building rates 16-08-2025"),
             ("legal heir shares", "Legal heirs and their shares"),
             ("word report", "Word report of a lease"),
         ):

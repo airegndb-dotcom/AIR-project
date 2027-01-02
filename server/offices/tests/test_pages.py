@@ -314,6 +314,12 @@ class PageTests(Base):
                 if end == "office":
                     page = admin.post(url, {"active": "1"}, follow=True)
                     self.assertContains(page, "is now open.")
+        # An office that was closed in another way, so that the login itself still counts.
+        User.objects.filter(username="staff").update(is_active=True)
+        self.sign_in("staff")
+        Office.objects.update(active=False)
+        page = self.client.get(reverse("case_list"), follow=True)
+        self.assertContains(page, words, count=1)
         self.client.logout()
         self.assertNotContains(self.client.get("/", follow=True), words)
 
