@@ -161,7 +161,8 @@ def _clean(area, data):
         data = _plain(data)
         title = _text(data, "docFull")
         _rows(data, "rows")
-        texts = [data.get(n) or "" for n in ("date", "village", "street", "doc", "cls")]
+        names = ("date", "village", "street", "doc", "year", "cls")
+        texts = [data.get(n) or "" for n in names]
         if not all(isinstance(v, str) for v in texts):
             raise ValueError(NOT_CLEAR)
     elif area == RECORD:

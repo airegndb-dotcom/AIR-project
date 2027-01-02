@@ -90,7 +90,7 @@ def withdrawn():
 
 
 def period(s):
-    return f"{s.start:%d.%m.%Y} to {s.end:%d.%m.%Y}"
+    return f"{s.start:%d-%m-%Y} to {s.end:%d-%m-%Y}"
 
 
 def key(s):
@@ -138,6 +138,15 @@ def overlapping(s):
     return next((p for p in _others(s) if p.start <= s.end and s.start <= p.end), None)
 
 
+def clash_words(clash):
+    # The built-in rates are always there, so they cannot be withdrawn.
+    what = "." if clash is BUILT_IN else ", or withdraw those rates first."
+    return (
+        f"These days overlap the published rates for {period(clash)}. "
+        f"Change the days{what}"
+    )
+
+
 def last_day(start, years=1):
     """The last day of a period of so many years."""
     try:
@@ -174,7 +183,7 @@ def warnings(s, types):
         days = (s.end - s.start).days + 1
         found.append(
             f"The period is not one year: it has {days} days. One year from the first "
-            f"day would end on {last_day(s.start):%d.%m.%Y}. Please check the last day."
+            f"day would end on {last_day(s.start):%d-%m-%Y}. Please check the last day."
         )
     others = _others(s)
     before = [p.end for p in others if p.end < s.start]
@@ -188,7 +197,7 @@ def warnings(s, types):
 
 
 def _gap(first, last, used):
-    days = f"{first:%d.%m.%Y} to {last:%d.%m.%Y}"
+    days = f"{first:%d-%m-%Y} to {last:%d-%m-%Y}"
     return f"No rates cover {days}. Inspections on those days use {used}, with a warning."
 
 
@@ -196,7 +205,7 @@ def problem(s):
     """Why a draft cannot be published, or nothing."""
     clash = overlapping(s)
     if clash:
-        return f"These days overlap the published rates for {period(clash)}."
+        return clash_words(clash)
     if too_long(s.start, s.end):
         return TOO_LONG
     if not s.reference:

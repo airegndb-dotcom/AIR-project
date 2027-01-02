@@ -372,6 +372,10 @@ class WithdrawForm(forms.Form):
         error_messages={"required": "Tick the box to confirm."},
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        never_cut(self)
+
 
 class NewUserForm(forms.ModelForm):
     first_name = forms.CharField(label="Full name", max_length=150)

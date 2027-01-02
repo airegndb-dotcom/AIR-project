@@ -470,10 +470,40 @@
     const draft = singles['sheetSave.inspection'].local;
     if (draft === null) return true;
     const form = JSON.parse(JSON.parse(draft)).d, text = x => String(x ?? '');
-    const like = e => ['doc', 'date', 'village', 'street', 'extent'].every(k => text(e[k]) === text(form[k])) && e.rows.length === form.rows.length
+    const like = e => ['doc', 'year', 'date', 'village', 'street', 'extent'].every(k => text(e[k]) === text(form[k])) && e.rows.length === form.rows.length
       && e.rows.every((r, i) => ['desc', 'type', 'cls', 'area', 'basis', 'age'].every(k => text(r[k]) === text(form.rows[i][k])));
     return lists[NEWEST_FIRST].some(x => x.local !== null && like(JSON.parse(x.local)))
       || confirm(`Open inspection “${JSON.parse(wanted.local).docFull}”?\n\nIt replaces the inspection form you have not saved yet. To keep that, press Cancel and use Save & Print first.`);
+  }
+
+  // ---- A login that can only view ----
+  // The sheet would show a new entry or an empty list, and say "saved", although nothing is kept.
+  // So what stores something answers this instead. Calculating, printing and Word still work.
+  const VIEW_ONLY = 'Not saved. Your login can only view.';
+  const STORES = ['#pvSave', '#seAll', '#seBody [data-d]', '#dcAdd', '#dcDel', '#dcRefTxt', '#tkAdd', '#tkClear', '#tkBody [data-tkedit]', '#tkBody [data-tksave]',
+    '#tkBody [data-tkdel]', '#startNewMonthBtn', '#targetLockToggleBtn', '#pushToTargetBtn', '#entries [data-del]'].join();
+  function viewOnly(page) {
+    page.addEventListener('click', event => {
+      if (!event.target.closest?.(STORES)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      alert(VIEW_ONLY);
+    }, true);
+  }
+  if (!start.edit) {
+    viewOnly(document);
+    document.addEventListener('DOMContentLoaded', () => {
+      for (const box of document.querySelectorAll('#dcEditor [data-f]')) {
+        box.readOnly = true;
+        if (box.tagName === 'SELECT') box.disabled = true;
+      }
+      const hint = document.querySelector('#dcWorkPanel .dc-hint');
+      if (hint) hint.textContent = 'Click a row to view it below. Your login can only view, so nothing can be changed here. Use Download CSV for a copy.';
+      document.getElementById('biFrame')?.addEventListener('load', function () {
+        this.contentWindow.__viewOnly = VIEW_ONLY; // Save & Print then only prints
+        viewOnly(this.contentDocument);
+      });
+    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {

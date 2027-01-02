@@ -138,7 +138,7 @@ const worksheets = [
     });
     for (const [id, v] of [['gv', c.gv], ['ext', c.extent], ['dland', c.land], ['doc', c.building]]) set($('#ck_' + id), v);
     return { ...c, values: [...document.querySelectorAll('#ckItems tbody tr')].map(r => ['rate', 'dep', 'val'].map(o => r.querySelector(`[data-o="${o}"]`).textContent)),
-      total: ['ck_area', 'ck_cnt', 'ck_bv', 'ck_land', 'ck_val', 'ck_words'].map(i => $('#' + i).textContent), says: $('#ck_cmp').textContent.replace(/\s+/g, ' ').trim() };
+      total: ['ck_area', 'ck_cnt', 'ck_bv', 'ck_land', 'ck_val', 'ck_words'].map(i => $('#' + i).textContent), says: [...$('#ck_cmp').querySelectorAll('.sr')].reduce((t, e) => t.replace(e.textContent, ''), $('#ck_cmp').textContent).replace(/\s+/g, ' ').trim() };
   }), worksheets);
 
   // Building Inspection with a part share: every figure on the screen, not only the printed ones.

@@ -98,7 +98,7 @@ const NAME = 'Sampleperson Longsecondname Verylongthirdname Fourthname';
   const f = p.frames()[1]; await f.evaluate(() => { window.print = () => {}; });
   const fill = async doc => { await f.fill('#f_doc', doc); await f.fill('#items [data-f=area]', '500'); };
   await f.fill('#items [data-f=area]', '500'); await f.click('#saveBtn');
-  const note = await f.evaluate(() => { const d = document.getElementById('f_doc'), m = document.getElementById(d.getAttribute('aria-describedby') || 'none'), r = m && m.getBoundingClientRect(), top = window.frameElement.getBoundingClientRect().top;
+  const note = await f.evaluate(() => { const d = document.getElementById('f_doc'), m = document.getElementById((d.getAttribute('aria-describedby') || 'none').split(' ')[0]), r = m && m.getBoundingClientRect(), top = window.frameElement.getBoundingClientRect().top;
     return { text: m && m.textContent, role: m && m.getAttribute('role'), invalid: d.getAttribute('aria-invalid'), focus: document.activeElement === d, below: r && r.top >= d.getBoundingClientRect().bottom - 1, seen: r && r.top + top > 0 && r.bottom + top < window.parent.innerHeight }; });
   ok('Save & Print without a number says so at the field, in sight', /Nothing was saved\. Enter the document no\./.test(note.text) && note.role === 'alert' && note.invalid === 'true' && note.focus && note.below && note.seen, note);
   await f.fill('#f_doc', '7'); ok('the message goes when a number is typed', await f.evaluate(() => !document.getElementById('docNote').textContent && !document.getElementById('f_doc').hasAttribute('aria-invalid')));

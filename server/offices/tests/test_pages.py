@@ -1,6 +1,7 @@
 """The pages around the work: overview, filters, messages and error pages."""
 
 import ast
+import json
 import re
 import uuid
 from datetime import timedelta
@@ -10,10 +11,11 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from offices import sheetstore
+from offices import sheetstore, views
 from offices.models import HistoryEntry, LeaseCase, Office, SheetItem, User
+from offices.views import lease_note
 
-from .test_access import FORM, Base
+from .test_access import FORM, PASSWORD, Base
 
 
 class PageTests(Base):
@@ -199,20 +201,27 @@ class PageTests(Base):
             "can be changed",
             "cannot be withdrawn or discarded now",  # these four are for programmers
             "nothing to withdraw",
+            "Saved → typed here",  # stands below a message that says what to do
         )
         advice = re.compile(
             r"\b(Enter|Choose|Check|check|Correct|Sign|Ask|ask|Give|Tick|Upload|Use|Type|Copy"
             r"|Shorten|Remove|Write|Split|Save|Scan|scan|Publish|Withdraw|Open|press|like"
-            r"|Try|start|Tell|tell|confirm|different from)\b"
+            r"|Try|start|Change|Tell|tell|confirm|different from)\b"
         )
         seen = 0
         for file in Path(__file__).parents[1].glob("*.py"):
             tree = ast.parse(file.read_text(encoding="utf-8"))
             for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call)):
                 called = ast.unparse(call.func)
-                if called not in ("ReadError", "ValidationError", "messages.error"):
+                adds = called.endswith(".add_error")
+                if not adds and called not in (
+                    "ReadError",
+                    "ValidationError",
+                    "messages.error",
+                ):
                     continue
-                parts = [n for a in call.args for n in ast.walk(a)]
+                said = call.args[1:] if adds else call.args  # not the name of the box
+                parts = [n for a in said for n in ast.walk(a)]
                 text = "".join(
                     n.value
                     for n in parts
@@ -223,7 +232,111 @@ class PageTests(Base):
                 seen += 1
                 with self.subTest(file=file.name, text=text):
                     self.assertRegex(text, advice)
-        self.assertGreater(seen, 15)
+        self.assertGreater(seen, 20)
+
+    def test_notes_in_the_records_say_what_to_do(self):
+        def lease(**fields):
+            return lease_note({"text": json.dumps({"d": {"f": fields}})})
+
+        days = {"inStartDate": "2026-04-01", "inEndDate": "2029-03-31"}
+        rent = {"inMonthlyRent": 5000, "inLeaseExtent": 900, "inMaintRate": 2}
+        self.assertEqual(lease(**days, **rent), "")
+        self.assertEqual(
+            lease(**days, **rent | {"inMonthlyRent": 197966}),
+            "Still example figures: Monthly Rent. Open it, enter the real figures and "
+            "save it again.",
+        )
+        for wrong in (
+            {},
+            {"inEndDate": ""},
+            {"inEndDate": "2020-01-01"},
+            {"inEndDate": "20290-03-31"},
+            {"inEndDate": "4026-03-31"},
+        ):
+            with self.subTest(wrong=wrong):
+                note = lease(**(days | wrong if wrong else {}), **rent)
+                self.assertRegex(note, r"Open it, correct the dates and save it again\.$")
+        for name in ("DIFFER", "OLD_RATES"):
+            self.assertRegex(getattr(views, name), "[Oo]pen it, .* save it again")
+
+    def test_an_empty_list_does_not_tell_a_viewer_to_save(self):
+        for name, told in (("viewer", False), ("staff", True)):
+            self.sign_in(name)
+            page = self.client.get(reverse("records"))
+            self.assertContains(page, "Nothing saved yet")
+            self.assertEqual("Save to office" in page.content.decode(), told)
+
+    def test_a_reason_that_is_too_long_is_refused_and_kept(self):
+        case, item = self.make(), self.save_record()
+        self.sign_in("officer")
+        self.status(case)
+        item.status, item.approved_by = item.APPROVED, User.objects.get(username="officer")
+        item.save()
+        long = "r" * 500 + "END"
+        case.refresh_from_db()
+        for url, thing, back in (
+            (reverse("case_status", args=[case.pk]), case, None),
+            (reverse("record_status", args=[item.pk]), item, "q=Sample"),
+        ):
+            with self.subTest(url=url):
+                sent = {"version": thing.version, "reason": long, "filter": back or ""}
+                page = self.client.post(url, sent)
+                self.assertContains(
+                    page, "longer than 500 characters. Shorten it.", status_code=400
+                )
+                self.assertContains(page, f'value="{long}"', status_code=400)
+                self.assertNotContains(page, 'maxlength="500"', status_code=400)
+                thing.refresh_from_db()
+                self.assertEqual(thing.status, thing.APPROVED)
+                self.client.post(url, sent | {"reason": "r" * 500})
+                thing.refresh_from_db()
+                self.assertEqual(thing.status, thing.DRAFT)
+
+    def test_signed_out_by_somebody_else_is_said(self):
+        words = "You were signed out. Sign in again."
+        self.assertNotContains(self.client.get("/", follow=True), words)
+        self.make()
+        for end in ("office", "login"):
+            with self.subTest(end=end):
+                self.sign_in("staff")
+                admin = Client()
+                admin.post(reverse("login"), {"username": "boss", "password": PASSWORD})
+                person = User.objects.get(username="staff")
+                if end == "office":
+                    url = reverse("admin_office_status", args=[person.office_id])
+                    page = admin.post(url, {"active": "0"}, follow=True)
+                    self.assertContains(page, "is now closed.")
+                else:
+                    url = reverse("admin_user", args=[person.pk])
+                    admin.post(url, {"action": "disable"})
+                page = self.client.get(reverse("case_list"), follow=True)
+                self.assertContains(page, words, count=1)
+                if end == "office":
+                    page = admin.post(url, {"active": "1"}, follow=True)
+                    self.assertContains(page, "is now open.")
+        # An office that was closed in another way, so that the login itself still counts.
+        User.objects.filter(username="staff").update(is_active=True)
+        self.sign_in("staff")
+        Office.objects.update(active=False)
+        page = self.client.get(reverse("case_list"), follow=True)
+        self.assertContains(page, words, count=1)
+        self.client.logout()
+        self.assertNotContains(self.client.get("/", follow=True), words)
+
+    def test_password_rules_in_simple_words(self):
+        self.sign_in("staff")
+        url = reverse("password_change")
+        page = self.client.get(url)
+        for words in ("Use 10 characters or more.", "Use letters too, not only numbers."):
+            self.assertContains(page, words)
+        self.assertNotContains(page, "personal information")
+        for new, words in (
+            ("ab1", "This is too short. Use 10 characters or more."),
+            ("password123", "Many people use this password"),
+            ("84736251908", "This has numbers only. Add some letters."),
+        ):
+            sent = {"old_password": PASSWORD, "new_password1": new, "new_password2": new}
+            self.assertContains(self.client.post(url, sent), words)
 
     def test_the_history_of_administrators_has_its_own_words(self):
         self.sign_in("boss")

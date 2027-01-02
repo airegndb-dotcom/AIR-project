@@ -10,5 +10,6 @@
 {% if user.is_officer %}<td class="actions">{% include "_approve_record.html" %}</td>{% endif %}</tr>{% endfor %}
 </table></div>{% include "_pages.html" %}
 {% elif query or kind or status %}<div class="card empty">{% icon "search" %}<h2>Nothing found</h2><p>Nothing matches this filter. <a href="{% url 'records' %}">Show all records</a></p></div>
+{% elif not user.can_edit %}<div class="card empty">{% icon "folder" %}<h2>Nothing saved yet</h2><p>What your office saves in the full sheet will be listed here.</p></div>
 {% else %}<div class="card empty">{% icon "folder" %}<h2>Nothing saved yet</h2><p>Save an entry or an inspection in the full sheet, or press <b>Save to office</b> in the Lease, Legal Heir or Target tab.</p><p><a class="btn" href="{% url 'sheet' %}">Open the full sheet</a></p></div>{% endif %}
 {% endblock %}

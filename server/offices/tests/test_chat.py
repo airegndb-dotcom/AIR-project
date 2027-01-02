@@ -483,6 +483,12 @@ class StopTests(Asking, TransactionTestCase):
         self.addCleanup(page.close)
         self.assertIsNone(connection.connection)
 
+    def test_an_unexpected_error_leaves_no_question_in_the_log(self):
+        broken = mock.patch.object(limits, "start", side_effect=ValueError("QUESTION"))
+        with broken, self.assertLogs("offices.chat", "ERROR") as log:
+            self.assertEqual(self.last(), {"type": "fail", "code": "broken"})
+        self.assertNotIn("QUESTION", "".join(log.output))
+
     def test_a_database_that_fails_at_the_end_gives_words(self):
         self.service.replies = [say("Yes.")]
         broken = mock.patch.object(limits, "finish", side_effect=ValueError("QUESTION"))
@@ -1213,7 +1219,7 @@ class GuideTests(TestCase):
             ),
             ("depreciation building age", "Building value rules"),
             ("undo clear tab", "Clear, undo and backup"),
-            ("godown building rate", "Building rates 16.08.2025"),
+            ("godown building rate", "Building rates 16-08-2025"),
             ("legal heir shares", "Legal heirs and their shares"),
             ("word report", "Word report of a lease"),
         ):
