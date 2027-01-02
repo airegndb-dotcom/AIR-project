@@ -60,8 +60,13 @@ const read=async(now,found)=>{h.s.found=found;await h.p.evaluate(now=>{document.
 h=await open();
 for(const [what,now,found] of [['two Tamil villages','மாம்பாக்கம்','பெரும்பாக்கம்'],['two villages with one other sign','பாலூர்','பேலூர்']]){const t=await read({village:now},{village:found});
  ok(what+' are different',/Different from/.test(t)&&t.includes(found)&&!/Everything found/.test(t),t);}
-for(const [k,now,found] of [['sno','45/2அ','45/2ஆ'],['sno','45/2','452'],['sno','45/2, 3','45/23'],['extent','1.25 acres','12.5 acres']]){const t=await read({[k]:now},{[k]:found});
+for(const [k,now,found] of [['sno','45/2அ','45/2ஆ'],['sno','45/2','452'],['sno','45/2, 3','45/23'],['sno','45/2பி–45/2டி','45/2பி, 45/2டி'],['sno','45/2கி-46/1','45/2கி, 46/1'],['extent','1.25 acres','12.5 acres']]){const t=await read({[k]:now},{[k]:found});
  ok(now+' and '+found+' are different',/Different from/.test(t)&&!/Everything found/.test(t),t);}
 for(const [k,now,found] of [['village','கொளத்தூர்','கொளத்தூர்'.normalize('NFD')],['village','anna  nagar','Anna Nagar'],['sno','45 / 2A','45/2a'],['extent','Ac. 1.25','ac 1.25'],['extent','1,200 sq.ft','1200 Sq. Ft.']]){const t=await read({[k]:now},{[k]:found});
  ok(now+' and '+found+' are the same',/Everything found is already in the row/.test(t)&&!/Different from/.test(t),t);}
+// Every Tamil letter with each of its signs, before a dash and before a comma.
+const from=reader.indexOf('  const bare = '),{same}=new Function(reader.slice(from,reader.indexOf('  function fill('))+'return {same};')();
+const wrong=[];for(const x of 'அஆஇஈஉஊஎஏஐஒஓஔகஙசஜஞடணதநனபமயரறலளழவஷஸஹ')for(const sign of ['','ா','ி','ீ','ு','ூ','ெ','ே','ை','ொ','ோ','ௌ','்']){const n=`45/2${x}${sign}`;
+ if(same(`${n}-46/1`,`${n}, 46/1`)||same(`${n}–46/1`,`${n}461`)||!same(`${n}–46/1`,`${n} - 46/1`))wrong.push(n);}
+ok('a dash after any Tamil letter is no comma',wrong.length===0,wrong.slice(0,9));
 if(bad)process.exitCode=1;await b.close();})().catch(e=>{console.error(e);process.exit(1)});

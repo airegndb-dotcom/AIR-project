@@ -551,6 +551,60 @@ class DeedTests(SimpleTestCase):
         self.assertNotIn("sno", fields)
         self.assertIn("names a sub-division, but no Survey No. was found", notes)
 
+    def test_a_survey_number_that_was_left_out_is_named(self):
+        serial, unclear = "it may be a serial number", "No. is not clear"
+        for text, left, why in [
+            ("S.No. 503, 5 cents", "S.No. 503", serial),
+            ("S.Nos. 503 and 504, 5 cents", "S.Nos. 503 and 504", serial),
+            ("S.No. 503 and 504/2, 5 cents", "S.No. 503 and 504/2", serial),
+            ("S.No. 45-2A, 5 cents", "S.No. 45-2A", unclear),
+            ("S.No. 45/(2A,2B), 5 cents", "S.No. 45/(2A,2B)", unclear),
+            ("Survey No. 45/(2A,2B), 5 cents", "Survey No. 45/(2A,2B)", unclear),
+            ("T.S. No. 45/(2A,2B), 5 cents", "T.S. No. 45/(2A,2B)", unclear),
+        ]:
+            with self.subTest(text=text):
+                fields, notes = self.look(text)
+                self.assertEqual(set(fields) & {"sno", "ts"}, set())
+                self.assertEqual(notes.count("was left out"), 1)
+                self.assertIn(f"“{left}” was left out, because ", notes)
+                self.assertIn(why, notes)
+        self.assertEqual(self.look("T.S. No. 45/2, 5 cents")[1], "")
+
+    def test_a_list_can_end_with_a_sub_division(self):
+        fields, notes = self.look("Survey No. 120/1, 2, 3 & 5A, 5 cents")
+        self.assertEqual((fields["sno"], notes), ("120/1, 2, 3 & 5A", ""))
+
+    def test_more_harmless_words(self):
+        for text in [
+            "natham Survey No. 45/2, 5 cents",
+            "grama natham Survey No. 45/2, 5 cents",
+            "gramanatham Survey No. 45/2, 5 cents",
+            "Survey No. 45/2, to the extent of 5 cents",
+            "க. சர்வே எண் 45/2, 5 சென்ட்",
+            "ரீ. சர்வே எண் 45/2, 5 சென்ட்",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(self.look(text)[1], "")
+
+    def test_an_extent_in_two_units(self):
+        for text in [
+            "2400 sq.ft or 223 sq. mtrs.",
+            "2400 sq.ft (1 ground)",
+            "1 ground 600 sq.ft (3000 sq.ft)",
+            "5½ cents (2396 sq.ft)",
+            "2 acres 40 cents = 0.97.1 hectares",
+            "0.36.5 hectares (acre 0.90)",
+            "Acre 1 and 25 cents or 0.50.6 hectares",
+            "Hectare 1.21 or Acre 2.99",
+            "2400 சதுர அடி அதாவது 223 சதுர மீட்டர்",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(self.look(f"Survey No. 45/2, {text}")[1], "")
+        for text in ["2400 sq.ft or 323 sq. mtrs.", "2 acres 40 cents = 0.79.1 hectares", "5 cents or 9 kuzhi"]:
+            with self.subTest(text=text):
+                notes = self.look(f"Survey No. 45/2, {text}")[1]
+                self.assertIn("The extent is there in two units that may not agree", notes)
+
     def test_more_ways_to_name_a_share(self):
         for text in [
             "1/3 of 5 cents",
@@ -1018,6 +1072,7 @@ SLOW = [
     *["பிரிபடாத ", "1 cent and 1/2", "less 1 cent gifted "],
     *["Survey No. 1 the ", "A a ", "the A ", "Survey No. 1 sub division ", "1/2 / ", "power "],
     *["1 cent the ", "share a ", "Power Doc No 1/2010 ", "the ", "அ மற்றும் "],
+    *["S.No 1, ", "S.No 1 and ", "1 sq.ft or ", "1 acre = "],
 ]
 STARTS = ["S.No.", "Registered No", "சர்வே எண்", "சொத்து விவரம்\n", "கட்ட"]
 SLOW_AFTER = [" ", "\n", "1,"]

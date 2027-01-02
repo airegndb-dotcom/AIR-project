@@ -59,6 +59,28 @@ FRAME_STORE = (
 )
 
 
+# A script can fail to arrive when the connection is bad. The rest of the page then still looks
+# right, so this small part, which comes with the page itself, says that it is not. Without
+# sheet-store.js nothing may be stored in the browser either, which others may use.
+LOAD_CHECK = """<script>
+if (!window.__sheetStore) Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+  getItem: () => null, removeItem() {}, setItem() { throw new Error('sheet-store.js is missing'); },
+} });
+document.addEventListener('DOMContentLoaded', () => {
+  const store = window.__sheetStore, edit = EDIT;
+  if (store && (!edit || window.__workListScript)) return;
+  const what = store ? 'Nothing in the Work List' : 'Nothing';
+  window.__sheetIncomplete = `The sheet did not load completely. ${what} is saved. Open the sheet again.`;
+  addEventListener('beforeunload', event => event.preventDefault());
+  if (store) return window.__showSaving();
+  const bar = document.getElementById('svBar'), line = document.createElement('p');
+  line.id = 'srvState';
+  line.style.color = 'var(--red)';
+  line.textContent = window.__sheetIncomplete;
+  bar.before(line);
+  bar.style.display = 'none';
+});
+</script>"""
 UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")  # PostgreSQL refuses these
 TOO_LARGE = "This is too large to save. Shorten it."
 NOT_CLEAR = (
@@ -195,9 +217,11 @@ def _parse(body):
     }
 
 
-def _log(user, item, action):
+def _log(user, item, action, before=""):
+    """before: the number or name the item had until now, if that was another one."""
     if item.owner_id is None:
-        record(user, action, detail=f"{item.kind}: {item.title}")
+        detail = f"{item.kind}: {item.title}" + (f", before: {before}" if before else "")
+        record(user, action, detail=detail)
 
 
 def follows(user, item, version, prev, clean):
@@ -232,8 +256,7 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         same = _same_name(items, area, title, data)
         if restored:
             for other in items.filter(area=area, title=title, deleted=False):
-                # Tabs saved under one name can differ, so a backup may add the second one.
-                if other.data == data or (area != RECORD and other in same):
+                if other.data == data or other in same:
                     found = {"version": other.version, "key": str(other.key)}
                     return found | {"data": other.data}, 200
         if same and not (restored and same[0].status == SheetItem.DRAFT):
@@ -294,13 +317,11 @@ def save(user, area, key, version, data=None, title="", restored=False, prev=Non
         item.deleted = True
     else:
         if not recent:
-            action = "Changed in the sheet"
-            if item.deleted:
-                action = "Brought back in the sheet"
-            elif title != item.title:
-                action = f"Changed in the sheet, before: {item.title}"[:60]
+            back = "Brought back in the sheet"
+            action = back if item.deleted else "Changed in the sheet"
+            before = item.title if title != item.title else ""
             item.title, item.logged_at = title, now
-            _log(user, item, action)
+            _log(user, item, action, before)
         item.data, item.deleted = data, False
     item.version += 1
     item.content_version = item.version
@@ -398,6 +419,7 @@ def fill(page, user, script, wanted=None):
         return page  # an older sheet, which has no saving to stand in for
     data = _script_json(snapshot(user, wanted))
     start = f'<head><script type="application/json" id="srvData">{data}</script>{script}'
+    start += LOAD_CHECK.replace("EDIT", "true" if user.can_edit else "false")
     text = page.decode("utf-8").replace("<head>", start, 1)
 
     more = rates.for_page()

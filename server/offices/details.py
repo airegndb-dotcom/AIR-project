@@ -5,13 +5,16 @@ import re
 from .beside import unknown_beside
 from .patterns import (
     ABOUT_A_DEED,
+    ACRE,
     AGAIN,
     ANY_FRACTION,
     APART,
+    ARE,
     AREA,
     AREA_NAME,
     BEFORE_A_NAME,
     BROKEN_NUMBER,
+    CENT,
     END,
     GAP,
     GOES_ON,
@@ -19,6 +22,7 @@ from .patterns import (
     GONE_AFTER,
     GONE_BEFORE,
     HEADING,
+    HECTARE,
     ITEM,
     KEPT,
     LABELS,
@@ -38,6 +42,7 @@ from .patterns import (
     PROPERTY,
     REST,
     ROAD,
+    SAME,
     SHARE,
     SHARE_DEALT_WITH,
     SHARE_OF,
@@ -310,6 +315,51 @@ def _elsewhere(text, value, known):
     return ""
 
 
+_SQUARE_METRES = [  # of one of each unit
+    (CENT, 40.4686),
+    (ACRE, 4046.86),
+    (HECTARE, 10000),
+    (ARE, 100),
+    (r"(?:grounds?|க[ி்]ர(?:வு|ௌ)[ணன]்ட\S*)", 222.967),
+    (r"(?:sq\.?\s*y(?:ar)?ds?|square\s+yards?)\b\.?", 0.836127),
+    (r"(?:sq\.?\s*(?:ft|feet)|sft|s\.\s?ft|square\s+feet)\b\.?|(?:சதுர\s*|சது\.\s*|ச\.\s?)அடி\S*|சதுரடி\S*", 0.092903),
+    (r"(?:sq\.?\s*m\w*|square\s+met\w+)\.?|(?:சதுர\s*|சது\.\s*|ச\.\s?)மீ\S*", 1),
+]
+
+
+def _square_metres(area):
+    """The size of an extent, or None when it is written in a way that is not known here."""
+    area = area.strip(" .")
+    first = re.fullmatch(  # "Acre 1.26 cents", "Acre 1 and 26 cents", "Acre 1 cents 26"
+        rf"{ACRE}\s*[.:\-]?\s*(\d+)(?:[.\-](\d+)(?:\s*{CENT})?|\s*(?:and|&|,)?\s*(\d+)\s*{CENT}"
+        rf"|\s*{CENT}\s*(\d+))?",
+        area,
+        re.I,
+    )
+    if first:
+        cents = first[3] or first[4]
+        return (float(f"{first[1]}.{first[2] or 0}") + int(cents or 0) / 100) * 4046.86
+    parts = r"(\d+)[-.:](\d+)[-.:](\d+)"  # hectares, ares and a part of them
+    three = re.fullmatch(rf"(?:{HECTARE}\s*[.:\-]?\s*)?{parts}\s*(?:{HECTARE}|{ARE})?", area, re.I)
+    if three:
+        return int(three[1]) * 10000 + float(f"{three[2]}.{three[3]}") * 100
+    one = re.fullmatch(rf"{HECTARE}\s*[.:\-]?\s*(\d+(?:\.\d+)?)", area, re.I)
+    if one:
+        return float(one[1]) * 10000
+    size, at = 0, 0
+    while at < len(area):
+        figure = re.compile(r"\s*(?:,|&|and|மற்றும்)?\s*(\d[\d,]*(?:\.\d+)?)\s?([½¼¾]?)\s*", re.I).match(area, at)
+        unit = figure and next(
+            (m.end(), factor) for name, factor in [*_SQUARE_METRES, ("", 0)] if (m := re.compile(name, re.I).match(area, figure.end()))
+        )
+        if not unit or not unit[1]:
+            return None
+        more = {"½": 0.5, "¼": 0.25, "¾": 0.75}.get(figure[2], 0)
+        size += (float(figure[1].replace(",", "")) + more) * unit[1]
+        at = unit[0]
+    return size
+
+
 def _areas(text):
     """The extents of the land, with the best first, and those of the building.
 
@@ -326,12 +376,7 @@ def _areas(text):
     end = 0
     for match in re.finditer(AREA, folded, re.I):
         between = plain[end : match.start()]
-        same = end and re.fullmatch(
-            r"\s*(?:[,(\[]?\s*(?:or|i\.?\s?e\.?|equal\s+to|equivalent\s+to|அதாவது|இதற்கு)[\s,=/(]"
-            r"|[=/(\[])[\s(]*",
-            between[:40],
-            re.I,
-        )
+        same = end and SAME.fullmatch(between[:40])
         if same:
             end = match.end()
             continue  # the extent before it in another unit
@@ -546,6 +591,16 @@ def find_details(text):
         twice = r"\d\s?/\s?\w+\s+/\s*\w+(?:/\w+)?|(?:/\s?\w+\s?){3}"
         found = re.search(twice, out[name]) if name != "extent" else None
         words = found[0] if found else ""
+        if name == "extent":
+            for start, end in places.get(out[name], [])[:5]:
+                between = SAME.match(folded, end)
+                second = between and re.compile(AREA, re.I).match(folded, between.end())
+                if second:
+                    sizes = [_square_metres(folded[start:end]), _square_metres(second[0])]
+                    if not all(sizes) or abs(sizes[0] - sizes[1]) > 0.03 * max(sizes):
+                        both = _clean(prose[start : second.end()])
+                        notes.append(f"The extent is there in two units that may not agree, so check it: “{both}”.")
+                        return
         for value, spots in places.items():
             if out[name] and value in out[name]:
                 for start, end in spots[:5]:
@@ -612,6 +667,19 @@ def find_details(text):
             notes += [note % title] if note else []
         elif name == "sno" and not best and not out.get("ts") and re.search(SUB_DIVISION, folded, re.I):
             notes.append(f"This file names a sub-division, but no {title} was found.")
+        if not out[name] and not any(title in n for n in notes):
+            bare = "" if name == "ts" else rf"|(?<!T\.)(?<!T\. )(?<!T)\bS\.?{NO}"
+            left = re.search(
+                rf"(?:{label}{bare})[ ]*[:\-]?[ ]*\d[\w/-]*"
+                rf"(?:\([^()\n]{{0,30}}\))?(?:[ ]*(?:,|&|\band\b|மற்றும்)[ ]*\d[\w/-]*(?![\w/.½¼¾-]|\s*{UNIT})){{0,9}}",
+                folded,
+                re.I,
+            )
+            if left:
+                serial = re.search(rf"\bS\.?{NO}[ ]*[:\-]?[ ]*\d+(?![\w/-])", left[0], re.I)
+                why = "it may be a serial number" if serial else f"the {title} is not clear"
+                found = prose[left.start() : left.end()]
+                notes.append(f"“{found}” was left out, because {why}. Check it.")
     choose("extent", "extent", extents, unclear)
     if (
         out["extent"]

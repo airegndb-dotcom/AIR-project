@@ -89,6 +89,12 @@ people change the same thing, the second is asked which version to keep.
 work list, and never removes or replaces anything in them. **Undo** does not take the
 added entries away. Target figures are only filled in when the office has none. A backup
 from the offline sheet can be brought in this way.
+**Clear this tab** and its undo are only about that one form. The undo copy stays until the
+server has everything from it, and only then the sheet says that it is back.
+
+If one of the two saving scripts does not arrive, the sheet says that it did not load
+completely and what is not saved (`LOAD_CHECK` in `offices/sheetstore.py`).
+
 Pages from before this version kept entries in the browser; those are not moved.
 
 `static/sheet-store.js` stands in for the browser's storage, so `src/` did not have to

@@ -915,7 +915,7 @@ $("#saveBtn").onclick=()=>{
       rows:JSON.parse(JSON.stringify(rows)),area,value,land:S.land,total:S.total,saved:Date.now(),...(rateUsed?{rates:rateUsed.key}:{})};
     const i=entries.findIndex(x=>x.docFull===e.docFull);
     if(i>=0&&entryOf!==e.docFull&&!confirm(`${e.docFull} is already saved. Replace it with what is on screen?`))return docWrong(`Nothing was saved. ${e.docFull} is in Entries already. Enter another number, or open it there.`);
-    const verb=i>=0?"updated":"saved";
+    const verb=i>=0?"updated in Entries":"added to Entries";
     if(i>=0)entries[i]=e;else entries.unshift(e);
     const stored=persist();renderEntries();rateOf=e.rates||OWN_RATES;entryOf=e.docFull;
     const m=`Entry ${e.docFull} ${verb}.`+(stored?"":" (Browser storage is blocked here, so it will be lost on reload. Open the file directly in Chrome/Edge to keep entries.)");

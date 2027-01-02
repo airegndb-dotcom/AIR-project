@@ -4400,7 +4400,7 @@
       list.push({tp:tpv,nature:$('pvNature').value.trim(),time:two(d.getDate())+'-'+two(d.getMonth()+1)+'-'+d.getFullYear()+' '+two(d.getHours())+':'+two(d.getMinutes()),patta:pt,docs:dd,parties:pr,partiesCl:pc,partiesRp:pcr,partiesWt:pcw,auth:ra,reps:rg.reps,gpa:rg.gpa,wit:window.__wtGet(),prop:window.__prGet(),surv:window.__svGet(),bld:window.__bdGet(),loc:window.__plGet(),bform:window.__bfGet(),lmeas:window.__lmGet(),loan:window.__lnGet(),pan:window.__pnGet(),sdet:window.__sdGet(),prevdoc:window.__pdGet(),other:window.__odGet(),valu:window.__dvGet(),ecl:window.__ecGet(),prev2:window.__poGet(),pat:window.__paGet(),fmb:window.__fmGet(),remark:window.__rmGet(),sig:window.__sgGet(),ver:window.__evGet(),fee:window.__feGet(),ns:window.__nsGet(),bn:window.__bnGet()});
       persist();render();
       window.__seenReset();$('pvTp').value='';$('pvNature').value='';$('pvTp').dispatchEvent(new Event('input'));window.__pvSet([]);window.__ddSet([]);window.__ptSet([]);window.__ptSetCl([]);window.__ptSetRp([]);window.__ptSetWt([]);window.__raSet({});$('pvStage').value='ex';window.__rpSet({reps:[],gpa:[]});window.__wtSet([]);window.__prSet([]);window.__svSet([]);window.__nsSet([]);window.__bdSet([]);window.__plSet([]);window.__bfSet([]);window.__lmSet([]);window.__lnSet({});window.__pnSet([]);window.__sdSet([]);window.__pdSet([]);window.__odSet([]);window.__dvSet(null);window.__ecSet([]);window.__poSet([]);window.__paSet([]);window.__fmSet([]);window.__rmSet('');window.__sgSet([]);window.__evSet([]);window.__sgSet([]);window.__feSet({});window.__bnSet({});
-      $('pvStatus').textContent='Entry saved (#'+list.length+'). Ready for the next one.';
+      $('pvStatus').textContent='Entry added to Saved Entries (#'+list.length+'). Ready for the next one.';
     };
     $('seBody').addEventListener('click',function(ev){
       var t=ev.target,v=t.getAttribute('data-v'),x=t.getAttribute('data-d');
@@ -5800,7 +5800,7 @@
     var back=JSON.parse(sessionStorage.getItem(P+'done')||'null');sessionStorage.removeItem(P+'done');
     if(back){
       var tab=[].find.call(document.querySelectorAll('.tab-btn'),function(b){return b.dataset.tab===back.tab;});if(tab)tab.click();
-      setTimeout(function(){$('svDone').textContent=back.text;},50);
+      if(!Object.keys(broken).length)setTimeout(function(){$('svDone').textContent=back.text;},50);
       document.addEventListener('input',function(){$('svDone').textContent='';},{once:true});
     }
   }catch(e){}

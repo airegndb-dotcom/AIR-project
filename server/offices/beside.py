@@ -20,7 +20,7 @@ _WORD = (
     r"(?:in|on|at|of|the|and|with|together|situated?|lying|being|comprised|comprising|within|which"
     r"|is|are|has|having|an?|as|per|all|that|those|piece|parcel|bearing|(?:ad)?-?\s?measuring"
     r"|measures?|measured|containing|consisting|extents?|area|total|lands?|sites?|vacant|houses?"
-    r"|buildings?|property|properties|dry|wet|ayan|tiled|terraced|thatched|punjai?|nanjai?|natham|manavari|agricultural"
+    r"|buildings?|property|properties|dry|wet|ayan|tiled|terraced|thatched|punjai?|nanjai?|(?:grama\s*)?natham|manavari|agricultural"
     r"|residential|bounded|boundaries|approved|formed|covered|under|schedule|thereon|therein"
     r"|item|built(?:[-\s]*up)?|new|old|our|my|his|her|their|its|existing|belonging|only|patta|flat|plots?|door"
     rf"|registration|sub-?registr\w+|{PLACE})\b"
@@ -50,10 +50,11 @@ _PLAIN = "|".join(
         rf"(?:or|i\.?\s?e\.?|equal\s+to|equivalent\s+to|அதாவது)\s+(?={AREA})|\bout\s+of\b",
         rf"(?:in|of)\s+this\b|for\s+which\b|(?:on|in)\s+the\s+{SIDE}\s+side\b|இதில்(?:\s+\S{{2,12}}புறம்)?",
         r"(?:one|two|an?)?\s*(?:covered\s+|open\s+)?car\s+park(?:ing)?\b(?:\s+space)?",
-        r"to\s+an\s+extent\s+of\b|standing\s+(?:thereon|on\s+it)\b|assessed\s+(?:to|at)\b[^,;\n]{0,15}",
+        r"to\s+(?:an|the)\s+extent\s+of\b|standing\s+(?:thereon|on\s+it)\b|assessed\s+(?:to|at)\b[^,;\n]{0,15}",
         r"more\s+or\s+less\b|or\s+thereabouts?\b|(?:ground|first|second|third)\s+floor\b",
         r"(?:the\s+)?schedule\s+\W?[A-Z]\b\W?|\W?[A-Z]\W?\s+schedule\b",
         r"undivided\s+(?:shares?|right|interest)\b|\buds\b|\bundivided\b",
+        r"(?:க|ரீ)\.(?=\s*$)",  # "க. சர்வே எண்" and "ரீ. சர்வே எண்"
         _WORD,
         _TA_WORD,
     ]

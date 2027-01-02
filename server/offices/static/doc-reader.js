@@ -3,7 +3,7 @@
 (() => {
   const script = document.currentScript, $ = id => document.getElementById(id);
   const body = $('dcBody'), editor = $('dcEditor'), add = $('dcAdd');
-  if (!body || !editor || !add || !window.__dcRows) return;
+  if (!body || !editor || !add || !window.__dcRows) { window.__workListScript = true; return; } // a sheet without a work list
   const box = name => editor.querySelector(`[data-f="${name}"]`);
   const label = name => box(name).closest('.field').querySelector('label').textContent.replace(/\s*\(required\)/, '');
   const el = (tag, props = {}, ...children) => {
@@ -157,7 +157,7 @@
     .replace(/(?<![\d/.,])\d{1,3}(?:,\d{2,3})*,\d{3}(?![\d/,])/g, number => number.replaceAll(',', ''))
     .replace(/(?<=\p{N})\s+(?=\p{N})/gu, '_')
     .replace(/(?<=[\p{L}\p{M}\p{N}])\s*([/,.–-])\s*(?=\p{N})/gu, (all, sign, at, whole) =>
-      sign !== '/' && !/\p{N}\p{L}*$/u.test(whole.slice(0, at)) ? '' : sign === '–' ? '-' : sign)
+      sign !== '/' && !/\p{N}[\p{L}\p{M}]*$/u.test(whole.slice(0, at)) ? '' : sign === '–' ? '-' : sign)
     .replace(/[^\p{L}\p{M}\p{N}/.,_-]|[/.,-](?!\p{N})/gu, '');
   const same = (a, b) => bare(a) === bare(b);
 
@@ -325,4 +325,5 @@
     if ((row !== shown || editor.hidden) && !busy) panel.hidden = true;
     shown = editor.hidden ? '' : row;
   }).observe(editor, { childList: true, subtree: true, attributeFilter: ['hidden'] });
+  window.__workListScript = true; // see LOAD_CHECK in sheetstore.py
 })();
