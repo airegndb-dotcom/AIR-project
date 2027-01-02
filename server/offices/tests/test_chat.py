@@ -539,7 +539,7 @@ class LimitTests(Asking, TransactionTestCase):
     @skipUnlessDBFeature("has_select_for_update")
     def test_questions_at_the_same_moment_cannot_pass_the_limit(self):
         self.use(APP_CHAT_URL=self.service.url, APP_CHAT_MONTH="0.05")
-        first = limits.worst(settings.ASSISTANT, 10_000, answer.STEP_LETTERS, 5)
+        first = limits.worst(settings.ASSISTANT, 10_000, answer.STEP, 5)
         fit = int(Decimal("0.05") // first)
         self.assertTrue(0 < fit < 6)
         people = [self.person(f"p{i}", self.office, "staff") for i in range(6)]
