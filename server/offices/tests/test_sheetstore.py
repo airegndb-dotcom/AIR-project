@@ -405,7 +405,7 @@ class SheetStoreTests(Base):
                 content_type="application/json",
             )
             self.assertEqual(answer.status_code, 400)
-            self.assertEqual(answer.json()["error"], "This is too large to save.")
+            self.assertEqual(answer.json()["error"], "This is too large to save. Shorten it.")
 
     def test_page_code_in_an_entry_cannot_run(self):
         self.add(data=ENTRY | {"tp": "</script><script>alert(1)</script>"})
