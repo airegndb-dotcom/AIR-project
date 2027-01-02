@@ -104,10 +104,14 @@ class LeaseAmountTests(Base):
 
     def test_an_increase_in_part_of_a_year_is_explained(self):
         self.sign_in("staff")
-        for months, words in (("6", "every year."), ("18", "every 2 years.")):
+        for months, words in (
+            ("1", "every month counts as every year."),
+            ("6", "every 6 months counts as every year."),
+            ("18", "every 18 months counts as every 2 years."),
+        ):
             sent = {"escalation": "5", "esc_interval": months, "esc_unit": "month"}
             page = self.client.post(reverse("preview"), FORM | sent)
-            self.assertContains(page, f"every {months} months counts as {words}")
+            self.assertContains(page, "an increase " + words)
 
     def test_paise_of_a_payment_are_in_the_history(self):
         case = self.make()

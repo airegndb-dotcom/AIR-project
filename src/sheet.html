@@ -1715,7 +1715,9 @@
   var $=function(i){return document.getElementById(i);};
   var RT={sale:[7,2],set:{f:[1,1],n:[7,2]},rel:{f:[1,1],n:[7,1]},par:{f:[1,1],n:[4,1]},poa:{f:[1,1],n:[1,1]}};
   function inr(n){n=Math.round(n);var x=String(Math.abs(n)),l=x.slice(-3),r=x.slice(0,-3);if(r)l=','+l;return (n<0?'-':'')+r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+l;}
-  function num(t){t=String(t==null?'':t);var n=window.__num.read(t);return n!==null?parseFloat(n)||0:window.__num.wrong(t)?0:parseFloat(t.replace(/[^0-9.]/g,''))||0;}
+  function num(t){return window.__num.num(t)||0;}
+  /* pasted figures that cannot be read: [[name, text]] gives ["name “text”"] */
+  function odd(list){return list.filter(function(x){return window.__num.odd(x[1]);}).map(function(x){return x[0]+' \u201c'+window.__num.text(x[1])+'\u201d';});}
   function rate(){
     var n=($('pvNature').value||'').toLowerCase(),rel=$('feRel').value,r=null,needRel=true;
     if(/sale|conveyance/.test(n)){r=RT.sale;needRel=false;}
@@ -1726,15 +1728,17 @@
     return {r:r,needRel:needRel};
   }
   var manual={sp:false,rp:false,val:false},lastNat='',lastRel='',lastPr='';
-  function propSum(){var p=window.__prGet?window.__prGet():[],t=0;p.forEach(function(r){t+=num(r[7]);});return t;}
+  function prop(){return window.__prGet?window.__prGet():[];}
+  function propOdd(){return odd(prop().map(function(r){return ['Property '+r[0]+', Market Value',r[7]];}));}
+  function propSum(){var t=0;if(!propOdd().length)prop().forEach(function(r){t+=num(r[7]);});return t;}
   function sync(auto){
     var nat=$('pvNature').value||'';$('feNat').value=nat;
     var R=rate();$('feRel').parentNode.style.display=R.needRel?'':'none';
     var key=nat+'|'+$('feRel').value;
     if(key!==lastNat){lastNat=key;manual.sp=manual.rp=false;}
     if(R.r){ if(!manual.sp)$('feSp').value=R.r[0]; if(!manual.rp)$('feRp').value=R.r[1]; }
-    var ps=String(propSum());
-    if(ps!==lastPr){lastPr=ps;if(!manual.val)$('feVal').value=+ps?inr(+ps):'';}
+    var ps=propSum(),pk=JSON.stringify([ps,propOdd()]);
+    if(pk!==lastPr){lastPr=pk;if(!manual.val)$('feVal').value=ps?inr(ps):'';}
     $('feShBox').style.display=$('feShare').checked?'flex':'none';
     calc();
   }
@@ -1756,8 +1760,11 @@
     var errs=[],lines=[];
     if(r.bad){c.hidden=false;c.style.borderColor='var(--red)';c.textContent=r.bad+' The stamp duty and registration fee are not worked out. Correct the marked boxes.';go.hidden=true;return;}
     if(!($('pvNature').value||'').trim()){c.hidden=false;c.style.borderColor='var(--navy)';c.innerHTML='Select the <b>Nature of document</b> to cross-check the stamp duty and registration fee.';go.hidden=true;return;}
+    if(!r.v&&propOdd().length){c.hidden=false;c.style.borderColor='var(--red)';c.textContent=window.__num.say(propOdd())+' Check it in the pasted Property Details and enter the Value by hand.';go.hidden=true;return;}
     if(!r.v){c.hidden=false;c.style.borderColor='var(--navy)';c.innerHTML='Enter the <b>Value</b> (or paste the Property Details) so the stamp duty and registration fee can be calculated.';go.hidden=true;return;}
     if(!has){c.hidden=false;c.style.borderColor='var(--navy)';c.innerHTML='Calculated: stamp duty <b>\u20b9 '+inr(r.st)+'</b>, registration fee <b>\u20b9 '+inr(r.rg)+'</b>. Paste the <b>Document Valuation</b> details (Stamp Duty Payable / Registration Fee Payable) to cross-check.';go.hidden=true;return;}
+    var no=odd((d.pay||[]).filter(function(x){return /Stamp Duty|Registration Fee/i.test(x[0]);}).concat((d.due||[]).length?[['Other fees, Total',d.total],['Remaining Stamp Duty',d.due[0]],['Remaining fee',d.due[1]]]:[]));
+    if(no.length){c.hidden=false;c.style.borderColor='var(--red)';c.textContent=window.__num.say(no)+' The Document Valuation is not compared. Calculated: stamp duty \u20b9 '+inr(r.st)+', registration fee \u20b9 '+inr(r.rg)+'.';go.hidden=true;return;}
     lines.push('Stamp duty: calculated \u20b9 '+inr(r.st)+' vs Stamp Duty Payable \u20b9 '+inr(ps)+(r.st===ps?' \u2713':' \u2717'));if(r.st!==ps)errs.push('stamp duty');
     lines.push('Registration fee: calculated \u20b9 '+inr(r.rg)+' vs Registration Fee Payable \u20b9 '+inr(pr)+(r.rg===pr?' \u2713':' \u2717'));if(r.rg!==pr)errs.push('registration fee');
     if((d.due||[]).length){var ft=num(d.total),ed=ps,ef=pr+ft;
@@ -4127,7 +4134,11 @@
       row.push(f);rows.push(row);
       return rows.filter(function(r){return r.some(function(x){return x.trim()!=='';});});
     }
-    function ft(r){var a=parseFloat(r[18])||0,m=parseFloat(r[19])||0,sm=a*100+m;return {sqm:sm,sqft:sm*10.7639};}
+    function ft(r){
+      var N=window.__num,a=N.num(r[18])||0,m=N.num(r[19])||0,sm=a*100+m,no=[r[18],r[19]].filter(N.odd).map(function(x){return '\u201c'+x.trim()+'\u201d';});
+      if(no.length)return {short:'Not read',all:'Not read: '+no.join(', ')};
+      var f=Math.round(sm*10.7639).toLocaleString('en-IN');return {short:f+' sq.ft.',all:sm.toLocaleString('en-IN')+' sq.mt. = '+f+' sq.ft.'};
+    }
     function v(r,i){var x=(r[i]||'').trim();return x===''?'-':x;}
     function lines(r){
       var e=ft(r);
@@ -4135,12 +4146,12 @@
         ['Town Survey No. / Ward / Block',v(r,2)+' / '+v(r,3)+' / '+v(r,4)],
         ['Survey No / Sub Div',v(r,5)+' / '+v(r,6)],['Old Survey Sub Division',v(r,7)],
         ['Nature of Land',v(r,10)],['Street Name',v(r,25)],
-        ['Extent',v(r,18)+' ares '+v(r,19)+' sq.mt. = '+e.sqm.toLocaleString('en-IN')+' sq.mt. = '+Math.round(e.sqft).toLocaleString('en-IN')+' sq.ft.'],
+        ['Extent',v(r,18)+' ares '+v(r,19)+' sq.mt. = '+e.all],
         ['Theervai / Total Theervai',v(r,16)+' / '+v(r,20)],['Notes',v(r,22)]];
     }
     function text(r){return lines(r).map(function(l){return l[0]+': '+l[1];}).join('\n');}
     function html(r){
-      var e=ft(r),h='<div class="pv-head"><div><small>Patta No.</small><b>'+esc(v(r,21))+'</b></div><div><small>Town Survey No.</small><b>'+esc(v(r,2))+'</b></div><div><small>Survey / Sub Div</small><b>'+esc(v(r,5))+' / '+esc(v(r,6))+'</b></div><div><small>Extent</small><b>'+Math.round(e.sqft).toLocaleString('en-IN')+' sq.ft.</b><small>'+esc(v(r,18))+' ares '+esc(v(r,19))+' sq.mt.</small></div><div><small>Old Survey Sub Division No</small><b>'+esc(v(r,7))+'</b></div><div><small>Nature of Land</small><b>'+esc(v(r,10))+'</b></div></div>';
+      var e=ft(r),h='<div class="pv-head"><div><small>Patta No.</small><b>'+esc(v(r,21))+'</b></div><div><small>Town Survey No.</small><b>'+esc(v(r,2))+'</b></div><div><small>Survey / Sub Div</small><b>'+esc(v(r,5))+' / '+esc(v(r,6))+'</b></div><div><small>Extent</small><b>'+esc(e.short)+'</b><small>'+esc(v(r,18))+' ares '+esc(v(r,19))+' sq.mt.</small></div><div><small>Old Survey Sub Division No</small><b>'+esc(v(r,7))+'</b></div><div><small>Nature of Land</small><b>'+esc(v(r,10))+'</b></div></div>';
       h+='<div class="pv-h3">Patta summary</div><table class="pv-t">'+lines(r).map(function(l){return '<tr><th>'+esc(l[0])+'</th><td>'+esc(l[1])+'</td></tr>';}).join('')+'</table>';
       h+='<div class="pv-h3">All 27 columns (A to AA)</div><table class="pv-t">'+H.map(function(n,i){return '<tr><th>'+String.fromCharCode(i<26?65+i:65)+(i<26?'':String.fromCharCode(65+i-26))+' &middot; '+esc(n)+'</th><td>'+esc(v(r,i))+'</td></tr>';}).join('')+'</table>';
       var ts=(r[2]||'').trim(),m=[];
@@ -4165,6 +4176,7 @@
     function add(text,ctx){
       /* pasted from a page that turned tabs into spaces: runs of 3+ spaces become tab separators */
       text=String(text).replace(/\u00a0/g,' ');
+      var guessed=text.indexOf('\t')<0&&(text.match(/\S {3,}(?=\S)/g)||[]).some(function(x){return (x.length-1)%4;});
       if(text.indexOf('\t')<0&&/\S {3,}\S/.test(text))text=text.split(/\r?\n/).map(function(l){return l.replace(/^ +| +$/g,'').replace(/ {3,}/g,function(m){return new Array(Math.max(1,Math.floor(m.length/4))+1).join('\t');});}).join('\n');
       var key=text.replace(/\s+/g,' ').trim();
       if(!key)return;
@@ -4204,7 +4216,7 @@
       if((/Supporting Details|Document For\b|Is document part of main/i.test(text)||(function(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=11&&/^\d{1,3}$/.test(k[0])&&k.some(function(x){return /^Uidai|Aadhaar|Voter|Passport|Driving/i.test(x);})&&!k.some(function(x){return /^[A-Z]{5}\d{4}[A-Z]$/.test(x);});})(text))&&window.__sdParse){var nsd=window.__sdParse(text);$('pvStatus').textContent=pvMsg(nsd,'supporting details');show();return;}
       if((/PAN Card|Form 60|Income Proof|Form 61A/i.test(text)||(function(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=8&&/^\d{1,3}$/.test(k[0])&&k.some(function(x){return /^[A-Z]{5}\d{4}[A-Z]$/.test(x);});})(text))&&window.__pnParse){var npn=window.__pnParse(text);$('pvStatus').textContent=pvMsg(npn,'PAN card');show();return;}
       if(/Stamp Duty Payable|Registration Fee Payable|O?ther Fee Details|Amount to be paid in office|Remaining Stamp Duty|Remaining fee|Particulars\s*[\r\n\t]+\s*Amount/i.test(text)&&window.__dvParse){var ndv=window.__dvParse(text);$('pvStatus').textContent=ndv>0?'Document valuation details added.':(ndv===0?'Already added \u2014 the same document valuation content is not repeated.':'No valuation details found. Copy the whole table with its heading, then paste it again.');show();return;}
-      if(/Loan Details|Loan Amount as per/i.test(text)&&window.__lnParse){var nln=window.__lnParse(text);$('pvStatus').textContent=nln===-2?'Loan details apply to nature \u201cReceipt\u201d only \u2014 select Receipt first.':nln>0?'Loan details added.':(nln===0?'Already added \u2014 the same loan content is not repeated.':'No loan amount found. Copy the whole table with its heading, then paste it again.');show();return;}
+      if(/Loan Details|Loan Amount as per/i.test(text)&&window.__lnParse){var nln=window.__lnParse(text);$('pvStatus').textContent=nln===-2?'Loan details apply to nature \u201cReceipt\u201d only \u2014 select Receipt first.':nln===-3?'Loan details added, but the loan amount cannot be read as a number. See Loan Details.':nln>0?'Loan details added.':(nln===0?'Already added \u2014 the same loan content is not repeated.':'No loan amount found. Copy the whole table with its heading, then paste it again.');show();return;}
       if(/Linear Measurement|North Measurement|Computed Area/i.test(text)&&window.__lmParse){var nlm=window.__lmParse(text);$('pvStatus').textContent=nlm>0?'Linear measurement details added.':(nlm===0?'Already added \u2014 the same linear measurement content is not repeated.':'No linear measurement details found. Copy the whole table with its heading, then paste it again.');show();return;}
       if(/What is in the (North|South|East|West)/i.test(text)){
         var bt=text.split(/\r?\n/).map(function(x){return x.replace(/^"+|"+$/g,'').trim();}),cur=null,bo={};
@@ -4222,7 +4234,7 @@
       function isPropRow(r){return r.length>=7&&/^\d{1,3}$/.test((r[0]||'').trim())&&r.some(function(c){return /\bsq\.?\s*(ft|mt|m)\b/i.test(c);})&&r.some(function(c){return /^\d{1,3}(,\d{2,3})+$/.test((c||'').trim());});}
       function pvMsg(n,label){var d=window.__pvDup||0;if(!n&&d)return 'Already added \u2014 the same '+label+' content is not repeated.';return 'Added '+n+' '+label+' row(s).'+(d?' ('+d+' duplicate row(s) skipped.)':'');}
       function isPropText(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=7&&/^\d{1,3}$/.test(k[0])&&/^[A-Za-z]/.test(k[1])&&k.some(function(x){return /\bsq\.?\s*(ft|mt|m)\b/i.test(x);});}
-      if((/Property Type|Conveyed Extent|Market Value/i.test(text)||parse(text).some(isPropRow)||isPropText(text))&&window.__prParse){var n0=window.__prParse(text);$('pvStatus').textContent=(n0||window.__pvDup)?pvMsg(n0,'property'):'Property details heading recognised. Now paste the property row.';show();return;}
+      if((/Property Type|Conveyed Extent|Market Value/i.test(text)||parse(text).some(isPropRow)||isPropText(text))&&window.__prParse){var n0=window.__prParse(text,guessed);$('pvStatus').textContent=(n0||window.__pvDup)?pvMsg(n0,'property')+(window.__prOdd.length?' No readable Market Value in row '+window.__prOdd.join(', ')+'. Check that row.':''):/^\s*\d{1,3}\s+\S.*\d/m.test(text)?'No property row was added: its columns cannot be told apart. Copy the row from the portal page or from Excel.':'Property details heading recognised. Now paste the property row.';show();return;}
       if(/Witness Type|Identification Type|Execution\/Identification Witness/i.test(text)&&window.__wtParse){var n=window.__wtParse(text);$('pvStatus').textContent=pvMsg(n,'witness');show();return;}
       function isRepText(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=5&&k.length<=7&&/^\d{1,3}$/.test(k[0])&&k.some(function(x,i){return i>=2&&/\b(power agent|general power|special power|representative|attorney|guardian|authori[sz]ed|signatory|agent|director|partner|trustee|manager)\b/i.test(x);})&&(/^[\d+\-\s]{8,}$/.test(k[k.length-1])||k.length===5);}
       if((/Representative Name|Representation By|GPA Details/i.test(text)||isRepText(text))&&window.__rpParse){var q=window.__rpParse(text);$('pvStatus').textContent=(q[0]+q[1]===0&&window.__pvDup)?pvMsg(0,'representative / GPA'):'Added '+q[0]+' representative row(s) and '+q[1]+' GPA row(s).'+(window.__pvDup?' ('+window.__pvDup+' duplicate row(s) skipped.)':'');show();return;}
@@ -4489,20 +4501,84 @@
     function v(r,i){var x=(r[i]||'').trim();return x===''?'-':x;}
     function tbl(){return '<table class="pv-t"><thead><tr>'+PH.map(function(h){return '<th style="width:auto">'+esc(h)+'</th>';}).join('')+'</tr></thead><tbody>'+pr.map(function(r){return '<tr>'+PH.map(function(h,i){return '<td>'+esc(v(r,i))+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';}
     function show(){var o=$('prOut');o.hidden=!pr.length;if(pr.length)o.innerHTML='<h2>Property Details &mdash; Output</h2>'+tbl();}
-    window.__prParse=function(text){
-      window.__pvDup=0;
-      var HD=['sr. no.','sr.no.','sr no','property type','sub registrar office','village','uds','conveyed extent','survey no.','market value(\u20b9)','market value (\u20b9)','sale type','action','property details'];
-      var tk=text.split(/\r?\n|\t/).map(function(x){return x.replace(/^"+|"+$/g,'').trim();}).filter(Boolean).filter(function(x){return HD.indexOf(x.toLowerCase())<0;});
-      var starts=[],n=0;
-      tk.forEach(function(x,i){if(/^\d{1,3}$/.test(x)&&i+1<tk.length&&/^[A-Za-z\u0B80-\u0BFF]/.test(tk[i+1]))starts.push(i);});
-      starts.forEach(function(st,k){
-        var seg=tk.slice(st,k+1<starts.length?starts[k+1]:tk.length),sr=seg.shift(),type=seg.shift()||'',sro=seg.shift()||'',vil=seg.shift()||'';
-        var mi=-1;seg.forEach(function(x,i){if(/^\d[\d,]*(\.\d+)?$/.test(x)&&/,/.test(x))mi=i;});
-        if(mi<0){seg.forEach(function(x,i){if(i>0&&/^\d{5,}$/.test(x))mi=i;});}
-        if(mi<0){for(var z=seg.length-1;z>=1;z--){if(/^\d[\d,]*(\.\d+)?$/.test(seg[z])){mi=z;break;}}}
-        var mid=mi>=0?seg.slice(0,mi):seg.slice(0),mv=mi>=0?seg[mi]:'',sale=mi>=0?seg.slice(mi+1).join(' '):'';
-        var survey=(mid.pop()||'').replace(/[,\s]+$/,''),ext=mid.pop()||'',uds=mid.pop()||'';
-        if(window.__pvAdd(pr,[sr,type,sro,vil,uds,ext,survey,mv,sale]))n++;
+    /* Reading pasted rows. The Market Value is taken from its column when the row still has its tabs, blank cells included.
+       Without them it is taken only when it can be nothing else: the survey number 12 is never taken for it. */
+    var COLS=['sr','property type','sub registrar office','village','uds','conveyed extent','survey no','market value','sale type'];
+    var UNIT=/\d.*\b(sq\.?\s*(ft|mt|m)|acres?|cents?|ares?|hectares?)\b/i,WORD=/^[A-Za-z\u0B80-\u0BFF]/;
+    function cell(x){return x.replace(/\s+/g,' ').trim().replace(/^"+|"+$/g,'').replace(/""/g,'"').trim();}
+    function col(x){x=x.toLowerCase().replace(/\(\u20b9\)/,'').replace(/[\s.]+/g,' ').trim();return x==='sr no'?0:x==='action'?9:COLS.indexOf(x);}
+    function isHead(x){return col(x)>=0||/^property details$/i.test(x);}
+    /* rows that kept their tabs: [[cells]], or null. A line without a new serial number goes on in the cell before it. */
+    function tabRows(text){
+      var out=[],cur=null,map=null;
+      text.split(/\r?\n/).forEach(function(l){
+        var c=l.split('\t'),full=c.length>=7,g=c.map(cell);
+        if(g.some(isHead)&&g.every(function(x){return !x||isHead(x);})){
+          var m=g.map(col);if(m.indexOf(0)>-1&&m.indexOf(7)>-1)map=m;cur=null;return;
+        }
+        if(full&&g[0]===''&&/^\d{1,3}$/.test(g[1])&&WORD.test(g[2])&&!(map&&map[0]===0)){c.shift();g.shift();}
+        var next=g.slice(1).filter(Boolean)[0];
+        if(full){cur=/^(\d{1,3})?$/.test(g[0])&&g.filter(Boolean).length>2?c:null;if(cur)out.push(cur);}
+        else if(/^\d{1,3}$/.test(g[0])&&(!cur||cur.length>=9)&&(!next||WORD.test(next))){out.push(cur=c);c.pieces=true;}
+        else if(cur){cur[cur.length-1]+=' '+c[0];[].push.apply(cur,c.slice(1));}
+      });
+      return out.map(function(r){
+        var pieces=r.pieces,raw=r.length;r=r.map(cell);while(r.length&&!r[r.length-1])r.pop();
+        if(map&&map.indexOf(0)>0&&r.length<map.length&&/^\d/.test(r[0]))return null;
+        if(map&&r.length<=map.length)return COLS.map(function(x,i){return r[map.indexOf(i)]||'';}).concat(map.indexOf(9)>-1?r[map.indexOf(9)]||'':[]);
+        var u=r.findIndex(function(x,i){return i&&UNIT.test(x);});
+        if(pieces&&(r.length>10||(u<0?!WORD.test(r[1]||'')||r.length<9:u!==5)))return null;
+        /* in the order of the portal: all columns are there, or the extent is in its place */
+        return r.length<11&&(raw>=9||UNIT.test(r[5]||'')||(r.length===8&&u<0))?r:split(r.filter(Boolean));
+      });
+    }
+    /* one cell on a line, or a row whose columns are not certain: blank cells cannot be seen */
+    function split(tk){
+      var N=window.__num,amt=function(x){return N.num(x)>=0;};
+      function level(x){return !amt(x)?0:N.num(x)>=10000&&/^(\u20b9|rs|inr)|\/\s*-$|,.*,|\.\d\d$/i.test(x)?3:/^(\u20b9|rs|inr)/i.test(x)?3:/,/.test(x)||N.num(x)>=10000?2:1;}
+      var e=-1,sr=tk[0];tk.forEach(function(x,i){if(i&&i<6&&UNIT.test(x))e=i;});
+      var all=e<0&&tk.length===9,b=e<0?tk.slice(1,5):tk.slice(1,e),r=e<0?tk.slice(5):tk.slice(e+1),mi=-1;
+      if(all)b=tk.slice(1,5),e=5,r=tk.slice(6);
+      var uds=b.length>3||/^[\d-]/.test(b[b.length-1]||'')?b.pop():'',ext=e>0?tk[e]:'';
+      /* The Market Value stands before the sale type. Figures after it are of a next row that lost its serial number. */
+      var w=r.findIndex(function(x,i){return (i||e>0)&&WORD.test(x)&&!/^(rs|inr)\b/i.test(x);}),tail=w<0?[]:r.slice(w);if(w>=0)r=r.slice(0,w);
+      if(tail.some(function(x){return /^[\d-]/.test(x);}))window.__prOdd.push(sr+' (more cells than one row has: a row without a serial number?)');
+      if(e<0){ /* no extent: only what is clearly an amount */
+        r.forEach(function(x,i){if(level(x)===3)mi=i;});
+        if(uds)r.unshift(uds);if(uds&&mi>=0)mi++;
+        var m=mi<0?r.slice(0,r.length&&!/\d/.test(r[r.length-1])?-1:r.length):r.slice(0,mi),sale=mi<0?r.slice(m.length):r.slice(mi+1),sv=m.pop()||'',ex=m.pop()||'';
+        return [sr,b[0]||'',b[1]||'',b[2]||'',m.pop()||'',ex,sv,mi<0?'':r[mi],sale.concat(tail).join(' ')];
+      }
+      r.forEach(function(x,i){if(i&&level(x)>=2)mi=i;});
+      for(var z=r.length-1;z>Math.max(0,mi);z--)if(N.odd(r[z])&&/^(?:\u20b9|rs\b|inr\b)|^[\d.,\s]+(?:\/\s*-)?$/i.test(r[z])){mi=z;break;}
+      if(mi<0&&r.length===2&&tail.length&&!/,$/.test(r[0])&&/\d|^-$/.test(r[1]))mi=1;
+      if(mi<0&&r.length&&level(r[0])===3)mi=0;
+      if(mi>=0)return [sr,b[0]||'',b[1]||'',b[2]||'',uds,ext,r.slice(0,mi).join(' '),r[mi],r.slice(mi+1).concat(tail).join(' ')];
+      var k=0;while(k<r.length&&/\d/.test(r[k]))k++;
+      return [sr,b[0]||'',b[1]||'',b[2]||'',uds,ext,r.slice(0,k).join(' '),'',r.slice(k).concat(tail).join(' ')];
+    }
+    function lineRows(text){
+      var tk=text.split(/\r?\n|\t/).map(cell).filter(function(x){return x&&!isHead(x);}),at=[],st=[];
+      tk.forEach(function(x,i){if(/^\d{1,3}$/.test(x)&&i+1<tk.length&&WORD.test(tk[i+1]))at.push(i);});
+      /* a survey number before a sale type looks like a serial number */
+      at.forEach(function(i,k){
+        var last=st.length?st[st.length-1]:-1,end=k+1<at.length?at[k+1]:tk.length,u=tk.slice(i+1,Math.min(end,i+6)).some(function(x){return UNIT.test(x);});
+        if(last<0||u||(end-i>=5&&(i-last>=8||(+tk[i]===+tk[last]+1&&i-last>=5))))st.push(i);
+      });
+      var lost=tk.slice(0,st.length?st[0]:tk.length);if(st.length&&lost.length>2&&lost.some(function(x){return /^[\d-]/.test(x);}))window.__prOdd.push('without a serial number (not added)');
+      return st.map(function(i,k){return split(tk.slice(i,k+1<st.length?st[k+1]:tk.length));});
+    }
+    /* guessed: the tabs were made from runs of spaces, which do not tell how many blank cells there are */
+    window.__prParse=function(text,guessed){
+      window.__pvDup=0;window.__prOdd=[];
+      var n=0,rows=text.indexOf('\t')<0||guessed?[]:tabRows(text);
+      if(!rows.length||rows.indexOf(null)>-1)rows=lineRows(text);
+      rows.forEach(function(r){
+        var mv=r[7]||'',row=r.slice(0,7).concat(mv,r[8]?r.slice(8).filter(Boolean).join(' '):'');
+        row[6]=(row[6]||'').replace(/[,\s]+$/,'');
+        for(var i=0;i<9;i++)row[i]=row[i]||'';
+        if(!(window.__num.num(mv)>=0))window.__prOdd.push((row[0]||'without a number')+(mv?' (\u201c'+mv+'\u201d)':''));
+        if(window.__pvAdd(pr,row))n++;
       });
       show();return n;
     };
@@ -4664,10 +4740,11 @@
     function dg(x){x=window.__num.read(x||'');return x===null?'':String(x).replace(/\.0*$/,'');}
     function toggle(){
       var on=isRec(),a=dg($('lnAmt').value);$('lnHead').hidden=$('lnCard').hidden=!on;
-      $('lnWords').innerHTML=(pasted?'Pasted \u2014 Loan Amount as per Registered Document: <b>\u20b9 '+fmt(pasted)+'</b>':'')+(a?(pasted?' &nbsp;|&nbsp; ':'')+'Entered: <b>\u20b9 '+fmt(a)+'</b>':'');
-      var c=$('lnCheck');$('lnGo').disabled=!a;c.hidden=!(pasted||a);
+      $('lnWords').innerHTML=(pasted?'Pasted \u2014 Loan Amount as per Registered Document: <b>'+(window.__num.wrong(pasted)?'':'\u20b9 ')+esc(seen(pasted))+'</b>':'')+(a?(pasted?' &nbsp;|&nbsp; ':'')+'Entered: <b>\u20b9 '+fmt(a)+'</b>':'');
+      var c=$('lnCheck');$('lnGo').disabled=!a||window.__num.wrong(pasted);c.hidden=!(pasted||a);
       var bad=window.__num.wrong($('lnAmt').value);if(bad)c.hidden=false;
       if(bad){c.style.borderColor='var(--red)';c.textContent='The amount entered cannot be read as a number, so it is not compared. Write it like 100000.';}
+      else if(window.__num.wrong(pasted)){c.style.borderColor='var(--red)';c.textContent='The pasted loan amount \u201c'+window.__num.text(pasted)+'\u201d cannot be read as a number, so nothing is compared with it. Check the registered document and paste the amount again, written like 7,00,000.';}
       else if(ok){c.style.borderColor='var(--green)';c.innerHTML='<b style="color:var(--green)">\u2713 Checked \u2014 Loan Amount \u20b9 '+fmt(a)+' matches the registered document.</b>';}
       else if(pasted&&!a){c.style.borderColor='var(--red)';c.innerHTML='<b style="color:var(--red)">WARNING:</b> Check the Loan Amount with the registered document, enter the amount in the box above, then click <b>Proceed</b>.';}
       else if(pasted&&a!==dg(pasted)){c.style.borderColor='var(--red)';c.innerHTML='<b style="color:var(--red)">WARNING: entered \u20b9 '+fmt(a)+' does not match the registered document amount \u20b9 '+fmt(pasted)+'.</b> Correct it, then click Proceed.';}
@@ -4678,16 +4755,16 @@
     $('lnGo').onclick=function(){var a=dg($('lnAmt').value);if(!a)return;if(pasted&&a!==dg(pasted)){ok=false;toggle();return;}ok=true;toggle();var n=$('feCard');if(n)n.scrollIntoView({behavior:'smooth',block:'start'});};
     window.__lnParse=function(text){
       var tk=text.split(/\r?\n|\t/).map(function(x){return x.replace(/^"+|"+$/g,'').trim();}).filter(function(x){return x!==''&&x!=='*'&&!/^loan details$/i.test(x);});
-      var amt='';for(var i=0;i<tk.length;i++){if(/^Loan Amount as per/i.test(tk[i])){var nx=tk[i+1]||'';if(/^[\d,.\s]+$/.test(nx))amt=nx.replace(/[,\s]/g,'');break;}}
-      if(!amt&&tk.length===1&&/^[\d,]+$/.test(tk[0]))amt=tk[0].replace(/,/g,'');
+      var at=tk.findIndex(function(x){return /^Loan Amount as per/i.test(x);}),t=at<0?(tk.length===1?tk[0]:''):tk[at+1]||'',N=window.__num,amt=N.num(t)>=0?N.read(t):at>=0&&/\d/.test(t)?'?'+t:'';
       if(!amt)return -1;
       if(!isRec())return -2;
       if(pasted===amt)return 0;
-      pasted=amt;ok=false;$('lnAmt').value='';toggle();return 1;
+      pasted=amt;ok=false;$('lnAmt').value='';toggle();return N.wrong(amt)?-3:1;
     };
     window.__lnGet=function(){var x=$('lnAmt').value;return {paste:pasted,amt:window.__num.wrong(x)?x:dg(x),ok:ok};};
-    window.__lnSet=function(o){o=o||{};pasted=o.paste||'';ok=!!o.ok;$('lnAmt').value=o.amt||'';toggle();};
-    function said(){var x=$('lnAmt').value;return pasted?fmt(pasted):window.__num.wrong(x)?'Not read: \u201c'+window.__num.text(x)+'\u201d':fmt(dg(x));}
+    window.__lnSet=function(o){o=o||{};var t=window.__num.text(o.paste);pasted=window.__num.odd(t)?'?'+t:t;ok=!!o.ok&&!window.__num.wrong(pasted);$('lnAmt').value=o.amt||'';toggle();};
+    function seen(x){return window.__num.wrong(x)?'Not read: \u201c'+window.__num.text(x)+'\u201d':fmt(dg(x));}
+    function said(){return seen(pasted||$('lnAmt').value);}
     window.__lnText=function(){var a=said();return isRec()&&a?'Loan Details:\nLoan Amount as per Registered Document (\u20b9): '+a:'';};
     window.__lnHtml=function(){var a=said();return isRec()&&a?'<div class="pv-h3">Loan Details</div><table class="pv-t"><tbody><tr><th style="width:340px">Loan Amount as per Registered Document (\u20b9)</th><td>'+esc(a)+'</td></tr></tbody></table>':'';};
   })();
@@ -5164,11 +5241,13 @@
           if(k)col=ci-1;
           var right=(o.num||[]).indexOf(col)>-1&&!(k===0),label=o.label&&k===0;
           return '<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/>'+(gs>1?'<w:gridSpan w:val="'+gs+'"/>':'')+
-            (hd?'<w:shd w:val="clear" w:color="auto" w:fill="1F3A5F"/>':tot?'<w:shd w:val="clear" w:color="auto" w:fill="E9EEF5"/>':'')+'<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr>'+(i<data.length-1&&(data.length<14||(o.keepEnd&&i>data.length-4))?'<w:keepNext/>':'')+'<w:spacing w:before="0" w:after="0"/>'+
+            (hd?'<w:shd w:val="clear" w:color="auto" w:fill="1F3A5F"/>':tot?'<w:shd w:val="clear" w:color="auto" w:fill="E9EEF5"/>':'')+'<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr>'+(i<data.length-1&&(data.length<14||i<2||(o.keepEnd&&i>data.length-4))?'<w:keepNext/>':'')+'<w:spacing w:before="0" w:after="0"/>'+
             (right?'<w:jc w:val="right"/>':'')+'</w:pPr>'+run(c+(k===named&&!/\(not complete\)/.test(r.join())?' (not complete)':''),hd||tot||label,hd?'FFFFFF':'',o.sz)+'</w:p></w:tc>';
         }).join('')+'</w:tr>';
       }).join('')+'</w:tbl>';
   }
+  /* Word wants a paragraph after the last table. A line of full height could stand alone on a new page. */
+  var END='<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
   function points(){
     var out=[],d=leaseDateProblem(),every=parseFloat(v('inEscInterval')),months=v('inEscUnit')==='month';
     var bad=window.__num.say(window.__num.list($('lease')));
@@ -5208,7 +5287,7 @@
       ['Service tax',given('inServiceTax',(v('inServiceTax')||'0')+'%')+' of the rent and parking']],{w:[3000,6638],label:1});
     b+=para('2. Rent calculation','Heading1');
     var r=rows('rentYearsBody');r.unshift(['Year','Escalation','Monthly Rent','Months','Days','Annual Rent']);r.push(['Total Rent',txt($('totalRentOut'))]);
-    b+=table(r,{w:[2038,1300,2000,1100,1000,2200],num:[1,2,3,4,5],head:1,total:[r.length-1]});
+    b+=table(r,{w:[2038,1300,2000,1100,1000,2200],num:[1,2,3,4,5],head:1,keepEnd:1,total:[r.length-1]});
     b+=para('')+para('Annual rent = monthly rent \u00d7 months + monthly rent \u00f7 30 \u00d7 days. Amounts are worked out in full and then shown in whole rupees.');
     b+=para('3. Other charges','Heading1');
     b+=table([['Item','Extent / Count','Rate','Months','Amount']].concat(rows('chargesBody')),{w:[4238,1400,1300,1000,1700],num:[1,2,3,4],head:1});
@@ -5217,14 +5296,14 @@
       var p=[['Payment Type','Amount']].concat(rows('paymentsBody').map(function(x){return x.slice(0,2);}));
       p.push(['Total (Lessee \u2192 Lessor, included in Grand Total)',txt($('paymentsTotalOut'))]);var t=[p.length-1];
       if(!$('paymentsReverseRow').hidden)p.push(['Bank Guarantee (Lessor \u2192 Lessee, not included in Grand Total)',txt($('paymentsReverseTotalOut'))]);
-      b+=table(p,{w:[7038,2600],num:[1],head:1,total:t});
+      b+=table(p,{w:[7038,2600],num:[1],head:1,keepEnd:1,total:t});
     }else b+=para('No deposits or other payments.');
     b+=para('5. Summary','Heading1');
     var s=rows('summaryBody');b+=table([['Item','Amount']].concat(s),{w:[7038,2600],num:[1],head:1,total:s.map(function(x,i){return /^grand total/i.test(x[0])?i+1:-1;})});
     b+=para('6. Stamp duty and registration fee','Heading1');
-    b+=para('Applicable slab: '+txt($('slabOut')));
+    b+=lead('Applicable slab: '+txt($('slabOut')));
     var d=rows('stampSummaryBody');b+=table([['Item','Amount']].concat(d),{w:[7038,2600],num:[1],head:1,total:d.map(function(x,i){return /^(net stamp|total payable)/i.test(x[0])?i+1:-1;})});
-    return b+'<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>';
+    return b+END;
   }
   var NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"',X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   function style(id,name,sz,before,after,lvl){return '<w:style w:type="paragraph" w:styleId="'+id+'"><w:name w:val="'+name+'"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="'+before+'" w:after="'+after+'"/>'+(lvl?'<w:outlineLvl w:val="0"/>':'')+'</w:pPr><w:rPr><w:b/><w:color w:val="1F3A5F"/><w:sz w:val="'+sz+'"/></w:rPr></w:style>';}
@@ -5260,7 +5339,7 @@
   function bullet(t){return '<w:p><w:pPr><w:spacing w:after="60"/><w:ind w:left="284" w:hanging="284"/></w:pPr>'+run('\u2022')+'<w:r><w:tab/></w:r>'+run(t)+'</w:p>';}
   function lead(t){return para(t).replace('<w:p>','<w:p><w:pPr><w:keepNext/></w:pPr>');}
   /* partial: a figure of this report could not be read, so its totals are named as not complete */
-  var api=window.__wordReport={para:para,lead:lead,table:table,bullet:bullet,save:save,why:why,partial:false};
+  var api=window.__wordReport={para:para,lead:lead,table:table,bullet:bullet,save:save,END:END,why:why,partial:false};
   $('lrGo').addEventListener('click',function(){
     try{
       calculate();
@@ -5377,7 +5456,8 @@
     if(t.tFoot){var s=grid(t);b+=W.table(s,{w:pv?[600,2700,2838,1300,900,1300]:[600,3100,3438,1500,1000],num:pv?[3,4,5]:[3,4],head:1,keepEnd:1,total:[s.length-1]});}
     else b+=W.para('No share is calculated from the details entered.');
     b+=W.para('3. Notes','Heading1');
-    [].forEach.call(out.children,function(n){if(n.className==='law-note')b+=W.bullet(txt(n).replace(/^\u2022\s*/,''));});
+    var notes=[].filter.call(out.children,function(n){return n.className==='law-note';}).map(function(n){return W.bullet(txt(n).replace(/^\u2022\s*/,''));});
+    b+=notes.map(function(x,i){return i<notes.length-2?x:x.replace('<w:pPr>','<w:pPr><w:keepNext/>');}).join(''); /* the last line does not stand alone on a page */
     b+=W.bullet('General guidance only, not legal advice. Verify the heirs and documents with a lawyer for this property.');
     return b;
   }
@@ -5428,7 +5508,7 @@
       d.push(['Day Total',txt($('daily'+s[1]+'Body').rows[day-1].querySelector('.tbl-total'))]);
       b+=head(s[0])+table(d,{w:[7038,2600],num:[1],head:1,keepEnd:1,total:[d.length-1]});
     });
-    return b+head('Total')+table([['Day Total (all categories)',txt($('dayViewTotal'))]],{w:[7038,2600],num:[1],total:[0]})+W.para('');
+    return b+head('Total')+table([['Day Total (all categories)',txt($('dayViewTotal'))]],{w:[7038,2600],num:[1],total:[0]})+W.END;
   }
   function go(id,make){
     $(id+'Go').addEventListener('click',function(){
@@ -5458,7 +5538,7 @@
 
   function today(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
   function copy(x){return x===undefined?null:JSON.parse(JSON.stringify(x));}
-  function n(x){x=parseFloat(x);return isFinite(x)?x:0;}
+  function n(x){return window.__num.num(x)||0;}
   /* these tabs print names straight into the page, so characters that could act as page code are swapped */
   function clean(x){
     /* and an "&" that starts a code such as &lt; which a text box would turn into the character */
@@ -5467,7 +5547,7 @@
     if(x&&typeof x==='object'){var o={};Object.keys(x).forEach(function(k){o[k]=clean(x[k]);});return o;}
     return x;
   }
-  function nt(x){return typeof x==='string'&&window.__num.wrong(x)?x:n(x);} /* text that is no number is kept as it was typed */
+  function nt(x){return window.__num.odd(x)?'?'+window.__num.text(x):n(x);} /* text that is no number is kept as it was typed */
   function need(ok){if(!ok)throw new Error('unexpected data');}
   function getF(list){var o={};list.forEach(function(i){o[i]=$(i).value;});return o;}
   function setF(list,o){list.forEach(function(i){if(o&&typeof o[i]==='string')$(i).value=o[i];});}
@@ -5481,7 +5561,7 @@
     need(Array.isArray(chain)&&chain.length);
     return chain.map(function(g){var r=newGen();r.died=!!g.died;r.name=String(g.name||'');r.dateOfDeath=String(g.dateOfDeath||'');
       Object.keys(r.heirs).forEach(function(k){r.heirs[k]=Math.min(200,Math.max(0,Math.round(n((g.heirs||{})[k]))));
-        var t=(g.typed||{})[k];if(typeof t==='string'&&window.__num.wrong(t))(r.typed=r.typed||{})[k]=t;});return r;});
+        var t=(g.typed||{})[k]||nt((g.heirs||{})[k]);if(typeof t==='string'&&window.__num.wrong(t))(r.typed=r.typed||{})[k]=t;});return r;});
   }
   function kids(a){need(Array.isArray(a));return a.map(function(h){return {name:String(h.name||''),chain:gens(h.chain)};});}
   function rowsIn(to,from,keys){
@@ -5497,7 +5577,7 @@
     lease:{tab:'lease',name:'Lease Calculation',
       get:function(){var f=getF(LEASE);if($('inLeaseYears').dataset.rows)delete f.inLeaseYears;return {f:f,pay:copy(payments)};},
       set:function(d){
-        need(d.f&&Array.isArray(d.pay));
+        need(d.f&&Array.isArray(d.pay)&&!d.pay.some(function(p){return window.__num.odd(p.amount);}));
         payments=d.pay.filter(function(p){return Object.prototype.hasOwnProperty.call(PAYMENT_LABELS,p.type)&&n(p.amount)>0;}).map(function(p){return {type:p.type,amount:n(p.amount)};});
         setF(LEASE,d.f);calculate();}},
     heir:{tab:'heir',name:'Legal Heir Flow Chart',

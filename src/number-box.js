@@ -70,7 +70,11 @@ window.__num=(function(){
     if(!e.data||!/[\r\n]/.test(e.data)||!e.target.matches('input[data-num],#ccExpr'))return;
     e.preventDefault();document.execCommand('insertText',false,e.data.trim().replace(/\s*[\r\n]+\s*/g,' | '));
   },true);
-  var api={read:read,wrong:wrong,text:text,list:list,say:say,mark:function(){typed=0;mark();},boxes:boxes,raw:function(el){return own.get.call(el);},
+  /* what is pasted or restored: the number, or NaN when there is none or it is not clear */
+  function num(t){return parseFloat(read(t==null?'':t));}
+  /* text with a figure in it that is not clear. A lone "-" or "Nil" is no figure. */
+  function odd(t){return wrong(t)||(/[0-9]/.test(t)&&read(t)===null);}
+  var api={read:read,num:num,odd:odd,wrong:wrong,text:text,list:list,say:say,mark:function(){typed=0;mark();},boxes:boxes,raw:function(el){return own.get.call(el);},
     /* what is kept for a box whose number is stored apart from it */
     keep:function(v){return wrong(v)?v:parseFloat(v)||0;}};
   return api;
