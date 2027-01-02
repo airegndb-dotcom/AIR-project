@@ -4160,6 +4160,7 @@
     function add(text,ctx){
       /* pasted from a page that turned tabs into spaces: runs of 3+ spaces become tab separators */
       text=String(text).replace(/\u00a0/g,' ');
+      var guessed=text.indexOf('\t')<0&&(text.match(/\S {3,}(?=\S)/g)||[]).some(function(x){return (x.length-1)%4;});
       if(text.indexOf('\t')<0&&/\S {3,}\S/.test(text))text=text.split(/\r?\n/).map(function(l){return l.replace(/^ +| +$/g,'').replace(/ {3,}/g,function(m){return new Array(Math.max(1,Math.floor(m.length/4))+1).join('\t');});}).join('\n');
       var key=text.replace(/\s+/g,' ').trim();
       if(!key)return;
@@ -4217,7 +4218,7 @@
       function isPropRow(r){return r.length>=7&&/^\d{1,3}$/.test((r[0]||'').trim())&&r.some(function(c){return /\bsq\.?\s*(ft|mt|m)\b/i.test(c);})&&r.some(function(c){return /^\d{1,3}(,\d{2,3})+$/.test((c||'').trim());});}
       function pvMsg(n,label){var d=window.__pvDup||0;if(!n&&d)return 'Already added \u2014 the same '+label+' content is not repeated.';return 'Added '+n+' '+label+' row(s).'+(d?' ('+d+' duplicate row(s) skipped.)':'');}
       function isPropText(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=7&&/^\d{1,3}$/.test(k[0])&&/^[A-Za-z]/.test(k[1])&&k.some(function(x){return /\bsq\.?\s*(ft|mt|m)\b/i.test(x);});}
-      if((/Property Type|Conveyed Extent|Market Value/i.test(text)||parse(text).some(isPropRow)||isPropText(text))&&window.__prParse){var n0=window.__prParse(text);$('pvStatus').textContent=(n0||window.__pvDup)?pvMsg(n0,'property')+(window.__prOdd.length?' The Market Value could not be read in row '+window.__prOdd.join(', ')+'. Check that row.':''):'Property details heading recognised \u2014 now paste the property row.';show();return;}
+      if((/Property Type|Conveyed Extent|Market Value/i.test(text)||parse(text).some(isPropRow)||isPropText(text))&&window.__prParse){var n0=window.__prParse(text,guessed);$('pvStatus').textContent=(n0||window.__pvDup)?pvMsg(n0,'property')+(window.__prOdd.length?' No readable Market Value in row '+window.__prOdd.join(', ')+'. Check that row.':''):/^\s*\d{1,3}\s+\S.*\d/m.test(text)?'No property row was added: its columns cannot be told apart. Copy the row from the portal page or from Excel.':'Property details heading recognised \u2014 now paste the property row.';show();return;}
       if(/Witness Type|Identification Type|Execution\/Identification Witness/i.test(text)&&window.__wtParse){var n=window.__wtParse(text);$('pvStatus').textContent=pvMsg(n,'witness');show();return;}
       function isRepText(t){var k=t.split(/\r?\n|\t/).map(function(x){return x.trim();}).filter(Boolean);return k.length>=5&&k.length<=7&&/^\d{1,3}$/.test(k[0])&&k.some(function(x,i){return i>=2&&/\b(power agent|general power|special power|representative|attorney|guardian|authori[sz]ed|signatory|agent|director|partner|trustee|manager)\b/i.test(x);})&&(/^[\d+\-\s]{8,}$/.test(k[k.length-1])||k.length===5);}
       if((/Representative Name|Representation By|GPA Details/i.test(text)||isRepText(text))&&window.__rpParse){var q=window.__rpParse(text);$('pvStatus').textContent=(q[0]+q[1]===0&&window.__pvDup)?pvMsg(0,'representative / GPA'):'Added '+q[0]+' representative row(s) and '+q[1]+' GPA row(s).'+(window.__pvDup?' ('+window.__pvDup+' duplicate row(s) skipped.)':'');show();return;}
@@ -4484,30 +4485,84 @@
     function v(r,i){var x=(r[i]||'').trim();return x===''?'-':x;}
     function tbl(){return '<table class="pv-t"><thead><tr>'+PH.map(function(h){return '<th style="width:auto">'+esc(h)+'</th>';}).join('')+'</tr></thead><tbody>'+pr.map(function(r){return '<tr>'+PH.map(function(h,i){return '<td>'+esc(v(r,i))+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';}
     function show(){var o=$('prOut');o.hidden=!pr.length;if(pr.length)o.innerHTML='<h2>Property Details &mdash; Output</h2>'+tbl();}
-    window.__prParse=function(text){
-      window.__pvDup=0;window.__prOdd=[];
-      var HD=['sr. no.','sr.no.','sr no','property type','sub registrar office','village','uds','conveyed extent','survey no.','market value(\u20b9)','market value (\u20b9)','sale type','action','property details'];
-      var tk=text.split(/\r?\n|\t/).map(function(x){return x.replace(/^"+|"+$/g,'').trim();}).filter(Boolean).filter(function(x){return HD.indexOf(x.toLowerCase())<0;});
-      var starts=[],n=0;
-      tk.forEach(function(x,i){if(/^\d{1,3}$/.test(x)&&i+1<tk.length&&/^[A-Za-z\u0B80-\u0BFF]/.test(tk[i+1]))starts.push(i);});
-      starts.forEach(function(st,k){
-        var seg=tk.slice(st,k+1<starts.length?starts[k+1]:tk.length),sr=seg.shift(),type=seg.shift()||'',sro=seg.shift()||'',vil=seg.shift()||'';
-        /* The Market Value is an amount after the extent and the survey number. One that is written unclearly (10.00.000)
-           keeps its place, or every column would shift. */
-        var N=window.__num,ext0=0,mi=-1,isAmt=function(x){return N.num(x)>=0;},find=function(from,good){for(var z=seg.length-1;mi<0&&z>=from;z--)if(good(seg[z]))mi=z;};
-        seg.forEach(function(x,i){if(i<seg.length-1&&/\d.*\b(sq\.?\s*(ft|mt|m)|acres?|cents?|ares?|hectares?)\b/i.test(x))ext0=i+1;});
-        function look(from){
-          find(from,function(x){return isAmt(x)&&/,/.test(x);});
-          find(Math.max(1,from),function(x){return isAmt(x)&&N.num(x)>=10000;});
-          for(var z=seg.length-1;z>Math.max(ext0,mi);z--)if(N.odd(seg[z])&&/^(?:\u20b9|rs\b|inr\b)|^[\d.,\s]+(?:\/\s*-)?$/i.test(seg[z])){mi=z;break;}
-          find(Math.max(1,from),isAmt);
+    /* Reading pasted rows. The Market Value is taken from its column when the row still has its tabs, blank cells included.
+       Without them it is taken only when it can be nothing else: the survey number 12 is never taken for it. */
+    var COLS=['sr','property type','sub registrar office','village','uds','conveyed extent','survey no','market value','sale type'];
+    var UNIT=/\d.*\b(sq\.?\s*(ft|mt|m)|acres?|cents?|ares?|hectares?)\b/i,WORD=/^[A-Za-z\u0B80-\u0BFF]/;
+    function cell(x){return x.replace(/\s+/g,' ').trim().replace(/^"+|"+$/g,'').replace(/""/g,'"').trim();}
+    function col(x){x=x.toLowerCase().replace(/\(\u20b9\)/,'').replace(/[\s.]+/g,' ').trim();return x==='sr no'?0:x==='action'?9:COLS.indexOf(x);}
+    function isHead(x){return col(x)>=0||/^property details$/i.test(x);}
+    /* rows that kept their tabs: [[cells]], or null. A line without a new serial number goes on in the cell before it. */
+    function tabRows(text){
+      var out=[],cur=null,map=null;
+      text.split(/\r?\n/).forEach(function(l){
+        var c=l.split('\t'),full=c.length>=7,g=c.map(cell);
+        if(g.some(isHead)&&g.every(function(x){return !x||isHead(x);})){
+          var m=g.map(col);if(m.indexOf(0)>-1&&m.indexOf(7)>-1)map=m;cur=null;return;
         }
-        if(ext0){look(ext0+1);if(mi<0&&seg.length-ext0>2&&/\d|^-$/.test(seg[seg.length-2]))mi=seg.length-2;}
-        if(mi<0)look(ext0);
-        var mid=mi>=0?seg.slice(0,mi):seg.slice(0),mv=mi>=0?seg[mi]:'',sale=mi>=0?seg.slice(mi+1).join(' '):'';
-        var survey=(mid.pop()||'').replace(/[,\s]+$/,''),ext=mid.pop()||'',uds=mid.pop()||'';
-        if(!(N.num(mv)>=0))window.__prOdd.push(sr+(mv?' (\u201c'+mv+'\u201d)':''));
-        if(window.__pvAdd(pr,[sr,type,sro,vil,uds,ext,survey,mv,sale]))n++;
+        if(full&&g[0]===''&&/^\d{1,3}$/.test(g[1])&&WORD.test(g[2])&&!(map&&map[0]===0)){c.shift();g.shift();}
+        var next=g.slice(1).filter(Boolean)[0];
+        if(full){cur=/^(\d{1,3})?$/.test(g[0])&&g.filter(Boolean).length>2?c:null;if(cur)out.push(cur);}
+        else if(/^\d{1,3}$/.test(g[0])&&(!cur||cur.length>=9)&&(!next||WORD.test(next))){out.push(cur=c);c.pieces=true;}
+        else if(cur){cur[cur.length-1]+=' '+c[0];[].push.apply(cur,c.slice(1));}
+      });
+      return out.map(function(r){
+        var pieces=r.pieces,raw=r.length;r=r.map(cell);while(r.length&&!r[r.length-1])r.pop();
+        if(map&&map.indexOf(0)>0&&r.length<map.length&&/^\d/.test(r[0]))return null;
+        if(map&&r.length<=map.length)return COLS.map(function(x,i){return r[map.indexOf(i)]||'';}).concat(map.indexOf(9)>-1?r[map.indexOf(9)]||'':[]);
+        var u=r.findIndex(function(x,i){return i&&UNIT.test(x);});
+        if(pieces&&(r.length>10||(u<0?!WORD.test(r[1]||'')||r.length<9:u!==5)))return null;
+        /* in the order of the portal: all columns are there, or the extent is in its place */
+        return r.length<11&&(raw>=9||UNIT.test(r[5]||'')||(r.length===8&&u<0))?r:split(r.filter(Boolean));
+      });
+    }
+    /* one cell on a line, or a row whose columns are not certain: blank cells cannot be seen */
+    function split(tk){
+      var N=window.__num,amt=function(x){return N.num(x)>=0;};
+      function level(x){return !amt(x)?0:N.num(x)>=10000&&/^(\u20b9|rs|inr)|\/\s*-$|,.*,|\.\d\d$/i.test(x)?3:/^(\u20b9|rs|inr)/i.test(x)?3:/,/.test(x)||N.num(x)>=10000?2:1;}
+      var e=-1,sr=tk[0];tk.forEach(function(x,i){if(i&&i<6&&UNIT.test(x))e=i;});
+      var all=e<0&&tk.length===9,b=e<0?tk.slice(1,5):tk.slice(1,e),r=e<0?tk.slice(5):tk.slice(e+1),mi=-1;
+      if(all)b=tk.slice(1,5),e=5,r=tk.slice(6);
+      var uds=b.length>3||/^[\d-]/.test(b[b.length-1]||'')?b.pop():'',ext=e>0?tk[e]:'';
+      /* The Market Value stands before the sale type. Figures after it are of a next row that lost its serial number. */
+      var w=r.findIndex(function(x,i){return (i||e>0)&&WORD.test(x)&&!/^(rs|inr)\b/i.test(x);}),tail=w<0?[]:r.slice(w);if(w>=0)r=r.slice(0,w);
+      if(tail.some(function(x){return /^[\d-]/.test(x);}))window.__prOdd.push(sr+' (more cells than one row has: a row without a serial number?)');
+      if(e<0){ /* no extent: only what is clearly an amount */
+        r.forEach(function(x,i){if(level(x)===3)mi=i;});
+        if(uds)r.unshift(uds);if(uds&&mi>=0)mi++;
+        var m=mi<0?r.slice(0,r.length&&!/\d/.test(r[r.length-1])?-1:r.length):r.slice(0,mi),sale=mi<0?r.slice(m.length):r.slice(mi+1),sv=m.pop()||'',ex=m.pop()||'';
+        return [sr,b[0]||'',b[1]||'',b[2]||'',m.pop()||'',ex,sv,mi<0?'':r[mi],sale.concat(tail).join(' ')];
+      }
+      r.forEach(function(x,i){if(i&&level(x)>=2)mi=i;});
+      for(var z=r.length-1;z>Math.max(0,mi);z--)if(N.odd(r[z])&&/^(?:\u20b9|rs\b|inr\b)|^[\d.,\s]+(?:\/\s*-)?$/i.test(r[z])){mi=z;break;}
+      if(mi<0&&r.length===2&&tail.length&&!/,$/.test(r[0])&&/\d|^-$/.test(r[1]))mi=1;
+      if(mi<0&&r.length&&level(r[0])===3)mi=0;
+      if(mi>=0)return [sr,b[0]||'',b[1]||'',b[2]||'',uds,ext,r.slice(0,mi).join(' '),r[mi],r.slice(mi+1).concat(tail).join(' ')];
+      var k=0;while(k<r.length&&/\d/.test(r[k]))k++;
+      return [sr,b[0]||'',b[1]||'',b[2]||'',uds,ext,r.slice(0,k).join(' '),'',r.slice(k).concat(tail).join(' ')];
+    }
+    function lineRows(text){
+      var tk=text.split(/\r?\n|\t/).map(cell).filter(function(x){return x&&!isHead(x);}),at=[],st=[];
+      tk.forEach(function(x,i){if(/^\d{1,3}$/.test(x)&&i+1<tk.length&&WORD.test(tk[i+1]))at.push(i);});
+      /* a survey number before a sale type looks like a serial number */
+      at.forEach(function(i,k){
+        var last=st.length?st[st.length-1]:-1,end=k+1<at.length?at[k+1]:tk.length,u=tk.slice(i+1,Math.min(end,i+6)).some(function(x){return UNIT.test(x);});
+        if(last<0||u||(end-i>=5&&(i-last>=8||(+tk[i]===+tk[last]+1&&i-last>=5))))st.push(i);
+      });
+      var lost=tk.slice(0,st.length?st[0]:tk.length);if(st.length&&lost.length>2&&lost.some(function(x){return /^[\d-]/.test(x);}))window.__prOdd.push('without a serial number (not added)');
+      return st.map(function(i,k){return split(tk.slice(i,k+1<st.length?st[k+1]:tk.length));});
+    }
+    /* guessed: the tabs were made from runs of spaces, which do not tell how many blank cells there are */
+    window.__prParse=function(text,guessed){
+      window.__pvDup=0;window.__prOdd=[];
+      var n=0,rows=text.indexOf('\t')<0||guessed?[]:tabRows(text);
+      if(!rows.length||rows.indexOf(null)>-1)rows=lineRows(text);
+      rows.forEach(function(r){
+        var mv=r[7]||'',row=r.slice(0,7).concat(mv,r[8]?r.slice(8).filter(Boolean).join(' '):'');
+        row[6]=(row[6]||'').replace(/[,\s]+$/,'');
+        for(var i=0;i<9;i++)row[i]=row[i]||'';
+        if(!(window.__num.num(mv)>=0))window.__prOdd.push((row[0]||'without a number')+(mv?' (\u201c'+mv+'\u201d)':''));
+        if(window.__pvAdd(pr,row))n++;
       });
       show();return n;
     };

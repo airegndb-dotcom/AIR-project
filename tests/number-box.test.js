@@ -158,12 +158,34 @@ const REFUSED = ['1.00.000', '1,5', '12abc', 'abc', '1,00,00', '5 lakh', 'Rs.'];
   await nature('Sale Deed'); const HEAD = 'Property Type\tConveyed Extent\tMarket Value (₹)\n', row = mv => ['1', 'House', 'Villivakkam', 'Padi', '1,200', '1,200 sq.ft', '12,345', mv, 'Private sale'];
   for (const [mv, value] of [['10,00,000', '10,00,000'], ['1000000', '10,00,000'], ['1000000.00', '10,00,000'], ['₹ 10,00,000/-', '10,00,000'], ['Rs. 10,00,000', '10,00,000'], ['10.00.000', ''], ['10,00,00', ''], ['₹ 10 lakhs', ''], ['10 lakhs', '']]) {
     await p.evaluate(() => window.__prClear()); const said = await add(HEAD + row(mv).join('\t')); s = await p.evaluate(() => window.__prGet()[0]);
-    ok(`market value ${mv}: every column keeps its place`, same(s, row(mv)), s); ok(`market value ${mv}: ${value ? 'read' : 'named in the status'}`, value ? !/could not be read/.test(said) : said.includes(`The Market Value could not be read in row 1 (“${mv}”)`), said);
+    ok(`market value ${mv}: every column keeps its place`, same(s, row(mv)), s); ok(`market value ${mv}: ${value ? 'read' : 'named in the status'}`, value ? !/No readable/.test(said) : said.includes(`No readable Market Value in row 1 (“${mv}”)`), said);
     await wait(750); s = [await p.inputValue('#feVal'), await p.textContent('#feCross')]; ok(`market value ${mv}: the fee card ${value ? 'takes it' : 'does not guess'}`, s[0] === value && (!!value || s[1].includes(`Property 1, Market Value “${mv}”`)), s);
   }
   const columns = (...x) => p.evaluate(x => { window.__prClear(); window.__prParse(['1', 'House', 'Villivakkam', 'Padi', '300', '1,200 sq.ft', '12,345', ...x].join('\n')); return window.__prGet()[0].slice(5); }, x);
   s = await columns('10.00.000'); ok('market value: without a sale type, the survey number is not taken for it', same(s, ['1,200 sq.ft', '12,345', '10.00.000', '']), s);
   s = await columns('1000000', 'Private', 'sale'); ok('market value: nor with a sale type on two lines', same(s, ['1,200 sq.ft', '12,345', '1000000', 'Private sale']), s);
+  // Every pattern of blank cells, alone and with a second row before or after it, in the ways a row is copied.
+  s = await p.evaluate(() => {
+    const H = ['Sr. No.', 'Property Type', 'Sub Registrar Office', 'Village', 'UDS', 'Conveyed Extent', 'Survey No.', 'Market Value (₹)', 'Sale Type'], out = {}, next = ['2', 'Land', 'SRO Z', 'Korattur', '10', '50 cents', '88/1', '2,00,000', 'Gift'];
+    const first = [['1', 'House', 'Villivakkam', 'Padi', '300', '1,200 sq.ft', '12', '10,00,000', 'Private sale'], ['1', 'Flat', 'SRO A', 'Mogappair', '-', '2 cents', '12,345', '85000', 'Sale'], ['7', 'Plot', 'SRO B', 'Padi', '45', '900 sq.ft', '123', '500', 'Auction']];
+    const tabs = R => R.map(x => x.join('\t')).join('\r\n') + '\r\n', lines = R => R.map(x => x.join('\n')).join('\n');
+    const ways = { Excel: tabs, portal: R => H.concat('Action').join('\t') + '\n' + tabs(R.map(x => x.concat(''))), 'a tab and a line after each cell': R => R.map(x => x.join('\t\n')).join('\n'), lines: R => H.join('\n') + '\n' + lines(R), 'lines without a heading': lines, spaces: R => tabs(R.map(x => x.filter(Boolean))) };
+    for (const [way, text] of Object.entries(ways)) {
+      const seen = out[way] = { rows: 0, same: 0, wrong: [], silent: [] };
+      for (const full of first) for (let m = 0; m < 512; m++) for (const R of (r => [[r], [r, next], [next, r]])(full.map((x, i) => m >> i & 1 ? '' : x))) {
+        const r = R.find(x => x !== next); if (r.filter(Boolean).length < 3) continue;
+        const t = text(R); window.__prClear(); window.__prParse(t, way === 'spaces'); const got = window.__prGet(), want = x => x[0] === '2' ? next[7] : x[0] === r[0] ? r[7] : '';
+        seen.rows++; if (JSON.stringify(got) === JSON.stringify(R)) seen.same++;
+        if (got.some((x, i) => x[7] && x[7] !== (got.length === R.length ? R[i][7] : want(x)))) seen.wrong.push(t);
+        if (got.some(x => !x[7]) && !window.__prOdd.length) seen.silent.push(t);
+      }
+    }
+    return out;
+  });
+  for (const [way, x] of Object.entries(s)) ok(`blank cells, ${way}: no other figure is taken for the Market Value, and a row without one is named`, x.rows > 4000 && !x.wrong.length && !x.silent.length && (!/Excel|portal/.test(way) || x.same === x.rows), [x.rows, x.same, x.wrong.slice(0, 2), x.silent.slice(0, 2)]);
+  await p.evaluate(() => window.__prClear()); s = await add('1\tHouse\tVillivakkam\tPadi\t300\t1,200 sq.ft\t12\t\tPrivate sale'); ok('a blank Market Value: the survey number 12 stays in its column, and the status says so', same(await p.evaluate(() => window.__prGet()), [['1', 'House', 'Villivakkam', 'Padi', '300', '1,200 sq.ft', '12', '', 'Private sale']]) && /No readable Market Value in row 1\./.test(s), s);
+  await p.evaluate(() => window.__prClear()); s = await add(HEAD.replace(/\t/g, '     ') + '1     House     Villivakkam     Padi     300     1,200 sq.ft     12          Private sale'); ok('also when it is pasted with spaces', await p.evaluate(() => window.__prGet()[0][7]) === '' && /No readable Market Value in row 1\./.test(s), s);
+  s = await add(HEAD + '1 House Villivakkam Padi 300 1,200 sq.ft 12 10,00,000 Private sale'); ok('a row whose columns cannot be told apart is not added, and the status says so', /^No property row was added/.test(s), s);
   await p.evaluate(rows => window.__prSet(rows), [row('10,00,000'), ['2', ...row('5.00.000').slice(1)]]); await wait(750); s = [await p.inputValue('#feVal'), await p.textContent('#feCross')]; ok('market value: a sum without one of the properties is not used', s[0] === '' && /Property 2, Market Value “5\.00\.000”/.test(s[1]), s);
   await p.evaluate(() => window.__prClear()); s = await add(HEAD + ['1', 'Flat', ...row('10,00,000').slice(2)].join('\t')); await wait(750);
   ok('a second property is added', /^Added 1/.test(s), s);
