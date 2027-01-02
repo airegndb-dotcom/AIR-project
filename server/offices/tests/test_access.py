@@ -32,6 +32,7 @@ from django.test import (
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document
+from docx.shared import Pt
 
 from offices import rates
 from offices.lease import inr
@@ -859,6 +860,12 @@ class CaseTests(Base):
         doc = Document(BytesIO(reply.content))
         tables = [[[c.text for c in r.cells] for r in t.rows] for t in doc.tables]
         return [p.text for p in doc.paragraphs], tables
+
+    def test_the_report_does_not_end_with_an_empty_page(self):
+        case = self.make(**self.FULL)
+        reply = self.client.get(reverse("case_report", args=[case.pk]))
+        last = Document(BytesIO(reply.content)).paragraphs[-1]
+        self.assertEqual((last.text, last.paragraph_format.line_spacing), ("", Pt(1)))
 
     def test_every_row_of_the_word_report(self):
         case = self.make(**self.FULL)
